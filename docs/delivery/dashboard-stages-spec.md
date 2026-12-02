@@ -6,7 +6,7 @@
 
 This specifies the Dashboard stage engine for Portal V2: which stage each Contact is in, where the stage is computed, and how the portal uses it. It covers stages 1, 2 (coarse), 4, 5 (coarse), 7 and 8. Stages 3 and 6 (GTi students) wait for the GTi records to be mapped: the Guild says they live in the CRM and the members' portal, and screenshots are to follow. Subgroups for stages 2 and 5 wait for the Professional Register. Decisions below were made by A2Z on 2 December 2026. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
 
-**Checked against.** Field names below were checked against the portal code on main (commit 8b40fd1). They were not checked in the live Beauty Guild CRM: the CRM connectors available when this was written point at A2Z's own CRM, which has none of the Guild modules. A field check in the Guild's Development CRM is still to do (section 12).
+**Checked against.** Field names were checked against the portal code on main (commit 8b40fd1) and, on 2 December, against the Guild's CRM (metadata and counts only, no records). Items an admin must confirm are in section 12.
 
 **Evidence labels.** Guild: stated in the Guild's Dashboard brief. Decided: agreed with A2Z on 2 December. Repo: found on main (commit 8b40fd1). Proposal: our design. Inferred: a conclusion without direct evidence.
 
@@ -18,8 +18,8 @@ This specifies the Dashboard stage engine for Portal V2: which stage each Contac
 | D2 | The first stage that applies wins, checked in order 1 to 8 | Guild |
 | D3 | First phase includes coarse stage 2 (current non-student membership) and coarse stage 5 (lapsed non-student membership, neutral copy). Without them a current member with a lapsed school would be shown as stage 4 | Decided |
 | D4 | Stage 1 applies to the applicant on a currently Verified school record. Other school staff are not managers for now | Decided |
-| D5 | A CRM field holds the school's website entry status. Subgroups 1a to 1c are built from it. The repo already uses `Centre_Status` on `Training_Centres` (Verified means visible), so confirm whether that serves before adding a new field (Q1) | Decided, refined |
-| D6 | Stages 1 and 4 go live only after Creator items QA-1 and QA-7 are fixed (both in the 30 November Creator closure pack), or a staff-set marker (`Guild_Verified_On`) is added and the rules trust that instead. Venues already keep Paid and Verified as separate statuses, so accreditation should follow the same pattern | Decided, refined |
+| D5 | A school's website entry is live when its venue has `Shown_on_Website` true and a `WordPress_Post_ID`. No new field is needed (CRM checked 2 December). Venues also store `Active`, `Inactive` and `Pending Verification` in `Centre_Status`, which are not in the picklist and are not used. Subgroups 1a to 1c are built from this | Decided, 2 December |
+| D6 | Stages 1 and 4 go live only after Creator item QA-1 sets `Accreditation_Status` to Pending Verification (a value that already exists) and not Verified on payment, and QA-7 sets the real dates. There is no verification date on the accreditation record, so the Guild's Verified status is the marker. Venues carry `Centre_Verified_Date` if a date is needed | Decided, refined |
 | D7 | Stage 7 is an issued quote that was never converted, with no higher stage. Win-back is about 12 months after the latest issued quote | Decided |
 | D8 | UK, Channel Islands, Isle of Man, International and Unknown contacts all use the same stage logic. Insurance win-back is suppressed for Gibraltar, International and Other | Decided |
 | D9 | Stage 8 is the default for everyone else, including GTi students until their records are mapped | Decided |
@@ -47,11 +47,11 @@ A current member with a lapsed school falls into stage 2, because 2 is checked b
 
 **Stage 1.** The Contact is the `Applicant_Contact` on a `Training_Centre_Accred` record whose `Accreditation_Status` is Verified (the portal's `schoolActiveStatus` default) and whose `Valid_To` has not passed. New records are created Unverified (Repo, `accreditationDrafts.js`). Repo: the portal already requires the applicant to equal the signed-in Contact (`schoolServices.js`). Proposal.
 
-**Stage 2 (coarse).** The member's `Membership` record has `Current_Membership_Status` Current. The portal already reads `Current_Membership_Status` and `Current_Membership_Expiry` from `Membership`, reached from the Deal's `Member_Profile` lookup (Repo, `schoolServices.js`). The Deal carries `Stage`, `Membership_Type`, `Start_Date`, `Expiry_Date` and `Contact_Name`. Non-student means Associate, Full Non-Salon, Full Salon or International (Inferred, Q7). How `Membership` links to the Contact directly is to confirm (Q10).
+**Stage 2 (coarse).** The member's Member Profile (API `Membership`; the CRM labels `Deals` as Membership) has `Current_Membership_Status` Current. It links directly to the Contact and holds `Current_Membership_Expiry` (CRM checked 2 December). The Deal carries `Stage`, `Membership_Type`, `Start_Date` and `Expiry_Date`. Non-student means Associate, Full Non-Salon, Full Salon or International (Inferred, Q7). Stored Deal stage and membership type values differ from the picklists (for example "Associate Member"), so an admin reconciles them before the function relies on them.
 
 **Stage 4.** No stage 1 or 2 match, and the Contact is the applicant on a school record that was effective and is now lapsed: status Expired or Closed, or `Valid_To` in the past after being Verified. "Effective" means a Guild verification, not a payment (see section 8).
 
-**Stage 5 (coarse).** No stage 1, 2 or 4 match, and a non-student `Membership` record whose `Current_Membership_Status` is Expired. Copy is neutral because the state at lapse is not stored. Guild: missing history uses neutral copy.
+**Stage 5 (coarse).** No stage 1, 2 or 4 match, and a non-student Member Profile whose `Current_Membership_Status` is Expired or Cancelled. Copy is neutral because the state at lapse is not stored. Guild: missing history uses neutral copy.
 
 **Stage 7.** No higher stage, and an `Insurance_Policy` record for the Contact whose `Application_Status` is Ready for Payment or Expired, with a `Quoted_Amount`. There is no separate quotes module: a quote and its policy are the same record (Repo, `records.js`). `Referred` (with no amount) is not an issued quote. CRM only sets Expired when someone tries to pay after the Stripe session has run out, so a quote past `Quote_Expiry` can still read Ready for Payment: the function tests `Quote_Expiry` itself. Converted means the record has been paid: setting `Payment_Status` to Paid fires the `A2Z - INS Policy Activation` workflow, which, if its gates pass, sets `Policy_Status` Active and `Application_Status` Completed (Repo, `widgets/crm/beauty-guild-staff-workspace/SPECIFICATION.md`). Cover in force (`Policy_Status` Active, today within the policy dates) rules stage 7 out. A quote with no Contact cannot be staged at login and is only used for mailing.
 
@@ -78,9 +78,9 @@ The Dashboard uses the territory model in `territory-ipt-vat-spec.md`.
 | `Stage_Updated_On` | Date and time | Last change, for reporting |
 | `Dashboard_Stage_Reason` | Single line | Plain reason, so staff can see why a person is in a stage |
 
-### 4.2 Field on the school record (proposal)
+### 4.2 Website entry (decided)
 
-`Website_Entry_Status` on `Training_Centre_Accred`: Inactive or Live. The repo shows `Training_Centres.Centre_Status` (Draft, Paid, Verified, with Verified meaning the venue is visible online) already controls venue visibility, so this new field may be unnecessary. Q1 decides. Who sets it, and whether it later moves to the register listing, is open. Until the field is populated, `Dashboard_Subgroup` stays blank for stage 1 and the portal shows today's accreditation card.
+No new field. A school's entry is live when the venue has `Shown_on_Website` true and a `WordPress_Post_ID` (D5). The venue statuses `Active`, `Inactive` and `Pending Verification` stored in `Centre_Status` are not used until the Guild says what they mean (Q1).
 
 ### 4.3 The function (proposal)
 
@@ -170,16 +170,16 @@ One test Contact per row, run in the Development CRM and recorded in the Dashboa
 
 | # | Question | Owner |
 |---|---|---|
-| Q1 | Is `Training_Centres.Centre_Status` the website entry status already? If not, who sets the new `Website_Entry_Status`, and does it stay on the school record or move to the register listing? | Guild, A2Z |
+| Q1 | What do the stored venue statuses `Active`, `Inactive` and `Pending Verification` mean, and do they ever disagree with `Shown_on_Website`? | Guild, A2Z |
 | Q2 | Confirm the threshold for 1b against 1c: default is one upcoming published course date | Guild |
 | Q3 | Does the CRM edition support scheduled functions, and what are the function run-time and call limits? | A2Z |
-| Q4 | Which `Policy_Status` values follow Active when a policy ends or is cancelled? Active is confirmed (Repo), the end states are not | A2Z |
+| Q4 | Answered 2 December: `Policy_Status` is Active, Expired or Cancelled (REC) today. Confirm that `Application_Status` Quote Saved (4 policies) counts as an issued quote, as well as Ready for Payment (34) | A2Z |
 | Q5 | The brief says win-back excludes contacts "without confirmed UK eligibility". Channel Islands and Isle of Man are now offered insurance. Confirm they are eligible | Guild |
 | Q6 | What does the Supplier filter mean? | Guild |
 | Q7 | Confirm the four membership types that count as non-student | Guild |
 | Q8 | Guild sign-off of the tile copy for each stage | Guild |
 | Q9 | Quotes with no Contact: confirm they are mailing-only | A2Z |
-| Q10 | How does the `Membership` record link to the Contact directly (it is reached today through the Deal's `Member_Profile`)? Is a Guild-verified marker needed on the school record (D6)? | A2Z |
+| Q10 | Answered 2 December: Member Profile has a direct `Contact` lookup. Remaining: is a Guild-verified date needed on the school record (D6)? | A2Z |
 
 ## 12. Checked against the repo, not yet live
 
@@ -187,9 +187,9 @@ One test Contact per row, run in the Development CRM and recorded in the Dashboa
 |---|---|
 | School record (`Training_Centre_Accred`) | `Name`, `Account`, `Accreditation_Status` (Unverified on creation), `Application_Stage` (Draft, Awaiting Payment), `Accreditation_Level`, `Valid_From`, `Valid_To`, `Applicant_Contact`, `Payment_Status`, `Membership` lookup to Deals |
 | Venue (`Training_Centres`) | `Centre_Status` (Draft, Paid, Unverified, Verified) |
-| Membership (`Membership`) | `Current_Membership_Status` (Current, Expired), `Current_Membership_Expiry` |
+| Member Profile (API `Membership`) | `Current_Membership_Status` (Current, Expired, Cancelled), `Current_Membership_Expiry`, `Contact` (direct lookup), `Current_Membership` (lookup to Deals) |
 | Membership Deal (`Deals`) | `Deal_Name`, `Stage`, `Membership_Type`, `Membership_Branch`, `Start_Date`, `Expiry_Date`, `Contact_Name`, `Amount`, `Payment_Status`, `Application_Status`, `Member_Profile` |
 | Quote and policy (`Insurance_Policy`) | `Application_Status` (Draft, Ready for Payment, Expired, Referred, and a joined-as-Associate value), `Policy_Type`, `Policy_Start_Date`, `Policy_End_Date`, `Contact`, `Quoted_Amount`, `Quote_Expiry`, `Risk_Status`, `Stripe_Checkout_Session_ID` |
 
-To do in the Guild's Development CRM before build: confirm each field exists with these values, confirm the Contact preference and Territory fields, and confirm there is no `Dashboard_*` field already.
+Confirmed in the Guild's CRM on 2 December: no `Dashboard_*` field exists and the Contact preference fields exist. Still for an admin: schedules, functions and limits, and the Deal stage and membership type picklists.
 | Q11 | Send the screenshots of the GTi courses and professional register entries in the members' portal, so stages 3 and 6 and the register mapping can be specified | Guild |
