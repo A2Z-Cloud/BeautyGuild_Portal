@@ -8,7 +8,7 @@ This specifies automatic renewal for Associate membership and insurance, annual 
 
 The decision numbers here are new to this document. They replace D7 to D11 in the earlier working draft.
 
-Field names for new CRM fields are proposed. They were not checked in the live Guild CRM: the CRM connectors available when this was written point at A2Z's own CRM.
+Field names for new CRM fields are proposed. The CRM was checked on 2 December (metadata only): none of the renewal fields exist yet, and section 5 lists existing fields to reuse.
 
 **Evidence labels.** Guild: stated by the Guild. Decided: agreed with A2Z on 2 December. Repo: found on main (commit 8b40fd1). Proposal: our design. Inferred: a conclusion without direct evidence.
 
@@ -69,6 +69,8 @@ On the membership Deal and on `Insurance_Policy`:
 | `Renewal_Premium`, `Renewal_Calculated_On` | Set by the re-rate job (D1) |
 | `Renewal_Status` | Scheduled, Re-rated, On hold, Collecting, Retrying, Renewed, Failed |
 | `Consent_Text_Version`, `Consent_Given_On` | The wording the customer agreed to |
+
+Existing fields to reuse (CRM checked 2 December): on Deals `Next_Payment_Date`, `Membership_Subscription_Type` (Annual, Monthly), `Stripe_Subscription_Status`, `Salon_Monthly_Admin_Fee`, `Non_Salon_Monthly_Admin_Fee` and `Purchase_Type`; on `Insurance_Policy` `Payment_Frequency`, `Business_Type`, `Reprice_Required`, `Previous_Policy`, `Next_Action` and `Next_Action_Date`.
 
 A `Renewal_Preference_Log` module has one row per change: from, to, date and time, source and user. This meets the audit requirement. Opting out by choice and being ineligible are separate values.
 
