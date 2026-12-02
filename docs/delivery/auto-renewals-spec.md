@@ -98,7 +98,7 @@ For a monthly plan, a failed instalment follows the same schedule. Success at an
 - **Hold (D8).** Pause collection on the subscription until staff clear the hold. Not confirmed for our setup.
 - **Month-end dates.** Stripe typically bills on the last day of a shorter month. The rule for the 29th to 31st needs writing down once confirmed (Q6).
 - **Monthly plan display (D10).** The portal sends one combined line for the main item, with the admin fee carried in the `monthly_plan` details (`admin_fee`), so the Stripe page shows one monthly value. Creator posts two Books lines from the details: the item at its monthly share and `MEM-ADMIN` (£1.25 plus VAT, the £1.50 Stripe price). First payments still carry the joining fee and add-ons as today.
-- **Yearly accreditation text.** The Guild wants the monthly figure (for example "£29.50/month billed annually") removed from the Stripe page when paying annually, if possible (19 November, tracker QA-6). Whether it is Stripe's own text is unchecked. A Stripe test-mode check settles it. If it is Stripe's, the options are to leave it or to take accreditation as a one-off payment, which would conflict with automatic renewal (Q12).
+- **Yearly accreditation text.** The Guild wants the monthly figure (for example "£29.50/month billed annually") removed from the Stripe page when paying annually, if possible (19 November, tracker QA-6). It is Stripe's own "per month" display of yearly prices, an account-level setting under Checkout settings in the Stripe Dashboard ([Stripe docs](https://docs.stripe.com/payments/checkout/yearly-price-display)). The documentation shows no per-session control, so switching it off removes it for every yearly price. Sessions with a billing cycle anchor, a free trial or a mix of recurring and one-time prices are not eligible for it anyway. The exact toggle and whether it applies separately in test and live mode are to confirm in the Dashboard (Q12).
 
 ## 8. CRM and function split (D1)
 
@@ -201,5 +201,5 @@ Dependencies: Creator items QA-1 and QA-7 (closure pack, 30 November), the trans
 | Q9 | Does Hiscox accept D5 (14 days' grace, back-dated cancellation) and D7 (one renewal row, written on first successful payment)? | Hiscox | Fallback: no grace |
 | Q10 | Can Stripe run the D4 retry gaps, and can it pause collection for D8? Can a CRM function call the rating route? | A2Z | Run from CRM or Creator, and use a Catalyst job if needed |
 | Q11 | Should accreditation renewals (annual, or monthly at renewal) renew automatically, and under which of the rules in this spec? | Guild | Out of scope until answered |
-| Q12 | Is the monthly figure on the yearly accreditation Stripe page Stripe's own text, and can it be removed? | A2Z | Check in Stripe test mode |
+| Q12 | Confirm in the Stripe Dashboard (Checkout settings), in test and live mode, that the per-month display of yearly prices can be switched off, and that nothing else relies on it | A2Z | Switch it off for the whole account |
 | Q13 | Can Creator post the item and `MEM-ADMIN` as two Books lines from one combined Stripe line and the `monthly_plan` details? | Creator developer | Required for D10 |
