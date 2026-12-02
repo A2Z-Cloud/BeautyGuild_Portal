@@ -23,7 +23,7 @@ Field names for the Register modules are new and proposed. They were not checked
 | D7 | On membership expiry the individual's public entry is removed with no grace period | Guild |
 | D8 | Insurance gates activation only. If a member's insurance later ends, the entry stays published while the membership is current (leaning no, 2 December; Guild to confirm) | Decided, to confirm |
 | D9 | Staff can grant an enhanced listing directly in CRM by setting the listing level and end date, without a payment | Decided, 2 December |
-| D10 | Any member with an activated entry may own a business listing, because neither the Register document nor the Dashboard brief restricts it by membership type (Q4) | Proposal |
+| D10 | Any member with an activated entry may own a business listing, because neither the Register document nor the Dashboard brief restricts it by membership type | Decided, 2 December |
 
 ## 3. CRM design (proposal)
 
@@ -46,7 +46,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 3. **Team members.** The owner adds staff by membership number. The system checks the number belongs to a current member and records that member's consent before they show on the business. Proposal, because listing a person publicly is personal data processing.
 4. **Directory selection does not establish insurance cover.** Show this wording wherever a treatment is chosen. Guild.
 5. **Publication.** On membership expiry the individual's entry is removed and ineligible member links are removed from business pages. Former members see republication options only after eligibility is restored. Guild.
-6. **Who can own a listing.** The Register document says a member who owns a business fills in business details, which creates the listing. Nothing in it or the Dashboard brief limits this to Full members, so any member with an activated entry can own one (D10, Q4).
+6. **Who can own a listing.** The Register document says a member who owns a business fills in business details, which creates the listing. Nothing in it or the Dashboard brief limits this to Full members, so any member with an activated entry can own one (D10).
 
 ## 5. Activation (D1, D2)
 
@@ -123,7 +123,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 ## 14. Build order
 
-1. Resolve Q3a and Q4 with the Guild and get the Directory Specification.
+1. Resolve Q3a with the Guild and get the Directory Specification.
 2. Create the CRM modules and fields in the Development CRM, and check each against the live CRM.
 3. Build the derived status function and the Treatments reference with IDs.
 4. Portal: My registration and activation.
@@ -138,7 +138,6 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 |---|---|---|
 | Q3 | What `Policy_Status` value means active, so "insurance in force" can be tested? The repo shows `Payment_Status` Paid fires activation but not the status value (same as Q4 in `dashboard-stages-spec.md`) | A2Z |
 | Q3a | Enhanced listing: price, term and whether it renews automatically. Staff grants are done in CRM (D9) | Guild |
-| Q4 | Confirm any member with an activated entry may own a business listing (D10), or say who may not | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
 | Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
 | Q7 | Treatment IDs: do we assign them, or does the website supply its own? And who owns and refreshes the treatment list? | Guild |
