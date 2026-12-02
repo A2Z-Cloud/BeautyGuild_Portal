@@ -62,7 +62,7 @@ This specifies how seven open items from `uat-tracker.md` are handled: REV-2, RE
 
 **Changes (Proposal).**
 1. Clearer wording, for example "Your documents will appear here once the Guild has added them".
-2. Each member, policy and school record that should show documents has its WorkDrive folder created and linked. Who creates it is open (Q4).
+2. Each member, policy and school record that should show documents has its WorkDrive folder created and linked. Who creates it is open (Q4). CRM checked 2 December: `Workdrive_Link` is filled on only 48 of 154 Contacts, 34 of 176 Accounts, 76 of 166 membership Deals, 18 of 148 policies and 30 of 92 accreditations, so folder creation is a real build item.
 3. Draft placeholders are not shown to members. The CRM policy-activation automation creates files marked "DRAFT - TEMPLATE AWAITING APPROVAL" in WorkDrive (Staff Workspace specification, INS-G09). How they are recognised, by file name or by folder, is to confirm (Q3).
 4. The structure and names shown are WorkDrive's. No document types are hard-coded in the portal.
 
