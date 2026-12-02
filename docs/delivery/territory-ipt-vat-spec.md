@@ -4,7 +4,7 @@
 
 ## 1. Purpose and status
 
-This specifies how Portal V2 treats members and policies in the Channel Islands, Isle of Man, Gibraltar, International and "Other" territories, and the premises question rule. It supersedes the earlier working draft of this subject. Decisions below were made by A2Z on 1 and 2 December 2026 using the Guild's replies of 27 and 30 November. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
+This specifies how Portal V2 treats members and policies in the Channel Islands, Isle of Man, Gibraltar and International territories, and the premises question rule. It supersedes the earlier working draft of this subject. Decisions below were made by A2Z on 1 and 2 December 2026 using the Guild's replies of 27 and 30 November. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
 
 **Evidence labels.** Guild: stated by the Guild. Decided: agreed with A2Z on 1 December. Repo: found on main (commit 8b40fd1). Proposal: our design. Inferred: a conclusion without direct evidence.
 
@@ -15,8 +15,8 @@ This specifies how Portal V2 treats members and policies in the Channel Islands,
 | D1 | Channel Islands: no IPT, no VAT | Guild |
 | D2 | Isle of Man: no IPT, VAT chargeable as in the UK | Guild |
 | D3 | Gibraltar: no VAT, no insurance. Treated as International | Guild, Decided |
-| D4 | International and "Other": no VAT, no insurance | Guild, Decided |
-| D5 | Channel Islands, Gibraltar, International and Other pay the same gross price as the UK for everything (membership £55, joining fee £10, branches, badges, certificates, stickers, admin fee). No VAT is inside those prices | Decided |
+| D4 | International: no VAT, no insurance | Guild, Decided |
+| D5 | Channel Islands, Gibraltar and International pay the same gross price as the UK for everything (membership £55, joining fee £10, branches, badges, certificates, stickers, admin fee). No VAT is inside those prices | Decided |
 | D6 | Stripe catalogue amounts do not change. Territory and VAT treatment travel as metadata and Creator posts to Books accordingly | Decided |
 | D7 | Channel Islands and Isle of Man members are offered the full journey and insurance online (Associate, Full Non-Salon, Full Salon), with the same rating and cover limits as the UK | Decided |
 | D8 | The flood and subsidence postcode checks are skipped for Channel Islands and Isle of Man premises, and the page says so | Decided |
@@ -25,6 +25,7 @@ This specifies how Portal V2 treats members and policies in the Channel Islands,
 | D11 | The Guild adds Gibraltar to the country list in the CRM | Decided, 2 December |
 | D12 | The bordereau Tax Country is the member's actual country (for example Jersey for a Jersey policy), and Hiscox rates the Channel Islands and Isle of Man as the UK | Decided, 2 December (confirmed) |
 | D13 | Channel Islands and Isle of Man schools keep the current accreditation treatment. No change to the accreditation journey or fees | Decided, 2 December |
+| D14 | The "Other" country option is removed from the country list for new people (Guild, 19 November: "We don't need 'Other'"). Any existing record that says "Other" is treated as International | Guild, Decided, 2 December |
 
 ## 3. Territory model
 
@@ -36,7 +37,7 @@ Five territories, derived on the server from the country. The client never suppl
 | `ci` | Jersey, Guernsey, Channel Islands | Full | Yes | 0 | None inside prices |
 | `iom` | Isle of Man | Full | Yes | 0 | As today |
 | `gi` | Gibraltar (new in the country lists) | Simple three steps | No | n/a | None inside prices |
-| `international` | Every other country, including "Other" | Simple three steps | No | n/a | None inside prices |
+| `international` | Every other country, including any existing record that says "Other" | Simple three steps | No | n/a | None inside prices |
 
 **Repo today.** `insurance.js` `territory()` returns `uk`, `ci`, `iom` or `other` (other is refused with `UNSUPPORTED_TERRITORY`). `membershipDecision.js` `UK_GROUP` holds only the four nations plus the UK, so the Channel Islands and Isle of Man become International today (Guild decision of 30 October, now reversed). The client duplicates the set in `membershipPlan.js`. `MEM-INTL-Y` is £55 with the £38 and £14.17 split, so £2.83 VAT is posted today (a defect against D4).
 
@@ -46,7 +47,7 @@ Five territories, derived on the server from the country. The client never suppl
 |---|---|---|
 | P1 | One shared territory lookup returning `uk`, `ci`, `iom`, `gi` or `international`. Replace `UK_GROUP` and `inUkGroup` with it. Keep the insurance `territory()` result consistent with it | `membershipDecision.js`, `insurance.js`, `membershipPlan.js` (client copy) |
 | P2 | Full steps and the insurance question for `uk`, `ci`, `iom`. Simple steps and the no-insurance notice for `gi` and `international` | `membershipDecision.js`, `JourneyConfig.js`, `CombinedMembership.jsx` |
-| P3 | Add Gibraltar to the journey country list. Check it is also in the Contact country picklist (see CRM) | `JourneyConfig.js`, country list source |
+| P3 | Add Gibraltar to the journey country list and remove "Other" for new people (D14). Existing records that say "Other" read as `international`. Check Gibraltar is also in the Contact country picklist (see CRM) | `JourneyConfig.js`, country list source |
 | P4 | `IPT_RATE` becomes `iptRate(territory)`: 0.12 for `uk`, 0 for `ci` and `iom`. Every use takes the territory | `insurance.js` (lines around 306, 583, 590), `catalogue.js` (403, 1030), `insuranceChange.js` (332), `insuranceRevisions.js` (171, 180), `cancellations.js` (14) |
 | P5 | With IPT 0, send no `INS-IPT` inline line (the code already skips a zero line) and hide the IPT row on the price panel and Review and pay page | `catalogue.js`, price panel components |
 | P6 | Territory travels on the quote and checkout, and the quote response returns it so the panel and Stripe agree | `checkout.js`, quote route |
@@ -97,7 +98,7 @@ Five territories, derived on the server from the country. The client never suppl
 |---|---|
 | M1 | Store `Territory` on the membership and the policy at purchase, so renewals and reports do not recalculate |
 | M2 | Insurance_Policy `IPT_Rate` written per territory (today fixed at 0.12) and `IPT_Amount` 0.00 where there is none. `VAT_Classification` unchanged |
-| M3 | Gibraltar is added to the Contact country picklist by the Guild (D11). A2Z adds the territory grouping |
+| M3 | Gibraltar is added to the Contact country picklist by the Guild (D11), and "Other" is removed from it for new people (D14). Existing records are not changed and read as International. A2Z adds the territory grouping |
 | M4 | Bordereau: the Hiscox bordereau carries Tax Country and Rate of Tax (Guild file). The policy record must supply real values for Channel Islands and Isle of Man (rate 0) rather than defaulting to 12% |
 
 ## 9. Rollout
@@ -114,7 +115,7 @@ Five territories, derived on the server from the country. The client never suppl
 | Channel Islands, monthly | Admin fee £1.50, no VAT inside, first payment includes the joining fee, renewals repeat the treatment |
 | Isle of Man, Full Non-Salon, annual | No IPT, VAT split as UK |
 | Gibraltar, any level | Simple steps, no insurance, £55, no VAT posted |
-| "Other" country and International | Simple steps, £55, no VAT posted (corrects the £2.83) |
+| Existing "Other" record and International | Simple steps, £55, no VAT posted (corrects the £2.83) |
 | UK, contents only | Premises step shown, flood and subsidence asked, checks run |
 | UK, buildings only | Premises step hidden, no flood or subsidence question |
 | UK, contents plus buildings | Premises step shown once |
