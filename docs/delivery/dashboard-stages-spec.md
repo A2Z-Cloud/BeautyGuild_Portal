@@ -52,7 +52,7 @@ A current member with a lapsed school falls into stage 2, because 2 is checked b
 
 **Stage 5 (coarse).** No stage 1, 2 or 4 match, and a non-student `Membership` record whose `Current_Membership_Status` is Expired. Copy is neutral because the state at lapse is not stored. Guild: missing history uses neutral copy.
 
-**Stage 7.** No higher stage, and an `Insurance_Policy` record for the Contact whose `Application_Status` is Ready for Payment or Expired, with a `Quoted_Amount`. There is no separate quotes module: a quote and its policy are the same record (Repo, `records.js`). `Referred` (with no amount) is not an issued quote. CRM only sets Expired when someone tries to pay after the Stripe session has run out, so a quote past `Quote_Expiry` can still read Ready for Payment: the function tests `Quote_Expiry` itself. Converted means the same record has moved on after payment, and cover in force (`Policy_Start_Date` to `Policy_End_Date`) rules stage 7 out. The status value after payment is to confirm (Q4). A quote with no Contact cannot be staged at login and is only used for mailing.
+**Stage 7.** No higher stage, and an `Insurance_Policy` record for the Contact whose `Application_Status` is Ready for Payment or Expired, with a `Quoted_Amount`. There is no separate quotes module: a quote and its policy are the same record (Repo, `records.js`). `Referred` (with no amount) is not an issued quote. CRM only sets Expired when someone tries to pay after the Stripe session has run out, so a quote past `Quote_Expiry` can still read Ready for Payment: the function tests `Quote_Expiry` itself. Converted means the same record has been paid: setting `Payment_Status` to Paid fires the INS Policy Activation workflow (Repo, `creator-payments-app.md`), and the record also has a `Policy_Status`. Cover in force (`Policy_Start_Date` to `Policy_End_Date`) rules stage 7 out. The active `Policy_Status` value is to confirm (Q4). A quote with no Contact cannot be staged at login and is only used for mailing.
 
 **Stage 8.** Nothing above matched.
 
@@ -172,7 +172,7 @@ One test Contact per row, run in the Development CRM and recorded in the Dashboa
 | Q1 | Is `Training_Centres.Centre_Status` the website entry status already? If not, who sets the new `Website_Entry_Status`, and does it stay on the school record or move to the register listing? | Guild, A2Z |
 | Q2 | Confirm the threshold for 1b against 1c: default is one upcoming published course date | Guild |
 | Q3 | Does the CRM edition support scheduled functions, and what are the function run-time and call limits? | A2Z |
-| Q4 | Quotes are `Insurance_Policy` records (Ready for Payment, Expired). What `Application_Status` value does a paid policy hold, so "converted" can be tested? | A2Z |
+| Q4 | Quotes are `Insurance_Policy` records (Ready for Payment, Expired). What `Policy_Status` value means active, so "converted" and cover in force can be tested? The repo shows `Payment_Status` Paid fires activation but not the status value. | A2Z |
 | Q5 | The brief says win-back excludes contacts "without confirmed UK eligibility". Channel Islands and Isle of Man are now offered insurance. Confirm they are eligible | Guild |
 | Q6 | What does the Supplier filter mean? | Guild |
 | Q7 | Confirm the four membership types that count as non-student | Guild |
