@@ -4,7 +4,7 @@
 
 ## 1. Purpose and status
 
-This specifies the Dashboard stage engine for Portal V2: which stage each Contact is in, where the stage is computed, and how the portal uses it. It covers stages 1, 2 (coarse), 4, 5 (coarse), 7 and 8. Stages 3 and 6 (GTi students) wait for the Enki history mapping. Subgroups for stages 2 and 5 wait for the Professional Register. Decisions below were made by A2Z on 2 December 2026. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
+This specifies the Dashboard stage engine for Portal V2: which stage each Contact is in, where the stage is computed, and how the portal uses it. It covers stages 1, 2 (coarse), 4, 5 (coarse), 7 and 8. Stages 3 and 6 (GTi students) wait for the GTi records to be mapped: the Guild says they live in the CRM and the members' portal, and screenshots are to follow. Subgroups for stages 2 and 5 wait for the Professional Register. Decisions below were made by A2Z on 2 December 2026. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
 
 **Checked against.** Field names below were checked against the portal code on main (commit 8b40fd1). They were not checked in the live Beauty Guild CRM: the CRM connectors available when this was written point at A2Z's own CRM, which has none of the Guild modules. A field check in the Guild's Development CRM is still to do (section 12).
 
@@ -22,7 +22,8 @@ This specifies the Dashboard stage engine for Portal V2: which stage each Contac
 | D6 | Stages 1 and 4 go live only after Creator items QA-1 and QA-7 are fixed (both in the 30 November Creator closure pack), or a staff-set marker (`Guild_Verified_On`) is added and the rules trust that instead. Venues already keep Paid and Verified as separate statuses, so accreditation should follow the same pattern | Decided, refined |
 | D7 | Stage 7 is an issued quote that was never converted, with no higher stage. Win-back is about 12 months after the latest issued quote | Decided |
 | D8 | UK, Channel Islands, Isle of Man, International and Unknown contacts all use the same stage logic. Insurance win-back is suppressed for Gibraltar, International and Other | Decided |
-| D9 | Stage 8 is the default for everyone else, including GTi students until Enki data arrives | Decided |
+| D9 | Stage 8 is the default for everyone else, including GTi students until their records are mapped | Decided |
+| D11 | "Due to expire" means 30 days before expiry, for membership and accreditation. This matches the renewal window and the first reminder email. The Dashboard keeps its green (suggestion), amber (due to expire) and red (expired) messages | Guild, 19 November |
 | D10 | The tile matrix (headings, captions, buttons, links, order) is owned and signed off by the Guild and built in the portal as configuration | Decided |
 
 ## 3. Stage model
@@ -31,10 +32,10 @@ This specifies the Dashboard stage engine for Portal V2: which stage each Contac
 |---|---|---|---|
 | 1 Current accredited school | Applicant on a school record that is currently accredited. Subgroups 1a (entry inactive), 1b (live, too few upcoming dates), 1c (live, enough dates) | Accreditation record. Website entry field (new). Published course dates (Repo, R3-21) | Stage yes. Subgroups once D5 field is populated |
 | 2 Current member | Current non-student membership. Subgroups by register and listing | Membership Deal (Repo) | Coarse, no subgroup |
-| 3 Current GTi student | Current student entitlement | Enki history | Deferred. Falls to stage 8 |
+| 3 Current GTi student | Current student entitlement | GTi records in the CRM and the members' portal (screenshots to follow) | Deferred. Falls to stage 8 |
 | 4 Former accredited school | Accreditation was effective and has lapsed | Accreditation record | Yes |
 | 5 Former member | Lapsed non-student membership | Membership Deal | Coarse, neutral copy, no subgroup |
-| 6 Former GTi student | Entitlement ended | Enki history | Deferred. Falls to stage 8 |
+| 6 Former GTi student | Entitlement ended | GTi records in the CRM and the members' portal (screenshots to follow) | Deferred. Falls to stage 8 |
 | 7 Past insurance quote | Issued, unconverted quote, no higher stage | Insurance quote records | Yes |
 | 8 All other contacts | Default, including new portal users | None | Yes |
 
@@ -104,7 +105,7 @@ Deluge code is not part of the repo build or its tests. We therefore commit the 
 1. Add the four Contact fields to the records field list so the Dashboard can read them.
 2. `LiveDashboard` reads `Dashboard_Stage` and `Dashboard_Subgroup`, then renders the tiles for that stage from the tile matrix. It makes no eligibility decisions.
 3. Tile matrix as configuration in the portal (for example `dashboardTiles.js`): heading, caption, button, link and order per stage and subgroup. Wording changes need no CRM change. The Guild owns the content and signs off the copy, and we build it.
-4. Tile overrides keep working as in the Guild brief: membership tile (active cover, no cover, live quote), accreditation tile (manage, renew, continue application, view status).
+4. Tile overrides keep working as in the Guild brief: membership tile (active cover, no cover, live quote), accreditation tile (manage, renew, continue application, view status). A membership or accreditation within 30 days of expiry shows the amber "due to expire" message and the renew button (D11).
 5. Switch `PORTAL_DASHBOARD_STAGES_ENABLED`. Off, or `Dashboard_Stage` empty (not yet computed), the Dashboard shows today's three cards. This keeps the build safe to ship before CRM is populated.
 6. Signed-out visitors still go to sign-in (R3-11). The non-API demo dashboard is unchanged.
 7. Accessibility from the brief: desktop left to right then down, mobile stacked in the same order, keyboard order the same.
@@ -117,7 +118,7 @@ Deluge code is not part of the repo build or its tests. We therefore commit the 
 
 ## 7. Out of scope for this phase
 
-- Stages 3 and 6 (GTi students): blocked by the qualifying GTi result and the Enki history mapping.
+- Stages 3 and 6 (GTi students): blocked by the qualifying GTi result and mapping the GTi records, which the Guild says are in the CRM and the members' portal (screenshots to follow).
 - Subgroups 2a to 2c and 5a to 5c: need the Professional Register and the state at lapse.
 - The GTi and Register tiles, and the new icons (tracker R3-19, R3-20).
 - Other staff at a school counting as managers (D4 revisits this).
@@ -191,3 +192,4 @@ One test Contact per row, run in the Development CRM and recorded in the Dashboa
 | Quote and policy (`Insurance_Policy`) | `Application_Status` (Draft, Ready for Payment, Expired, Referred, and a joined-as-Associate value), `Policy_Type`, `Policy_Start_Date`, `Policy_End_Date`, `Contact`, `Quoted_Amount`, `Quote_Expiry`, `Risk_Status`, `Stripe_Checkout_Session_ID` |
 
 To do in the Guild's Development CRM before build: confirm each field exists with these values, confirm the Contact preference and Territory fields, and confirm there is no `Dashboard_*` field already.
+| Q11 | Send the screenshots of the GTi courses and professional register entries in the members' portal, so stages 3 and 6 and the register mapping can be specified | Guild |
