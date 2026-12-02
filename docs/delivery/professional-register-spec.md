@@ -21,6 +21,9 @@ Field names for the Register modules are new and proposed. They were not checked
 | D5 | The register is built in CRM and the website reads from CRM | Guild, 27 November |
 | D6 | Registration status is computed from the membership, never typed. Empty means Not current | Proposal |
 | D7 | On membership expiry the individual's public entry is removed with no grace period | Guild |
+| D8 | Insurance gates activation only. If a member's insurance later ends, the entry stays published while the membership is current (leaning no, 2 December; Guild to confirm) | Decided, to confirm |
+| D9 | Staff can grant an enhanced listing directly in CRM by setting the listing level and end date, without a payment | Decided, 2 December |
+| D10 | Any member with an activated entry may own a business listing, because neither the Register document nor the Dashboard brief restricts it by membership type (Q4) | Proposal |
 
 ## 3. CRM design (proposal)
 
@@ -43,12 +46,12 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 3. **Team members.** The owner adds staff by membership number. The system checks the number belongs to a current member and records that member's consent before they show on the business. Proposal, because listing a person publicly is personal data processing.
 4. **Directory selection does not establish insurance cover.** Show this wording wherever a treatment is chosen. Guild.
 5. **Publication.** On membership expiry the individual's entry is removed and ineligible member links are removed from business pages. Former members see republication options only after eligibility is restored. Guild.
-6. **Who can own a listing.** Whether Associates can own a business listing, and whether the owner must be a current Full member, is open (Q4). Guild.
+6. **Who can own a listing.** The Register document says a member who owns a business fills in business details, which creates the listing. Nothing in it or the Dashboard brief limits this to Full members, so any member with an activated entry can own one (D10, Q4).
 
 ## 5. Activation (D1, D2)
 
 1. The member chooses "Activate register entry" on the Dashboard or My registration screen. This is the action in the Dashboard brief that moves a member to stages 2a to 2c.
-2. The portal checks for insurance evidence: the member has active Guild insurance (purchased and in force). In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). The status value a paid policy holds is to confirm (Q3). There is no upload and no staff check.
+2. The portal checks for insurance evidence: the member has active Guild insurance (purchased and in force). In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). In the repo, setting `Payment_Status` to Paid fires the "INS Policy Activation" workflow (`creator-payments-app.md`), and the policy also has a `Policy_Status` field. Evidence is therefore `Payment_Status` Paid with a `Policy_Status` that means active. The exact active value is not in the repo and is to confirm in CRM (Q3). There is no upload and no staff check.
 3. If cover is in force, the entry is created and `Published` follows the member's choice. If not, the member is shown "pending evidence" and offered insurance, and a live quote can lead straight to purchase.
 4. The entry stays hidden if the membership is not current (section 6).
 
@@ -56,7 +59,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 
 - `Registration_Status` is computed: Current means the member's `Membership` record has `Current_Membership_Status` Current. Anything else, including an empty value, is Not current.
 - A scheduled CRM function runs daily and also when a membership or policy changes. It sets the status, the end date and `Published`.
-- Cover is checked the same way: if the insurance ends or is cancelled, the entry is unpublished. Proposal, to confirm (Q2). The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
+- Insurance gates activation only (D8). If cover later ends, the entry stays published while the membership is current. The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
 - Reason: the Register document's "empty status counts as current" would leave a lapsed member listed if an update ever failed.
 
 ## 7. Enhanced listing product (D3)
@@ -66,7 +69,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 | Product | Enhanced listing, one year, per business listing |
 | Price | Not yet known. Needed from the Guild before build |
 | Catalogue | A Books item, a Stripe lookup key and an SKU, in the style of the existing price list (for example `LST-ENH-Y`, name to confirm). None exists today |
-| Purchase | Portal checkout, using the same route as other products. A staff-granted listing is also needed (Q3) |
+| Purchase | Portal checkout, using the same route as other products. Staff can also grant a listing in CRM (D9) |
 | Effect | Payment sets `Listing_Level` to Enhanced and `Enhanced_Until` to the end of the term. Creator posts the invoice as for other products |
 | Renewal | Whether it renews automatically is open. It would fall under the auto-renewals specification (Q3) |
 | Territory and VAT | Follows `territory-ipt-vat-spec.md`: no VAT inside the price for Channel Islands, Gibraltar and International members, VAT as UK for the Isle of Man. Whether those members can buy a listing is open (Q5) |
@@ -107,7 +110,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 | T1 | Current member with insurance in force activates | Entry created |
 | T2 | Current member with only a quote, or no insurance, activates | Pending evidence, no public entry, insurance offered |
 | T3 | Membership expires overnight | Entry unpublished by the next run |
-| T3a | Insurance ends or is cancelled | Entry unpublished by the next run (Q2) |
+| T3a | Insurance ends after activation, membership still current | Entry stays published (D8) |
 | T4 | Status field empty | Treated as Not current |
 | T5 | Free listing with paid fields filled in | Paid fields stored, not shown |
 | T6 | Enhanced listing passes `Enhanced_Until` | Reverts to Simple automatically |
@@ -120,7 +123,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 ## 14. Build order
 
-1. Resolve Q2, Q3a and Q4 with the Guild and get the Directory Specification.
+1. Resolve Q3a and Q4 with the Guild and get the Directory Specification.
 2. Create the CRM modules and fields in the Development CRM, and check each against the live CRM.
 3. Build the derived status function and the Treatments reference with IDs.
 4. Portal: My registration and activation.
@@ -133,10 +136,9 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Question | Owner |
 |---|---|---|
-| Q2 | If a member's insurance ends or is cancelled after activation, is the entry unpublished like a lapsed membership? | Guild |
-| Q3 | What `Application_Status` does a paid Guild policy hold in CRM, so "insurance in force" can be tested (same as Q4 in `dashboard-stages-spec.md`)? | A2Z |
-| Q3a | Enhanced listing: price, term, whether it renews automatically, and whether staff can grant one | Guild |
-| Q4 | Can Associates own a business listing, and must an owner be a current Full member? | Guild |
+| Q3 | What `Policy_Status` value means active, so "insurance in force" can be tested? The repo shows `Payment_Status` Paid fires activation but not the status value (same as Q4 in `dashboard-stages-spec.md`) | A2Z |
+| Q3a | Enhanced listing: price, term and whether it renews automatically. Staff grants are done in CRM (D9) | Guild |
+| Q4 | Confirm any member with an activated entry may own a business listing (D10), or say who may not | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
 | Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
 | Q7 | Treatment IDs: do we assign them, or does the website supply its own? And who owns and refreshes the treatment list? | Guild |
