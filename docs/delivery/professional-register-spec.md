@@ -15,7 +15,7 @@ Field names for the Register modules are new and proposed. They were not checked
 | # | Decision | Source |
 |---|---|---|
 | D1 | A register entry is not automatic. A member opts in by activating it | Decided |
-| D2 | Activation needs accreditation evidence, not insurance evidence. This is a one-word answer from the Guild contact, so what counts as accreditation evidence is to confirm (Q1) | Decided, to confirm |
+| D2 | Activation needs insurance evidence, and insurance evidence means the member has purchased Guild insurance. Nothing else is uploaded or checked. The portal and CRM already know whether a member has bought it | Decided, 2 December |
 | D3 | A paid (enhanced) listing is specified here as a product. The price is not yet known and must be supplied before build | Decided |
 | D4 | Members edit their entry and listing in the portal, and staff can edit in CRM. CRM is the source of truth, and every portal change is written to CRM | Decided |
 | D5 | The register is built in CRM and the website reads from CRM | Guild, 27 November |
@@ -26,7 +26,7 @@ Field names for the Register modules are new and proposed. They were not checked
 
 | Module | Purpose | Main fields |
 |---|---|---|
-| `Register_Entries` | One per member who has activated | `Contact`, `Membership` (lookup to the membership record), `Membership_Number`, `Photo` (square 600 x 600, JPG or PNG), `Branches` (Beauty Therapists, Hairdressers and Barbers, Holistic Therapists, Nail Technicians), `Registration_Status`, `Registration_End_Date`, `Published`, `Activated_On`, `Evidence_Status`, `Website_ID`, `Last_Edited_By` (Portal or Staff) |
+| `Register_Entries` | One per member who has activated | `Contact`, `Membership` (lookup to the membership record), `Membership_Number`, `Photo` (square 600 x 600, JPG or PNG), `Branches` (Beauty Therapists, Hairdressers and Barbers, Holistic Therapists, Nail Technicians), `Registration_Status`, `Registration_End_Date`, `Published`, `Activated_On`, `Website_ID`, `Last_Edited_By` (Portal or Staff) |
 | `Business_Listings` | One per business | `Name`, `Owner` (lookup to `Register_Entries`), `Listing_Level` (Simple or Enhanced), `Enhanced_Until`, `Logo` (600 x 600), `About` (max 5,000, free shows the first 1,000), `Public_Email`, `Public_Phone` (paid), `Website_URL` (paid), `Instagram`, `Facebook`, `TikTok` (paid), `Delivery_Modes` (Salon, Therapist home, Mobile), `Areas_Covered` (500), `Coverage_Radius_Miles` (1 to 100), `Travel_Notes` (500), address lines, `Town`, `County`, `Postcode`, `Country` (default United Kingdom), `Address_Display` (Full, Town, Area), `Map_Display` (Exact, Approximate, Hidden), `Latitude`, `Longitude`, `Facilities` (14 options, paid), `Enquiries_Enabled` (paid), `Photos` (up to 4, 2MB each, paid), `Hours_Note` (120), `Website_ID`, `Last_Edited_By` |
 | `Listing_Treatments` | Rows on a listing | `Listing`, `Treatment` (lookup), `Duration` (paid), `Price_Type` (Fixed, From, POA; From and POA paid), `Price` |
 | `Custom_Treatments` | Up to five per paid listing | `Category`, `Name` (60), `Short_Description` (200), `Duration`, `Price` |
@@ -48,14 +48,15 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 ## 5. Activation (D1, D2)
 
 1. The member chooses "Activate register entry" on the Dashboard or My registration screen. This is the action in the Dashboard brief that moves a member to stages 2a to 2c.
-2. The member supplies accreditation evidence (what counts is open, Q1). `Evidence_Status` is Pending, Verified or Rejected. Staff verify in CRM.
-3. On Verified, the entry is created with `Published` set by the member's choice. Nothing is public before Verified.
+2. The portal checks for insurance evidence: the member has purchased Guild insurance that is in force. In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). The status value a paid policy holds is to confirm (Q3). There is no upload and no staff check.
+3. If cover is in force, the entry is created and `Published` follows the member's choice. If not, the member is shown "pending evidence" and offered insurance, and a live quote can lead straight to purchase.
 4. The entry stays hidden if the membership is not current (section 6).
 
 ## 6. Derived status (D6)
 
 - `Registration_Status` is computed: Current means the member's `Membership` record has `Current_Membership_Status` Current. Anything else, including an empty value, is Not current.
-- A scheduled CRM function runs daily and also when a membership changes. It sets the status, the end date and `Published`. The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
+- A scheduled CRM function runs daily and also when a membership or policy changes. It sets the status, the end date and `Published`.
+- Cover is checked the same way: if the insurance ends or is cancelled, the entry is unpublished. Proposal, to confirm (Q2). The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
 - Reason: the Register document's "empty status counts as current" would leave a lapsed member listed if an update ever failed.
 
 ## 7. Enhanced listing product (D3)
@@ -75,11 +76,11 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 - Members edit in the portal. Staff edit in CRM. Both write to the same records.
 - Every portal save goes through the portal API to CRM. Nothing is held only in the portal.
 - `Last_Edited_By` shows whether the last change was by the member or by staff. If staff edit a field, the member sees the new value next time. No merge is needed because the last write wins.
-- Fields a member must not change (`Evidence_Status`, `Registration_Status`, `Listing_Level`, `Enhanced_Until`) are not writable from the portal.
+- Fields a member must not change (`Registration_Status`, `Listing_Level`, `Enhanced_Until`) are not writable from the portal.
 
 ## 9. Portal screens (proposal)
 
-- **My registration:** view the entry, photo, branches, status, evidence status and publish toggle. Activation lives here.
+- **My registration:** view the entry, photo, branches, status, insurance cover status and publish toggle. Activation lives here.
 - **My business:** the listing form with free and paid sections, treatments picker, custom treatments, opening hours, photos and team members.
 - Reuse the existing upload route and the school map component. Photo limits are set per slot (logo 600 x 600, gallery 2MB each). The portal's general upload limit is 8MB today (Repo, tracker W05).
 
@@ -103,9 +104,10 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Case | Expected |
 |---|---|---|
-| T1 | Current member activates with evidence | Entry created, hidden until evidence Verified |
-| T2 | Evidence rejected | No public entry |
+| T1 | Current member with insurance in force activates | Entry created |
+| T2 | Current member with only a quote, or no insurance, activates | Pending evidence, no public entry, insurance offered |
 | T3 | Membership expires overnight | Entry unpublished by the next run |
+| T3a | Insurance ends or is cancelled | Entry unpublished by the next run (Q2) |
 | T4 | Status field empty | Treated as Not current |
 | T5 | Free listing with paid fields filled in | Paid fields stored, not shown |
 | T6 | Enhanced listing passes `Enhanced_Until` | Reverts to Simple automatically |
@@ -118,7 +120,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 ## 14. Build order
 
-1. Resolve Q1 to Q4 with the Guild and get the Directory Specification.
+1. Resolve Q1, Q2, Q3a and Q4 with the Guild and get the Directory Specification.
 2. Create the CRM modules and fields in the Development CRM, and check each against the live CRM.
 3. Build the derived status function and the Treatments reference with IDs.
 4. Portal: My registration and activation.
@@ -131,9 +133,10 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Question | Owner |
 |---|---|---|
-| Q1 | What counts as accreditation evidence for activation (an accredited school record, a certificate upload, a GTi result), and who verifies it? | Guild |
-| Q2 | Does the same evidence apply to Full members, or only Associates? | Guild |
-| Q3 | Enhanced listing: price, term, whether it renews automatically, and whether staff can grant one | Guild |
+| Q1 | Does the insurance requirement apply to Associates only, or to Full members too? | Guild |
+| Q2 | If a member's insurance ends or is cancelled after activation, is the entry unpublished like a lapsed membership? | Guild |
+| Q3 | What `Application_Status` does a paid Guild policy hold in CRM, so "insurance in force" can be tested (same as Q4 in `dashboard-stages-spec.md`)? | A2Z |
+| Q3a | Enhanced listing: price, term, whether it renews automatically, and whether staff can grant one | Guild |
 | Q4 | Can Associates own a business listing, and must an owner be a current Full member? | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
 | Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
