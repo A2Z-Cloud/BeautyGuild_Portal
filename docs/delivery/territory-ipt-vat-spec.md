@@ -22,7 +22,7 @@ This specifies how Portal V2 treats members and policies in the Channel Islands,
 | D8 | The flood and subsidence postcode checks are skipped for Channel Islands and Isle of Man premises, and the page says so | Decided |
 | D9 | Flood, subsidence, flat roof and the related premises questions show only when contents cover is selected. This includes the buildings subsidence declaration. Buildings cover without contents does not trigger them | Guild, Decided |
 | D10 | In Books, lines with no VAT inside are zero rated (not out of scope). Books can set zero rate, to be verified in the Creator build (C4) | Decided, 2 December |
-| D11 | The Guild adds Gibraltar to the country list in the CRM | Decided, 2 December |
+| D11 | Gibraltar, Jersey and Guernsey are already in the CRM country list. Isle of Man is missing from the Contact and venue list and the Guild or an admin adds it. "Other" and "Channel Islands" are not in the list | Decided, CRM checked 2 December |
 | D12 | The bordereau Tax Country is the member's actual country (for example Jersey for a Jersey policy), and Hiscox rates the Channel Islands and Isle of Man as the UK | Decided, 2 December (confirmed) |
 | D13 | Channel Islands and Isle of Man schools keep the current accreditation treatment. No change to the accreditation journey or fees | Decided, 2 December |
 | D14 | The "Other" country option is removed from the country list for new people (Guild, 19 November: "We don't need 'Other'"). Any existing record that says "Other" is treated as International | Guild, Decided, 2 December |
@@ -47,7 +47,7 @@ Five territories, derived on the server from the country. The client never suppl
 |---|---|---|
 | P1 | One shared territory lookup returning `uk`, `ci`, `iom`, `gi` or `international`. Replace `UK_GROUP` and `inUkGroup` with it. Keep the insurance `territory()` result consistent with it | `membershipDecision.js`, `insurance.js`, `membershipPlan.js` (client copy) |
 | P2 | Full steps and the insurance question for `uk`, `ci`, `iom`. Simple steps and the no-insurance notice for `gi` and `international` | `membershipDecision.js`, `JourneyConfig.js`, `CombinedMembership.jsx` |
-| P3 | Add Gibraltar to the journey country list and remove "Other" for new people (D14). Existing records that say "Other" read as `international`. Check Gibraltar is also in the Contact country picklist (see CRM) | `JourneyConfig.js`, country list source |
+| P3 | Add Isle of Man to the Contact and venue country list (Gibraltar, Jersey and Guernsey are already there) and remove "Other" for new people (D14). Existing records that say "Other" read as `international` | `JourneyConfig.js`, country list source |
 | P4 | `IPT_RATE` becomes `iptRate(territory)`: 0.12 for `uk`, 0 for `ci` and `iom`. Every use takes the territory | `insurance.js` (lines around 306, 583, 590), `catalogue.js` (403, 1030), `insuranceChange.js` (332), `insuranceRevisions.js` (171, 180), `cancellations.js` (14) |
 | P5 | With IPT 0, send no `INS-IPT` inline line (the code already skips a zero line) and hide the IPT row on the price panel and Review and pay page | `catalogue.js`, price panel components |
 | P6 | Territory travels on the quote and checkout, and the quote response returns it so the panel and Stripe agree | `checkout.js`, quote route |
@@ -98,10 +98,10 @@ Five territories, derived on the server from the country. The client never suppl
 
 | # | Change (proposal, field names to confirm against the live Beauty Guild CRM, which has not been checked) |
 |---|---|
-| M1 | Store `Territory` on the membership and the policy at purchase, so renewals and reports do not recalculate |
-| M2 | Insurance_Policy `IPT_Rate` written per territory (today fixed at 0.12) and `IPT_Amount` 0.00 where there is none. `VAT_Classification` unchanged |
-| M3 | Gibraltar is added to the Contact country picklist by the Guild (D11), and "Other" is removed from it for new people (D14). Existing records are not changed and read as International. A2Z adds the territory grouping |
-| M4 | Bordereau: the Hiscox bordereau carries Tax Country and Rate of Tax (Guild file). The policy record must supply real values for Channel Islands and Isle of Man (rate 0) rather than defaulting to 12% |
+| M1 | Store `Territory` on the membership (Deals) and on `Insurance_Policy` at purchase, so renewals and reports do not recalculate. No Territory field exists today on Contacts, Deals or the policy (CRM checked 2 December), so it is created on Deals and `Insurance_Policy`. `Insured_Premises.Country` already lists Gibraltar, Jersey, Guernsey and Isle of Man |
+| M2 | IPT and VAT are held on `Insurance_Extension`, line by line (`IPT_Rate`, `IPT_Amount`, `VAT_Rate`, `VAT_Amount`, `VAT_Classification`), not on `Insurance_Policy`. Write `IPT_Rate` per territory (today fixed at 0.12) and `IPT_Amount` 0.00 where there is none. `VAT_Classification` already has Zero Rate (D10) |
+| M3 | The Guild or an admin adds Isle of Man to the Contact and venue country list, and "Other" is dropped for new people (D14). A2Z adds the territory grouping. Existing records are not changed and read as International |
+| M4 | Bordereau: the Hiscox bordereau carries Tax Country and Rate of Tax (Guild file). No such fields exist on the policy. Derive the tax country from `Insured_Premises.Country` and the rate from the extension lines, with real values for Channel Islands and Isle of Man (rate 0) rather than defaulting to 12%. No Hiscox policy reference field exists either (closest: `Schedule_Policy_Number`) |
 
 ## 9. Rollout
 
@@ -137,5 +137,5 @@ Five territories, derived on the server from the country. The client never suppl
 | G2 | Answered: yes, schools keep the current accreditation treatment (D13) | Closed |
 | G3 | Buildings cover without contents: confirm no subsidence question is acceptable (section 5) | Guild, Hiscox |
 | G4 | Wording of the postcode-check notice for the Channel Islands and Isle of Man | Guild |
-| A1 | Check the live Beauty Guild CRM for the Territory field and the `Insured_Premises` fields. Gibraltar in the country picklist is being added by the Guild (D11) | A2Z |
+| A1 | Done 2 December (CRM check): no Territory field on Contacts, Deals or the policy, and Isle of Man is missing from the Contact and venue list. Remaining: confirm the `Insured_Premises` fields in section 5 | A2Z |
 | A2 | Existing test invoices for International members were posted with VAT. Decide whether to correct them in Development or ignore them | A2Z |
