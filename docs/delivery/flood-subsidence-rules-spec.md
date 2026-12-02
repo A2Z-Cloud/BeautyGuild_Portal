@@ -67,7 +67,7 @@ The code already adds up each cover for its limit checks, and the thresholds reu
 - Flood and subsidence postcode checks run against two exception lists held in Zoho Creator, and fail closed: if a check cannot run, the result is a referral. They are switched on by `PORTAL_RISK_FLOOD` and `PORTAL_RISK_SUBSIDENCE` (`riskChecks.js`, `config.js`).
 - A flood history "yes", a basement "yes" and a subsidence history "yes" each refer on their own, for new business and renewal alike (`insurance.js`, from UAT items AL-INS-053, AL-INS-054, AL-INS-057).
 - There is no £50,000 threshold in the code, and endorsements 4447 and 4448 are not in the repo.
-- The answers are saved on the policy as `Previous_Flooding`, `Previous_Subsidence`, `Basement_or_Semi_Basement`, `Not_Unoccupied_Over_30_Days`, `Standard_Construction`, `Flat_Roof_Present` and `Buildings_Subsidence_Declaration`.
+- The answers sit on `Insured_Premises` (and partly on `Declarations`), not on `Insurance_Policy`: `Previous_Flooding`, `Previous_Subsidence`, `Basement_or_Semi_Basement`, `Not_Unoccupied_Over_30_Days`, `Standard_Construction`, `Flat_Roof_Present`, `Buildings_Subsidence_Declaration`, plus `More_Than_15_Percent_Nonstandard` and `Sole_Occupation_Confirmed` (CRM checked 2 December). New business versus renewal is `Insurance_Policy.Business_Type`. There is no separate contents address: the premises address is used.
 
 ## 5. Changes (proposal)
 
@@ -77,7 +77,7 @@ The code already adds up each cover for its limit checks, and the thresholds reu
 4. **Basement question.** Asked only after a flood "yes", or when there is no history and the total is over £50,000.
 5. **Postcode checks.** Run only when there is no history and the relevant total is over £50,000. Skipped for Channel Islands and Isle of Man premises, with the notice (D4).
 6. **Pop-up and tick.** The wording is shown with a required tick before payment (D1). The review page repeats the endorsement.
-7. **Policy flags.** New fields: `Flood_Exclusion_Applied`, `Subsidence_Exclusion_Applied`, `Exclusion_Acknowledged_On`. The wording is added to the quote and policy documents. Names are proposals and were not checked in the live CRM.
+7. **Policy flags.** New fields on `Insurance_Policy`: `Flood_Exclusion_Applied`, `Subsidence_Exclusion_Applied` and `Exclusion_Acknowledged_On`. None exist today: the only endorsement fields are for laser and IPL (CRM checked 2 December). The wording is added to the quote and policy documents. Names are proposals.
 8. **Renewal.** The pre-renewal eligibility check in `auto-renewals-spec.md` calls the same function. A referral pauses collection (renewals D8).
 9. **Cover options.** The premises questions and the business address move into the contents section of Cover options (D5), replacing the separate Your premises step. The address is collected once.
 10. **Server.** `propertyRequired` follows the same rule, so required-field checks and the client agree.
