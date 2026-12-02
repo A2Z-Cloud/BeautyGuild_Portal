@@ -59,6 +59,8 @@ Five territories, derived on the server from the country. The client never suppl
 
 ## 5. Premises questions (R3-14, decision D9)
 
+**Superseded in part.** The Guild's final answers of 19 November put the premises questions and the business address on Cover options, in the contents section, and set the detailed flood and subsidence rules (referrals, endorsements 4447 and 4448, the £50,000 thresholds). Those are specified in `flood-subsidence-rules-spec.md`, which takes precedence over the rules below where they differ.
+
 | # | Change |
 |---|---|
 | Q1 | The "Your premises" step shows only when Contents is selected. Today it shows for any property cover on the salon route (contents, money, buildings, business interruption, property away) |
