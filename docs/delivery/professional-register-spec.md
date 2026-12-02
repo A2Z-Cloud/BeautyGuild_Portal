@@ -24,13 +24,14 @@ Field names for the Register modules are new and proposed. They were not checked
 | D8 | Insurance gates activation only. If a member's insurance later ends, the entry stays published while the membership is current (leaning no, 2 December; Guild to confirm) | Decided, to confirm |
 | D9 | Staff can grant an enhanced listing directly in CRM by setting the listing level and end date, without a payment | Decided, 2 December |
 | D10 | Any member with an activated entry may own a business listing, because neither the Register document nor the Dashboard brief restricts it by membership type | Decided, 2 December |
+| D11 | Staff can unpublish any entry or listing in CRM by setting an unpublish override. The scheduled function never republishes something staff have unpublished | Decided, 2 December |
 
 ## 3. CRM design (proposal)
 
 | Module | Purpose | Main fields |
 |---|---|---|
-| `Register_Entries` | One per member who has activated | `Contact`, `Membership` (lookup to the membership record), `Membership_Number`, `Photo` (square 600 x 600, JPG or PNG), `Branches` (Beauty Therapists, Hairdressers and Barbers, Holistic Therapists, Nail Technicians), `Registration_Status`, `Registration_End_Date`, `Published`, `Activated_On`, `Website_ID`, `Last_Edited_By` (Portal or Staff) |
-| `Business_Listings` | One per business | `Name`, `Owner` (lookup to `Register_Entries`), `Listing_Level` (Simple or Enhanced), `Enhanced_Until`, `Logo` (600 x 600), `About` (max 5,000, free shows the first 1,000), `Public_Email`, `Public_Phone` (paid), `Website_URL` (paid), `Instagram`, `Facebook`, `TikTok` (paid), `Delivery_Modes` (Salon, Therapist home, Mobile), `Areas_Covered` (500), `Coverage_Radius_Miles` (1 to 100), `Travel_Notes` (500), address lines, `Town`, `County`, `Postcode`, `Country` (default United Kingdom), `Address_Display` (Full, Town, Area), `Map_Display` (Exact, Approximate, Hidden), `Latitude`, `Longitude`, `Facilities` (14 options, paid), `Enquiries_Enabled` (paid), `Photos` (up to 4, 2MB each, paid), `Hours_Note` (120), `Website_ID`, `Last_Edited_By` |
+| `Register_Entries` | One per member who has activated | `Contact`, `Membership` (lookup to the membership record), `Membership_Number`, `Photo` (square 600 x 600, JPG or PNG), `Branches` (Beauty Therapists, Hairdressers and Barbers, Holistic Therapists, Nail Technicians), `Registration_Status`, `Registration_End_Date`, `Published`, `Staff_Unpublish`, `Unpublish_Reason`, `Activated_On`, `Website_ID`, `Last_Edited_By` (Portal or Staff) |
+| `Business_Listings` | One per business | `Name`, `Owner` (lookup to `Register_Entries`), `Listing_Level` (Simple or Enhanced), `Enhanced_Until`, `Staff_Unpublish`, `Unpublish_Reason`, `Logo` (600 x 600), `About` (max 5,000, free shows the first 1,000), `Public_Email`, `Public_Phone` (paid), `Website_URL` (paid), `Instagram`, `Facebook`, `TikTok` (paid), `Delivery_Modes` (Salon, Therapist home, Mobile), `Areas_Covered` (500), `Coverage_Radius_Miles` (1 to 100), `Travel_Notes` (500), address lines, `Town`, `County`, `Postcode`, `Country` (default United Kingdom), `Address_Display` (Full, Town, Area), `Map_Display` (Exact, Approximate, Hidden), `Latitude`, `Longitude`, `Facilities` (14 options, paid), `Enquiries_Enabled` (paid), `Photos` (up to 4, 2MB each, paid), `Hours_Note` (120), `Website_ID`, `Last_Edited_By` |
 | `Listing_Treatments` | Rows on a listing | `Listing`, `Treatment` (lookup), `Duration` (paid), `Price_Type` (Fixed, From, POA; From and POA paid), `Price` |
 | `Custom_Treatments` | Up to five per paid listing | `Category`, `Name` (60), `Short_Description` (200), `Duration`, `Price` |
 | `Opening_Hours` | Seven rows, paid | `Day`, `Closed`, `Opens`, `Closes` |
@@ -51,7 +52,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 ## 5. Activation (D1, D2)
 
 1. The member chooses "Activate register entry" on the Dashboard or My registration screen. This is the action in the Dashboard brief that moves a member to stages 2a to 2c.
-2. The portal checks for insurance evidence: the member has active Guild insurance (purchased and in force). In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). In the repo, setting `Payment_Status` to Paid fires the "INS Policy Activation" workflow (`creator-payments-app.md`), and the policy also has a `Policy_Status` field. Evidence is therefore `Payment_Status` Paid with a `Policy_Status` that means active. The exact active value is not in the repo and is to confirm in CRM (Q3). There is no upload and no staff check.
+2. The portal checks for insurance evidence: the member has active Guild insurance (purchased and in force). In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). Setting `Payment_Status` to Paid fires the `A2Z - INS Policy Activation` workflow, which, if its gates pass, sets `Policy_Status` Active and `Application_Status` Completed with the dates (Repo, `widgets/crm/beauty-guild-staff-workspace/SPECIFICATION.md`). Insurance evidence is therefore `Policy_Status` Active with `Payment_Status` Paid and today within the policy dates. There is no upload and no staff check.
 3. If cover is in force, the entry is created and `Published` follows the member's choice. If not, the member is shown "pending evidence" and offered insurance, and a live quote can lead straight to purchase.
 4. The entry stays hidden if the membership is not current (section 6).
 
@@ -59,6 +60,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 
 - `Registration_Status` is computed: Current means the member's `Membership` record has `Current_Membership_Status` Current. Anything else, including an empty value, is Not current.
 - A scheduled CRM function runs daily and also when a membership or policy changes. It sets the status, the end date and `Published`.
+- `Published` is true only when the member has chosen to publish, the membership is current, and `Staff_Unpublish` is not set (D11). Staff set `Staff_Unpublish` in CRM to take an entry or listing down. The function never clears it.
 - Insurance gates activation only (D8). If cover later ends, the entry stays published while the membership is current. The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
 - Reason: the Register document's "empty status counts as current" would leave a lapsed member listed if an update ever failed.
 
@@ -79,7 +81,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 - Members edit in the portal. Staff edit in CRM. Both write to the same records.
 - Every portal save goes through the portal API to CRM. Nothing is held only in the portal.
 - `Last_Edited_By` shows whether the last change was by the member or by staff. If staff edit a field, the member sees the new value next time. No merge is needed because the last write wins.
-- Fields a member must not change (`Registration_Status`, `Listing_Level`, `Enhanced_Until`) are not writable from the portal.
+- Fields a member must not change (`Staff_Unpublish`, `Registration_Status`, `Listing_Level`, `Enhanced_Until`) are not writable from the portal.
 
 ## 9. Portal screens (proposal)
 
@@ -111,6 +113,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 | T2 | Current member with only a quote, or no insurance, activates | Pending evidence, no public entry, insurance offered |
 | T3 | Membership expires overnight | Entry unpublished by the next run |
 | T3a | Insurance ends after activation, membership still current | Entry stays published (D8) |
+| T3b | Staff set `Staff_Unpublish` on a current member | Entry unpublished and stays so after the next run |
 | T4 | Status field empty | Treated as Not current |
 | T5 | Free listing with paid fields filled in | Paid fields stored, not shown |
 | T6 | Enhanced listing passes `Enhanced_Until` | Reverts to Simple automatically |
@@ -136,7 +139,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Question | Owner |
 |---|---|---|
-| Q3 | What `Policy_Status` value means active, so "insurance in force" can be tested? The repo shows `Payment_Status` Paid fires activation but not the status value (same as Q4 in `dashboard-stages-spec.md`) | A2Z |
+| Q3 | Which `Policy_Status` values follow Active when a policy ends or is cancelled? Active is confirmed (Repo), the end states are not | A2Z |
 | Q3a | Enhanced listing: price, term and whether it renews automatically. Staff grants are done in CRM (D9) | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
 | Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
