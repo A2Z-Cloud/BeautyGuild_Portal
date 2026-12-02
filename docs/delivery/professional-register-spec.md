@@ -6,7 +6,7 @@
 
 This specifies the Professional Register (a member's public entry) and business listings (a salon or therapist business, free or paid), built in CRM and published to the Guild website. It follows the Guild's Professional Register document, the treatment sheet and the Dashboard brief, and the decisions below made by A2Z on 2 December 2026. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
 
-Field names for the Register modules are new and proposed. They were not checked in the live Guild CRM: the CRM connectors available when this was written point at A2Z's own CRM. The Directory Specification that the Register document mentions has not been received.
+The Guild's CRM was checked on 2 December (metadata only): no register, business listing or treatments module exists, so all of them are new. A Qualifications module and `Is_GTI_Member` on Member Profile exist. New field names are proposals. The Directory Specification that the Register document mentions has not been received.
 
 **Evidence labels.** Guild: stated by the Guild. Decided: agreed with A2Z on 2 December. Repo: found on main (commit 8b40fd1). Proposal: our design. Inferred: a conclusion without direct evidence.
 
@@ -38,7 +38,7 @@ Field names for the Register modules are new and proposed. They were not checked
 | `Listing_Team` | Links a listing to register entries | `Listing`, `Register_Entry`, `Consent_Given_On`. The owner is included |
 | `Treatments` (reference) | The 95 treatments | `Category`, `Name`, `Description`, `Listing_Rule`, `Treatment_ID` |
 
-The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitude`, `Longitude` and a Loqate pin (Repo, `uat-tracker.md` W04 and W07), so the listing's address and map reuse it. The membership record to link is the existing `Membership` module, which holds `Current_Membership_Status` and `Current_Membership_Expiry` (Repo, `schoolServices.js`).
+The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitude`, `Longitude` and a Loqate pin (Repo, `uat-tracker.md` W04 and W07), so the listing's address and map reuse it. The membership record to link is the Member Profile (API name `Membership`; the CRM labels `Deals` as Membership). It holds `Current_Membership_Status` and `Current_Membership_Expiry`, and a direct `Contact` lookup.
 
 **Existing entries.** The Guild says register and directory entries are kept today in the CRM and in the members' portal, and GTi courses sit there too (Round 2 answers, 19 November). Screenshots are to follow. Whether the new modules reuse, migrate or sit beside the existing records is open (Q10).
 
@@ -141,11 +141,11 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Question | Owner |
 |---|---|---|
-| Q3 | Which `Policy_Status` values follow Active when a policy ends or is cancelled? Active is confirmed (Repo), the end states are not | A2Z |
+| Q3 | Answered 2 December: `Policy_Status` is Active, Expired or Cancelled (REC) (35, 14 and 6 policies today), with Draft and Scheduled also in the picklist. Active plus dates in force is the evidence | A2Z |
 | Q3a | Enhanced listing: price, term and whether it renews automatically. Staff grants are done in CRM (D9) | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
 | Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
 | Q7 | Treatment IDs: do we assign them, or does the website supply its own? And who owns and refreshes the treatment list? | Guild |
 | Q8 | The Directory Specification has not been received | Guild |
-| Q9 | Confirm the new module and field names against the live Guild CRM before build | A2Z |
+| Q9 | Done 2 December: no existing module or field clashes with the new names. Remaining: confirm the names with an admin before creating them | A2Z |
 | Q10 | What register and directory entries exist today in the CRM and the members' portal, and are they migrated into the new modules or replaced? Send the screenshots | Guild, A2Z |
