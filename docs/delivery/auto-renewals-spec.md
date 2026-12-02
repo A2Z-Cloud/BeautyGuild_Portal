@@ -54,6 +54,8 @@ Field names for new CRM fields are proposed. They were not checked in the live G
 
 The Guild's spec lists SMS alongside email. D6 defers SMS. Reporting needed: auto-renew on or off, upcoming renewals, successful renewals, failed payments.
 
+**Accreditation.** Monthly payment for accreditation is for renewals only, not new applications (Guild, 19 November). The Guild's auto-renewal sheets cover insurance and Associate only, so whether accreditation renewals also renew automatically is open (Q11). The Guild also wants the monthly breakdown removed from the Stripe page when accreditation is paid annually, if possible (tracker QA-6).
+
 ## 5. Data model (proposal)
 
 On the membership Deal and on `Insurance_Policy`:
@@ -195,3 +197,4 @@ Dependencies: Creator items QA-1 and QA-7 (closure pack, 30 November), the trans
 | Q8 | Cancellation row in the Bdx when a later monthly instalment fails all retries | Hiscox, A2Z | Follow the round 3 cancellation design |
 | Q9 | Does Hiscox accept D5 (14 days' grace, back-dated cancellation) and D7 (one renewal row, written on first successful payment)? | Hiscox | Fallback: no grace |
 | Q10 | Can Stripe run the D4 retry gaps, and can it pause collection for D8? Can a CRM function call the rating route? | A2Z | Run from CRM or Creator, and use a Catalyst job if needed |
+| Q11 | Should accreditation renewals (annual, or monthly at renewal) renew automatically, and under which of the rules in this spec? | Guild | Out of scope until answered |
