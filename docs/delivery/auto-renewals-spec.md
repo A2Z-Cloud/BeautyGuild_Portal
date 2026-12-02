@@ -25,6 +25,7 @@ Field names for new CRM fields are proposed. They were not checked in the live G
 | D7 | The Bdx records one renewal row per policy, with the full annual premium split by section. It is written on the first successful payment of the renewal (the annual charge, or the first monthly instalment). Instalments are collection only and are not Bdx rows | Decided, to confirm with Hiscox |
 | D8 | When the pre-renewal eligibility check flags an insurance policy, collection is paused. Staff record the reason and clear the hold in CRM | Decided |
 | D9 | Auto-renewal is on by default with a tickable opt-out at purchase. Turning it off does not cancel the current term | Guild |
+| D10 | On every monthly plan the £1.50 admin fee is folded into the main line (membership, or accreditation on a monthly accreditation renewal), so Stripe shows one value for that line, for example £6.09 for a monthly Associate. Insurance premium and IPT lines stay itemised. The split travels in the monthly plan details so Creator still posts the admin fee to Books as its own item (`MEM-ADMIN`). Creator must agree (tracker QA-5, Creator 7.6) | Decided |
 
 ## 3. Current behaviour (Repo)
 
@@ -96,6 +97,8 @@ For a monthly plan, a failed instalment follows the same schedule. Success at an
 - **Retries (D4).** Stripe may not support custom retry gaps exactly. If it cannot, retries run from CRM or Creator. To confirm.
 - **Hold (D8).** Pause collection on the subscription until staff clear the hold. Not confirmed for our setup.
 - **Month-end dates.** Stripe typically bills on the last day of a shorter month. The rule for the 29th to 31st needs writing down once confirmed (Q6).
+- **Monthly plan display (D10).** The portal sends one combined line for the main item, with the admin fee carried in the `monthly_plan` details (`admin_fee`), so the Stripe page shows one monthly value. Creator posts two Books lines from the details: the item at its monthly share and `MEM-ADMIN` (£1.25 plus VAT, the £1.50 Stripe price). First payments still carry the joining fee and add-ons as today.
+- **Yearly accreditation text.** The Guild wants the monthly figure (for example "£29.50/month billed annually") removed from the Stripe page when paying annually, if possible (19 November, tracker QA-6). Whether it is Stripe's own text is unchecked. A Stripe test-mode check settles it. If it is Stripe's, the options are to leave it or to take accreditation as a one-off payment, which would conflict with automatic renewal (Q12).
 
 ## 8. CRM and function split (D1)
 
@@ -198,3 +201,5 @@ Dependencies: Creator items QA-1 and QA-7 (closure pack, 30 November), the trans
 | Q9 | Does Hiscox accept D5 (14 days' grace, back-dated cancellation) and D7 (one renewal row, written on first successful payment)? | Hiscox | Fallback: no grace |
 | Q10 | Can Stripe run the D4 retry gaps, and can it pause collection for D8? Can a CRM function call the rating route? | A2Z | Run from CRM or Creator, and use a Catalyst job if needed |
 | Q11 | Should accreditation renewals (annual, or monthly at renewal) renew automatically, and under which of the rules in this spec? | Guild | Out of scope until answered |
+| Q12 | Is the monthly figure on the yearly accreditation Stripe page Stripe's own text, and can it be removed? | A2Z | Check in Stripe test mode |
+| Q13 | Can Creator post the item and `MEM-ADMIN` as two Books lines from one combined Stripe line and the `monthly_plan` details? | Creator developer | Required for D10 |
