@@ -15,7 +15,7 @@ Field names for the Register modules are new and proposed. They were not checked
 | # | Decision | Source |
 |---|---|---|
 | D1 | A register entry is not automatic. A member opts in by activating it | Decided |
-| D2 | Activation needs insurance evidence, and insurance evidence means the member has active insurance, purchased through the Guild. Nothing else is uploaded or checked. The portal and CRM already know whether a member has bought it | Decided, 2 December |
+| D2 | Activation needs insurance evidence for every member (Associate and Full), and insurance evidence means the member has active insurance, purchased through the Guild. Nothing else is uploaded or checked. The portal and CRM already know whether a member has bought it | Decided, 2 December |
 | D3 | A paid (enhanced) listing is specified here as a product. The price is not yet known and must be supplied before build | Decided |
 | D4 | Members edit their entry and listing in the portal, and staff can edit in CRM. CRM is the source of truth, and every portal change is written to CRM | Decided |
 | D5 | The register is built in CRM and the website reads from CRM | Guild, 27 November |
@@ -120,7 +120,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 ## 14. Build order
 
-1. Resolve Q1, Q2, Q3a and Q4 with the Guild and get the Directory Specification.
+1. Resolve Q2, Q3a and Q4 with the Guild and get the Directory Specification.
 2. Create the CRM modules and fields in the Development CRM, and check each against the live CRM.
 3. Build the derived status function and the Treatments reference with IDs.
 4. Portal: My registration and activation.
@@ -133,7 +133,6 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 
 | # | Question | Owner |
 |---|---|---|
-| Q1 | Does the insurance requirement apply to Associates only, or to Full members too? | Guild |
 | Q2 | If a member's insurance ends or is cancelled after activation, is the entry unpublished like a lapsed membership? | Guild |
 | Q3 | What `Application_Status` does a paid Guild policy hold in CRM, so "insurance in force" can be tested (same as Q4 in `dashboard-stages-spec.md`)? | A2Z |
 | Q3a | Enhanced listing: price, term, whether it renews automatically, and whether staff can grant one | Guild |
