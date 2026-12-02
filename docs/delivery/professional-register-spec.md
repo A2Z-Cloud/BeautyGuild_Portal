@@ -15,7 +15,7 @@ Field names for the Register modules are new and proposed. They were not checked
 | # | Decision | Source |
 |---|---|---|
 | D1 | A register entry is not automatic. A member opts in by activating it | Decided |
-| D2 | Activation needs insurance evidence, and insurance evidence means the member has purchased Guild insurance. Nothing else is uploaded or checked. The portal and CRM already know whether a member has bought it | Decided, 2 December |
+| D2 | Activation needs insurance evidence, and insurance evidence means the member has active insurance, purchased through the Guild. Nothing else is uploaded or checked. The portal and CRM already know whether a member has bought it | Decided, 2 December |
 | D3 | A paid (enhanced) listing is specified here as a product. The price is not yet known and must be supplied before build | Decided |
 | D4 | Members edit their entry and listing in the portal, and staff can edit in CRM. CRM is the source of truth, and every portal change is written to CRM | Decided |
 | D5 | The register is built in CRM and the website reads from CRM | Guild, 27 November |
@@ -48,7 +48,7 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 ## 5. Activation (D1, D2)
 
 1. The member chooses "Activate register entry" on the Dashboard or My registration screen. This is the action in the Dashboard brief that moves a member to stages 2a to 2c.
-2. The portal checks for insurance evidence: the member has purchased Guild insurance that is in force. In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). The status value a paid policy holds is to confirm (Q3). There is no upload and no staff check.
+2. The portal checks for insurance evidence: the member has active Guild insurance (purchased and in force). In CRM that is an `Insurance_Policy` record for the Contact that has been paid for, with today between `Policy_Start_Date` and `Policy_End_Date` (Repo, field names in `records.js`). The status value a paid policy holds is to confirm (Q3). There is no upload and no staff check.
 3. If cover is in force, the entry is created and `Published` follows the member's choice. If not, the member is shown "pending evidence" and offered insurance, and a live quote can lead straight to purchase.
 4. The entry stays hidden if the membership is not current (section 6).
 
