@@ -40,6 +40,8 @@ Field names for the Register modules are new and proposed. They were not checked
 
 The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitude`, `Longitude` and a Loqate pin (Repo, `uat-tracker.md` W04 and W07), so the listing's address and map reuse it. The membership record to link is the existing `Membership` module, which holds `Current_Membership_Status` and `Current_Membership_Expiry` (Repo, `schoolServices.js`).
 
+**Existing entries.** The Guild says register and directory entries are kept today in the CRM and in the members' portal, and GTi courses sit there too (Round 2 answers, 19 November). Screenshots are to follow. Whether the new modules reuse, migrate or sit beside the existing records is open (Q10).
+
 ## 4. Rules
 
 1. **Free versus paid.** CRM holds everything. The website shows paid-only fields only while the listing is Enhanced. After `Enhanced_Until` the listing reverts to Simple automatically. Guild.
@@ -146,3 +148,4 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 | Q7 | Treatment IDs: do we assign them, or does the website supply its own? And who owns and refreshes the treatment list? | Guild |
 | Q8 | The Directory Specification has not been received | Guild |
 | Q9 | Confirm the new module and field names against the live Guild CRM before build | A2Z |
+| Q10 | What register and directory entries exist today in the CRM and the members' portal, and are they migrated into the new modules or replaced? Send the screenshots | Guild, A2Z |
