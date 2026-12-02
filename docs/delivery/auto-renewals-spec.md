@@ -1,0 +1,197 @@
+# Beauty Guild: automatic renewals specification
+
+**Status:** Draft v1.0, 2 December 2026, for A2Z Cloud review.
+
+## 1. Purpose and status
+
+This specifies automatic renewal for Associate membership and insurance, annual and monthly: the renewal cycle, pricing, collection, failed payments, holds, the Bdx transaction, and the portal and CRM changes. It follows the Guild's Auto-renewals spec (four sheets: Insurance annual, Insurance monthly, Associate annual, Associate monthly) and the Hiscox Bdx and Claims Build Spec of 30 November 2026. Decisions below were made by A2Z on 2 December 2026, one at a time. It is a proposal for build, not an approved scope. Development and Stripe test mode only.
+
+The decision numbers here are new to this document. They replace D7 to D11 in the earlier working draft.
+
+Field names for new CRM fields are proposed. They were not checked in the live Guild CRM: the CRM connectors available when this was written point at A2Z's own CRM.
+
+**Evidence labels.** Guild: stated by the Guild. Decided: agreed with A2Z on 2 December. Repo: found on main (commit 8b40fd1). Proposal: our design. Inferred: a conclusion without direct evidence.
+
+## 2. Decisions
+
+| # | Decision | Source |
+|---|---|---|
+| D1 | Insurance is re-rated about 5 weeks before expiry. CRM schedules the job and stores `Renewal_Premium`. The existing rating engine in the portal function does the calculation, so there is one set of rates. Associate has a fixed price | Decided |
+| D2 | The renewal charge falls on the policy date (not a year after payment), for annual and monthly. A monthly plan's first payment is at commencement | Decided |
+| D3 | A monthly plan is a fixed 12 payments ending at the term end, not a rolling subscription | Decided |
+| D4 | A failed renewal is retried on days 3, 7 and 14 after the renewal date, with staff review after the last. The Guild approves the schedule | Decided |
+| D5 | Cover carries on for 14 days while retries run. If every retry fails, cover is cancelled with effect from the renewal date. Hiscox must agree. Fallback is no grace (cover ends at the old expiry) | Decided, to confirm with Hiscox |
+| D6 | First release sends email only. SMS is a later phase | Decided |
+| D7 | The Bdx records one renewal row per policy, with the full annual premium split by section. It is written on the first successful payment of the renewal (the annual charge, or the first monthly instalment). Instalments are collection only and are not Bdx rows | Decided, to confirm with Hiscox |
+| D8 | When the pre-renewal eligibility check flags an insurance policy, collection is paused. Staff record the reason and clear the hold in CRM | Decided |
+| D9 | Auto-renewal is on by default with a tickable opt-out at purchase. Turning it off does not cancel the current term | Guild |
+
+## 3. Current behaviour (Repo)
+
+- Every purchase is a Stripe subscription that renews by default, yearly or monthly (`creator-payments-app.md`).
+- There is no opt-out checkbox, stored preference, portal toggle, renewal email or audit record. A search of the portal and function code found no auto-renewal references.
+- Creator renews dates on a later paid invoice and repeats the same amounts with no re-rating (`creator-handover-price-list-v2.md`).
+- A monthly plan is the yearly price plus £1.50, divided by 12 and rounded up, with the joining fee and add-ons on the first payment. It is open-ended: there is no schedule of 12 instalments (MTA-D22).
+- The renewal charge date is a year after payment, not the policy date, up to 30 days apart.
+- Renewals open 30 days before a policy ends, and a change in that last month goes to the office (MTA-D23, `catalogue.js`).
+- Switching between annual and monthly is not built. Membership changes are switched off.
+
+## 4. Requirements by product (Guild)
+
+| Requirement | Insurance annual | Insurance monthly | Associate annual | Associate monthly |
+|---|---|---|---|---|
+| On by default, tickable opt-out at purchase | Yes | Yes | Yes | Yes |
+| Portal toggle, staff toggle in CRM, two-way sync | Yes | Yes | Yes | Yes |
+| Record date, time, source and user for each change | Yes | Yes | Yes | Yes |
+| Confirmation email when changed | Yes | Yes | Yes | Yes |
+| Turning off does not cancel the current term | Yes | Yes, and due instalments continue | Yes | Yes |
+| Turning on needs a valid recurring payment authority | Yes | Yes | Yes | Yes |
+| Reminders at 4 weeks and 1 week, success and failure | Yes | Yes | Yes | Yes (at term end, not monthly) |
+| Underwriting eligibility check and referral hold before renewal | Yes | Yes | No | No |
+| Show instalments, next payment date, history, balance, masked payment method | No | Yes | No | Yes |
+| Switch annual and monthly in the portal | Yes | Yes | Not stated | Not stated |
+| Existing V1 members opt in at their next manual renewal | Yes | Yes | Yes | Yes |
+
+The Guild's spec lists SMS alongside email. D6 defers SMS. Reporting needed: auto-renew on or off, upcoming renewals, successful renewals, failed payments.
+
+## 5. Data model (proposal)
+
+On the membership Deal and on `Insurance_Policy`:
+
+| Field | Purpose |
+|---|---|
+| `Auto_Renew` | Default true |
+| `Auto_Renew_Changed_On`, `Auto_Renew_Changed_Source` | Source is Portal, CRM, Stripe or Checkout |
+| `Auto_Renew_Hold_Reason` | Underwriting referral, Payment issue, Cancellation requested or Manual review. Separate from a customer's choice to opt out |
+| `Renewal_Premium`, `Renewal_Calculated_On` | Set by the re-rate job (D1) |
+| `Renewal_Status` | Scheduled, Re-rated, On hold, Collecting, Retrying, Renewed, Failed |
+| `Consent_Text_Version`, `Consent_Given_On` | The wording the customer agreed to |
+
+A `Renewal_Preference_Log` module has one row per change: from, to, date and time, source and user. This meets the audit requirement. Opting out by choice and being ineligible are separate values.
+
+## 6. The renewal cycle
+
+Days are measured from the renewal date (the policy date, D2).
+
+| When | What happens |
+|---|---|
+| About 35 days before | For insurance, CRM runs the re-rate (D1) and the eligibility check. The result is stored. If the check flags the policy, collection is paused and the hold reason is set (D8) |
+| 28 days before | Email 1: renewal details, price breakdown, review cover, monthly option (insurance) |
+| 7 days before | Email 2: reminder |
+| Day 0 | The renewal is collected. Success: renewal row (section 9), success email with documents. Failure: failure email, staff flag in CRM |
+| Day 3, 7 | Retry. Failure: reminder email, then final notice |
+| Day 14 | Last attempt. Failure: marked Failed, goes to staff review, cover cancelled from the renewal date (D5) |
+
+For a monthly plan, a failed instalment follows the same schedule. Success at any step stops the sequence. Outstanding reminders stop once renewed. Opted-out customers keep the existing manual renewal communications.
+
+## 7. Stripe changes (proposal; all inferred from how subscriptions work)
+
+- **Turning off.** End the subscription at the term end date, not at the next billing period. On an annual plan these coincide. On a monthly plan, "period end" would stop instalments mid-term, so use the term end date explicitly.
+- **Turning on.** Clear the scheduled end. If the subscription has already ended, a new checkout is needed.
+- **Billing date (D2).** The subscription's billing anchor is the policy date. This changes checkout for insurance bought up to 30 days ahead. A monthly member's first payment moves to commencement.
+- **Fixed 12 payments (D3).** The subscription ends itself after the twelfth payment, at the term end, so the portal can show the remaining instalments and outstanding balance (remaining payments times the monthly amount).
+- **Re-rated price (D1).** The renewal price on the subscription is updated before email 1. The monthly amount follows the existing formula applied to the renewal premium.
+- **Retries (D4).** Stripe may not support custom retry gaps exactly. If it cannot, retries run from CRM or Creator. To confirm.
+- **Hold (D8).** Pause collection on the subscription until staff clear the hold. Not confirmed for our setup.
+- **Month-end dates.** Stripe typically bills on the last day of a shorter month. The rule for the 29th to 31st needs writing down once confirmed (Q6).
+
+## 8. CRM and function split (D1)
+
+- CRM owns the timing: a scheduled function finds policies about 35 days from renewal, and staff can run it manually.
+- The function calls the portal's rating function (`insurance.js`) and stores `Renewal_Premium`, so a renewal price equals what a new quote would show and the Bdx premium split comes from the same place.
+- Whether a CRM function can call an external route this way depends on the edition and limits. Not verified. If it cannot, a nightly Catalyst job does the same and writes to the same fields.
+- The same pattern as the Dashboard stage function (`dashboard-stages-spec.md`).
+
+## 9. Bdx and Creator (D7)
+
+Creator writes a renewal transaction record when the first renewal payment succeeds. It holds what the Bdx needs (Hiscox Bdx and Claims Build Spec):
+
+| Group | Content |
+|---|---|
+| Identity | Broker Reference ID (membership number plus a suffix), Primary Membership ID |
+| Transaction | Hiscox transaction type Renewal, processed date (the payment date), effective start and end (the renewal date), term start and end, days covered |
+| Money | Gross annual and transaction premium, commission (37.5% in the sample), IPT amount and rate, net to Hiscox, total payable by client |
+| Cover sections | Limits and premium for each section (the split from the rating engine) |
+
+- Creator calculates the split once. Analytics only selects and lays out.
+- The sample IPT is a fixed 12%. Channel Islands and Isle of Man members have no IPT (`territory-ipt-vat-spec.md`), so their renewal rows carry zero IPT, with the Bdx tax country as the member's country.
+- A late-paid renewal has an effective date in one month and a processed date in the next. Which month's Bdx it falls in is on the list to verify with Hiscox (Q5).
+- If every retry fails (D5), no renewal row is written.
+- If a later monthly instalment fails all retries and the policy is cancelled mid-term, a cancellation row (negative premium, reason) follows the cancellation work in round 3. To confirm (Q8).
+- The transaction ledger is already planned for new business, MTAs and cancellations. Renewals should be designed into it now, not added later.
+
+## 10. Portal and checkout changes (proposal)
+
+1. Review and pay: the opt-out checkbox with product-specific wording (four variants in the Guild's spec), unticked by default, with the consent version stored. For monthly, the customer separately accepts membership terms and authorises recurring monthly payments. Guild.
+2. Account: an auto-renewal section with the toggle, next renewal date and expected amount, masked payment method and update route, and payment history. For monthly: the instalments, next payment date and outstanding balance.
+3. Renewal journey for existing manual members: present the option, record agreement, set up a recurring authority.
+4. Switching annual and monthly with prices recalculated (not built today).
+5. A change in the last 30 days before the end still goes to the office (MTA-D23).
+
+## 11. Communications
+
+- Insurance: email 1 at 4 weeks, email 2 at 1 week, email 3 on success with documents, a failure email, and turned-off and turned-on confirmations. Associate: the same shape without underwriting content. No posted letters for Associates.
+- Emails only (D6).
+- Placeholders still open in the Guild's spec: which documents attach per policy type, the Hiscox referral route, and the FCA footer wording.
+
+## 12. Reporting
+
+Auto-renew on or off, upcoming renewals, successful renewals, failed payments, and holds. Built in Analytics from the CRM fields in section 5.
+
+## 13. Conflicts resolved
+
+| Spec | Built today | Resolution |
+|---|---|---|
+| Renewal premium confirmed before renewal | Year-one amounts repeat | D1 |
+| Collect on the policy date | A year after payment | D2 |
+| First monthly payment at commencement | Taken at purchase | D2 |
+| 12 instalments with outstanding balance | Rolling monthly subscription | D3 |
+| Opt-out must not stop due instalments | Ending at the next period would | Section 7 |
+| SMS | No SMS channel | D6 |
+| Switch annual and monthly in the portal | Not built | Section 10 |
+| V1 members opt in at the next renewal | Their saved payment methods are not described | Q4 |
+
+## 14. Tests
+
+| # | Case | Expected |
+|---|---|---|
+| T1 | Re-rate job on a policy 35 days from renewal | `Renewal_Premium` stored, matches a new quote for the same risk |
+| T2 | Eligibility check flags a policy | Collection paused, hold reason set, no charge |
+| T3 | Staff clear a hold | Collection resumes |
+| T4 | Annual renewal succeeds on day 0 | Renewal row written, success email sent |
+| T5 | Payment fails, then succeeds on day 7 | Retries on schedule, one renewal row, effective date is the renewal date |
+| T6 | All retries fail | Marked Failed, cover cancelled from the renewal date, no renewal row, staff flagged |
+| T7 | Monthly plan | 12 payments, ends at the term end, balance shown correctly |
+| T8 | Turn auto-renew off on a monthly plan | The remaining instalments still collect, then it ends |
+| T9 | Turn it back on before the end | Scheduled end cleared |
+| T10 | Opt-out ticked at purchase | Preference stored, log row written, manual renewal communications used |
+| T11 | Channel Islands member renewal | Zero IPT on the renewal row |
+| T12 | Late-paid renewal crossing a month end | Row has the renewal date as effective and the payment date as processed |
+| T13 | Price higher than last year | Email 1 shows the new price (Q3) |
+
+## 15. Build order and dependencies
+
+1. Confirm Q1 to Q8 where the build needs them, and check the CRM fields in the Guild's Development CRM.
+2. Add CRM fields, the log module and the renewal status.
+3. Opt-out checkbox, stored preference and portal toggle (the smallest visible change).
+4. Creator: renewal transaction record, billing anchor, fixed 12 payments.
+5. The re-rate job and the eligibility check.
+6. Failure handling: retries, emails, holds and review.
+7. Reminder emails, then reporting.
+
+Dependencies: Creator items QA-1 and QA-7 (closure pack, 30 November), the transaction ledger from the round 3 MTA and cancellation work, and the territory specification.
+
+## 16. Open questions
+
+| # | Question | Owner | Default |
+|---|---|---|---|
+| Q1 | Compliance sign-off of the auto-renewal wording and opt-out box (the Guild's spec says "subject to final approval") | Guild | Blocks go-live, not build |
+| Q2 | What does cover do during a referral hold? D5's 14 days covers failed payments only | Guild, Hiscox | Not assumed to match D5 |
+| Q3 | Is there a limit or notice when the re-rated price is higher than last year? | Guild | A notice in email 1, no cap |
+| Q4 | Do V1 members have a reusable Stripe payment method? | Guild | Assume no, so they opt in at the next manual renewal |
+| Q5 | Which month's Bdx does a late-paid renewal fall in: effective date, processed date or the later? | Hiscox | The later of the two |
+| Q6 | How does Stripe bill on the 29th to 31st? | A2Z | Write the confirmed behaviour down |
+| Q7 | Which documents attach to the success email, what is the Hiscox referral route, and what is the FCA footer wording? | Guild | Placeholders |
+| Q8 | Cancellation row in the Bdx when a later monthly instalment fails all retries | Hiscox, A2Z | Follow the round 3 cancellation design |
+| Q9 | Does Hiscox accept D5 (14 days' grace, back-dated cancellation) and D7 (one renewal row, written on first successful payment)? | Hiscox | Fallback: no grace |
+| Q10 | Can Stripe run the D4 retry gaps, and can it pause collection for D8? Can a CRM function call the rating route? | A2Z | Run from CRM or Creator, and use a Catalyst job if needed |
