@@ -6,6 +6,7 @@ const { createCourses } = require('./courses');
 const { createRateLimiter, clientKey } = require('./rateLimit');
 const { registerRecordRoutes, createCrmClient } = require('./records');
 const { registerProfileRoutes } = require('./profile');
+const { registerAutoRenewRoutes } = require('./autoRenew');
 const { registerCheckoutRoutes } = require('./checkout');
 const { registerDocumentRoutes } = require('./documents');
 const { registerDiagnosticsRoutes } = require('./diagnostics');
@@ -73,7 +74,8 @@ function createApp({
       !req.path.startsWith('/portal/management') &&
       !req.path.startsWith('/staff') &&
       !req.path.startsWith('/portal/media') &&
-      !req.path.startsWith('/portal/profile')
+      !req.path.startsWith('/portal/profile') &&
+      !req.path.startsWith('/portal/auto-renew')
     )
       return next(new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     return next();
@@ -190,6 +192,15 @@ function createApp({
     fetchImpl,
     now,
   });
+  registerAutoRenewRoutes(app, {
+    enabled: config.recordsEnabled,
+    autoRenewOptOut: config.autoRenewOptOut,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain: config.crmApiDomain,
+    fetchImpl,
+    now,
+  });
   registerVoucherRoutes(app, {
     enabled: config.vouchersEnabled,
     getCurrentUser,
@@ -229,6 +240,7 @@ function createApp({
     riskChecks,
     exclusionFlags: config.floodExclusionFlags,
     foldMonthlyAdminFeeEnabled: config.foldMonthlyAdminFeeEnabled,
+    autoRenewOptOut: config.autoRenewOptOut,
     fetchImpl,
     now,
   });

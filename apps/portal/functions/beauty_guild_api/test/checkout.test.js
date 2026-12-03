@@ -667,6 +667,47 @@ test('with PORTAL_FOLD_MONTHLY_ADMIN_FEE on, the admin fee folds into the member
     { PORTAL_FOLD_MONTHLY_ADMIN_FEE: 'true' },
   );
 });
+test('the auto-renewal opt-out travels in membership metadata for Creator, since membership has no direct CRM write here', async () => {
+  const { CONSENT_TEXT_VERSION } = require('../src/autoRenewText');
+  // Switch off (the default): nothing is sent, even if the member somehow ticked the box.
+  let w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, renewOptOut: 'yes' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      assert.equal(p.get('metadata[auto_renew_opt_out]'), null);
+      assert.equal(p.get('metadata[auto_renew_consent_version]'), null);
+    },
+    MEM_ENV,
+  );
+  // Switch on, box left unticked: auto-renew stays on (D9's default) and the consent version is still recorded.
+  w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      assert.equal(p.get('metadata[auto_renew_opt_out]'), 'false');
+      assert.equal(p.get('metadata[auto_renew_consent_version]'), CONSENT_TEXT_VERSION);
+    },
+    { ...MEM_ENV, PORTAL_AUTO_RENEW_ENABLED: 'true' },
+  );
+  // Switch on, box ticked: the opt-out is sent as true.
+  w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, renewOptOut: 'yes' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      assert.equal(p.get('metadata[auto_renew_opt_out]'), 'true');
+    },
+    { ...MEM_ENV, PORTAL_AUTO_RENEW_ENABLED: 'true' },
+  );
+});
 test('a monthly renewal is the ongoing amount at every payment; extra branches carry on', async () => {
   const w = world({ deals: [activeDeal], priceOverride: RECURRING });
   await withApp(

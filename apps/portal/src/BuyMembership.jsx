@@ -18,6 +18,7 @@ import { formatDate } from './format.js';
 import { validate } from './logic.mjs';
 import { toRequest, visibleFields } from './insuranceInputs.js';
 import { BlockedNotice, InsuranceForm, ReferralPanel, useInsuranceQuote } from './InsuranceForm.jsx';
+import { optOutTextFor } from './autoRenewText.js';
 import AddressLookup from './components/AddressLookup.jsx';
 import { BRANCHES } from './branches.js';
 import {
@@ -89,11 +90,12 @@ export default function BuyMembership() {
       billing: 'annual',
       addons: {},
       accepted: false,
+      renewOptOut: false,
       insurance: false,
       start: '',
       code: '',
     },
-    x => ({ ...x, accepted: false, start: x.start && x.start >= startLimits().min ? x.start : '' }),
+    x => ({ ...x, accepted: false, renewOptOut: false, start: x.start && x.start >= startLimits().min ? x.start : '' }),
   );
   // An upgrade is to Full with insurance, so an Associate choice kept from an earlier visit is cleared and insurance is on.
   useEffect(() => {
@@ -272,6 +274,7 @@ export default function BuyMembership() {
         ...base(),
         addons: f.addons,
         accepted: 'yes',
+        ...(INTEGRATIONS.autoRenewOptOut ? { renewOptOut: f.renewOptOut ? 'yes' : 'no' } : {}),
         ...detailsRequest(d),
         ...(f.insurance ? { country, insurance: ins } : {}),
       });
@@ -686,6 +689,16 @@ export default function BuyMembership() {
                     </ReferralPanel>
                   ) : (
                     <>
+                      {INTEGRATIONS.autoRenewOptOut && (
+                        <label className="check-choice">
+                          <input
+                            type="checkbox"
+                            checked={f.renewOptOut}
+                            onChange={e => set({ renewOptOut: e.target.checked })}
+                          />
+                          <span>{optOutTextFor('membership', f.billing)}</span>
+                        </label>
+                      )}
                       <label className="check-choice">
                         <input
                           type="checkbox"

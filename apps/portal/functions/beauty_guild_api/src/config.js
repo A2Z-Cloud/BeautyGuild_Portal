@@ -166,6 +166,26 @@ function loadConfig(env = process.env) {
     // (auto-renewals-spec.md, decision D10). Off by default: Creator must first agree it can post two Books lines
     // (the item's own monthly share and MEM-ADMIN) from the monthly_plan metadata alone (spec Q13/tracker QA-5).
     foldMonthlyAdminFeeEnabled: env.PORTAL_FOLD_MONTHLY_ADMIN_FEE === 'true',
+    // Auto-renewal opt-out and preference toggle (auto-renewals-spec.md, decisions D9, section 5, section 10 item 1-2).
+    // Off by default: none of these fields or the log module exist in the live CRM yet (spec section 16, Q1 - the
+    // wording itself also needs the Guild's compliance sign-off before this can go live, not before it can be built).
+    autoRenewOptOut: Object.freeze({
+      enabled: env.PORTAL_AUTO_RENEW_ENABLED === 'true',
+      autoRenewField: String(env.PORTAL_AUTO_RENEW_FIELD || 'Auto_Renew').trim(),
+      changedOnField: String(env.PORTAL_AUTO_RENEW_CHANGED_ON_FIELD || 'Auto_Renew_Changed_On').trim(),
+      changedSourceField: String(env.PORTAL_AUTO_RENEW_CHANGED_SOURCE_FIELD || 'Auto_Renew_Changed_Source').trim(),
+      consentVersionField: String(env.PORTAL_CONSENT_TEXT_VERSION_FIELD || 'Consent_Text_Version').trim(),
+      consentGivenOnField: String(env.PORTAL_CONSENT_GIVEN_ON_FIELD || 'Consent_Given_On').trim(),
+      preferenceLogModule: String(env.PORTAL_RENEWAL_PREFERENCE_LOG_MODULE || 'Renewal_Preference_Log').trim(),
+      // The log row's own field names (spec section 5: "one row per change: from, to, date and time, source and user").
+      // Placeholder API names until the CRM developer brief settles on its own (spec section 16) - overridable like every field above.
+      logRecordField: String(env.PORTAL_RENEWAL_LOG_RECORD_FIELD || 'Record_Id').trim(),
+      logServiceField: String(env.PORTAL_RENEWAL_LOG_SERVICE_FIELD || 'Service').trim(),
+      logFromField: String(env.PORTAL_RENEWAL_LOG_FROM_FIELD || 'From_Value').trim(),
+      logToField: String(env.PORTAL_RENEWAL_LOG_TO_FIELD || 'To_Value').trim(),
+      logChangedOnField: String(env.PORTAL_RENEWAL_LOG_CHANGED_ON_FIELD || 'Changed_On').trim(),
+      logSourceField: String(env.PORTAL_RENEWAL_LOG_SOURCE_FIELD || 'Source').trim(),
+    }),
     // Insurance risk checks (riskChecks.js). Each is off unless its switch is 'true', and a check that is on fails closed.
     risk: Object.freeze({
       sanctionsEnabled: env.PORTAL_RISK_SANCTIONS === 'true',

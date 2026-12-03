@@ -24,6 +24,7 @@ import { useStoredState } from './storedState.js';
 import { referralFrom, sameAnswers } from './referral.js';
 import SaveApplication, { useSaveApplication } from './SaveApplication.jsx';
 import { buyDraft, noConfirmations, validStart } from './savedDraft.js';
+import { optOutTextFor } from './autoRenewText.js';
 
 const money = pence => '£' + (pence / 100).toFixed(2);
 
@@ -38,7 +39,8 @@ export default function BuyInsurance() {
     start: validStart(x.start),
   }));
   const { values, country, start } = kept,
-    [accepted, setAccepted] = useState(false);
+    [accepted, setAccepted] = useState(false),
+    [renewOptOut, setRenewOptOut] = useState(false);
   // An application the Insurance team now holds is kept with the answers it was for, so a refresh still shows it.
   const [sent, setSent] = useStoredState('insurance_referral', { outcome: null });
   const answersKey = JSON.stringify([country, start, toRequest(values)]),
@@ -127,6 +129,7 @@ export default function BuyInsurance() {
         ...(start ? { start } : {}),
         insurance: ins,
         accepted: 'yes',
+        ...(INTEGRATIONS.autoRenewOptOut ? { renewOptOut: renewOptOut ? 'yes' : 'no' } : {}),
         firstName: who.firstName,
         lastName: who.lastName,
       });
@@ -238,6 +241,16 @@ export default function BuyInsurance() {
                       )}
                       <EndorsementNotices values={values} />
                       <PolicyDocuments values={values} />
+                      {INTEGRATIONS.autoRenewOptOut && (
+                        <label className="check-choice">
+                          <input
+                            type="checkbox"
+                            checked={renewOptOut}
+                            onChange={e => setRenewOptOut(e.target.checked)}
+                          />
+                          <span>{optOutTextFor('insurance', 'annual')}</span>
+                        </label>
+                      )}
                       <label className="check-choice">
                         <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />
                         <span>

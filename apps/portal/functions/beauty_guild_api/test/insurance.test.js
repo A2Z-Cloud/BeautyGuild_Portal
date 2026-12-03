@@ -623,3 +623,64 @@ test('createRecords saves the flood/subsidence exclusion flags only when the swi
   assert.equal(policy.Subsidence_Exclusion_Applied, undefined);
   assert.equal(policy.Exclusion_Acknowledged_On, undefined);
 });
+
+test('createRecords saves the auto-renewal opt-out and consent only when the switch is on, and never on a referral', async () => {
+  const { CONSENT_TEXT_VERSION } = require('../src/autoRenewText');
+  const fakeCreate = calls => async (module, fields) => {
+    calls.push({ module, fields });
+    return 'id-' + calls.length;
+  };
+  const ins = clean({ insSalon: true, insContents: true, insComputers: 1000 });
+  const baseOptions = extra => ({
+    contactId: 'contact1',
+    membershipDealId: null,
+    ins,
+    quote: calculateQuote(ins, 'United Kingdom'),
+    start: '2026-01-01',
+    end: '2026-12-31',
+    entryRoute: 'Public Prospect',
+    termsAccepted: true,
+    now: () => new Date('2026-06-01T12:00:00.000Z').getTime(),
+    ...extra,
+  });
+  const config = {
+    enabled: true,
+    autoRenewField: 'Auto_Renew',
+    changedOnField: 'Auto_Renew_Changed_On',
+    changedSourceField: 'Auto_Renew_Changed_Source',
+    consentVersionField: 'Consent_Text_Version',
+    consentGivenOnField: 'Consent_Given_On',
+  };
+
+  // Switch off (the default): nothing is written, whatever the member chose.
+  let calls = [];
+  await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: null, renewOptOut: true }));
+  let policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Auto_Renew, undefined);
+  assert.equal(policy.Consent_Text_Version, undefined);
+
+  // Switch on, member left the opt-out box unticked: auto-renew stays on (D9's default), consent is still recorded.
+  calls = [];
+  await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: config, renewOptOut: false }));
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Auto_Renew, 'Yes');
+  assert.equal(policy.Auto_Renew_Changed_On, '2026-06-01T12:00:00+00:00');
+  assert.equal(policy.Auto_Renew_Changed_Source, 'Portal');
+  assert.equal(policy.Consent_Text_Version, CONSENT_TEXT_VERSION);
+  assert.equal(policy.Consent_Given_On, '2026-06-01T12:00:00+00:00');
+
+  // Switch on, member ticked the opt-out box: Auto_Renew is No.
+  calls = [];
+  await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: config, renewOptOut: true }));
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Auto_Renew, 'No');
+
+  // A referral is never a purchase, so nothing auto-renewal related is written even with the switch on.
+  calls = [];
+  await createRecords(
+    fakeCreate(calls),
+    baseOptions({ autoRenewConfig: config, renewOptOut: false, referral: { status: 'Referred', summary: 'test' } }),
+  );
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Auto_Renew, undefined);
+});
