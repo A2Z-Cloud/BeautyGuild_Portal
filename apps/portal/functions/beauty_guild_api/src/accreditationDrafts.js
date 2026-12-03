@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { HttpError } = require('./errors');
 const { phoneIssue } = require('./phone');
 const { FACILITY_FIELDS } = require('./facilities');
+const { isPaidStatus } = require('./catalogue');
 
 const CRMID = /^\d{10,25}$/;
 const DRAFT = 'Draft';
@@ -17,7 +18,6 @@ const STANDARD = 'Standard Accreditation Annual';
 const INTERNATIONAL = 'International Accreditation Annual';
 const UK = new Set(['united kingdom', 'uk', 'great britain', 'england', 'scotland', 'wales', 'northern ireland']);
 const START_WINDOW_DAYS = 30;
-const PAID = new Set(['paid', 'succeeded', 'completed', 'payment received']);
 const q = v => encodeURIComponent(String(v));
 const fail = (code, message, status = 422) => {
   throw new HttpError(status, code, message);
@@ -40,6 +40,7 @@ const ACC_FIELDS = [
   'Additional_Centres_Used',
   'Terms_Privacy_Accepted',
   'Payment_Status',
+  'Stripe_Checkout_Session_ID',
   'Modified_Time',
   'Created_Time',
 ].join(',');
@@ -256,6 +257,7 @@ function readAnswers(a, { final = false, now = Date.now(), otherCourseField = ''
 function createAccreditation({
   request,
   listCourses,
+  expirePaymentSession,
   otherCourseField = '',
   log = console.log,
   now = Date.now,
@@ -648,6 +650,21 @@ function createAccreditation({
   }
 
   return {
+    async reopen(req, id, person) {
+      const acc = await getOwned(req, id, person);
+      if (acc.Application_Stage !== AWAITING || isPaidStatus(acc.Payment_Status))
+        fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
+      await expirePaymentSession(id, acc.Stripe_Checkout_Session_ID);
+      const latest = await getOwned(req, id, person);
+      if (latest.Application_Stage !== AWAITING || isPaidStatus(latest.Payment_Status))
+        fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
+      await update(req, 'Training_Centre_Accred', id, {
+        Application_Stage: DRAFT,
+        Payment_Status: 'Not Paid',
+        Stripe_Checkout_Session_ID: null,
+      });
+      return this.read(req, id, person);
+    },
     async save(req, body, person, existingId) {
       await ensureStages(req);
       const m = readAnswers(body.answers, { now: now(), otherCourseField });
@@ -670,7 +687,7 @@ function createAccreditation({
       const acc = existingId ? await getOwned(req, existingId, person) : null;
       if (acc && acc.Application_Stage !== DRAFT) {
         // A retry after a successful submit, or a return to pay: nothing is written again.
-        if (acc.Application_Stage === AWAITING && !PAID.has(String(acc.Payment_Status || '').toLowerCase()))
+        if (acc.Application_Stage === AWAITING && !isPaidStatus(acc.Payment_Status))
           return { accreditation: summary(acc) };
         fail('NOT_DRAFT', 'This application can no longer be edited.', 409);
       }

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import { ErrorNotice, Notice, PageHeading, Status, IconFor } from './UiParts.jsx';
 import { comingSoon, formatDate, serviceLabel } from './format.js';
 import { DocumentsPanel } from './DocumentsPanel.jsx';
 import { recentApplicationIds } from './recentApplications.js';
+import { usePreviewState } from './journeys/previewState.jsx';
 export function LiveRecords() {
   const [query, setQuery] = useSearchParams(),
     kind = query.get('type') || '';
@@ -137,11 +138,26 @@ function PayQuote({ record, onExpired }) {
 const BANNER_THEME = { membership: 'pink', accreditation: 'cream', insurance: 'violet' };
 export function LiveRecordDetail({ kindOverride }) {
   const params = useParams(),
+    navigate = useNavigate(),
+    { restoreDraft } = usePreviewState(),
     kind = kindOverride || params.kind,
     id = params.id;
   const [record, setRecord] = useState(null),
     [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
+    [loading, setLoading] = useState(true),
+    [editing, setEditing] = useState(false);
+  async function editApplication() {
+    setEditing(true);
+    setError('');
+    try {
+      const draft = await portalApi.editSubmittedAccreditation(id);
+      restoreDraft(draft);
+      navigate('/accreditation/new');
+    } catch (e) {
+      setError(e.message || 'This application cannot be edited right now.');
+      setEditing(false);
+    }
+  }
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -226,6 +242,13 @@ export function LiveRecordDetail({ kindOverride }) {
                 <Link className="btn btn-primary" to={'/pay/accreditation/' + encodeURIComponent(record.id)}>
                   Continue to payment
                 </Link>
+              </p>
+            )}
+            {record.kind === 'accreditation' && record.editableUnpaid && INTEGRATIONS.editSubmitted && (
+              <p>
+                <button type="button" className="btn btn-secondary" disabled={editing} onClick={editApplication}>
+                  {editing ? 'Checking payment…' : 'Edit application'}
+                </button>
               </p>
             )}
             {record.canPay && (

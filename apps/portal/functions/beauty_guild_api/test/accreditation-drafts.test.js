@@ -197,6 +197,129 @@ const body = (a = answers(), extra = {}) => ({
   ...extra,
 });
 const created = (crm, mod) => crm.writes().filter(c => c.method === 'POST' && c.u.includes('/crm/v3/' + mod));
+const EDIT_ON = {
+  PORTAL_BILLING_ENABLED: 'true',
+  STRIPE_SECRET_KEY: 'sk_test_fake123',
+  PORTAL_EDIT_SUBMITTED_ENABLED: 'true',
+};
+test('editing an unpaid submitted application expires checkout before returning to Draft', async () => {
+  const crm = fakeCrm();
+  const stripeCalls = [];
+  const fetchCrm = crm.fetchImpl;
+  crm.fetchImpl = async (url, opts) => {
+    if (!String(url).includes('api.stripe.com')) return fetchCrm(url, opts);
+    stripeCalls.push({ url: String(url), method: opts.method });
+    if (String(url).includes('/checkout/sessions?'))
+      return {
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'cs_test_older123',
+              status: 'open',
+              metadata: { type: 'accreditation', accreditation_id: crm.store.Training_Centre_Accred[0].id },
+            },
+            {
+              id: 'cs_test_venue123',
+              status: 'open',
+              metadata: { type: 'additional_venue', accreditation_id: crm.store.Training_Centre_Accred[0].id },
+            },
+          ],
+          has_more: false,
+        }),
+      };
+    return {
+      ok: true,
+      json: async () =>
+        opts.method === 'GET'
+          ? { id: String(url).split('/').pop(), status: 'open', payment_status: 'unpaid' }
+          : { id: String(url).split('/').at(-2), status: 'expired' },
+    };
+  };
+  await withApp(
+    crm,
+    async call => {
+      const saved = await call('/portal/drafts/', send('POST', body()));
+      const id = saved.body.draft.id;
+      assert.equal((await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }))).status, 200);
+      crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID = 'cs_test_open123';
+      const edited = await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' });
+      assert.equal(edited.status, 200);
+      assert.equal(edited.body.draft.answers.centre, 'Glow Academy');
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Draft');
+      assert.equal(crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID, null);
+      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/cs_test_open123/expire')));
+      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/cs_test_older123/expire')));
+      // An additional venue's payment carries the accreditation id too, but is not this application's: left open.
+      assert.ok(!stripeCalls.some(x => x.url.includes('cs_test_venue123')));
+    },
+    { extraEnv: EDIT_ON },
+  );
+});
+test('a payment completed in another tab refuses editing even while CRM still says unpaid', async () => {
+  const crm = fakeCrm();
+  const fetchCrm = crm.fetchImpl;
+  crm.fetchImpl = async (url, opts) =>
+    String(url).includes('api.stripe.com')
+      ? { ok: true, json: async () => ({ id: 'cs_test_paid123', status: 'complete', payment_status: 'paid' }) }
+      : fetchCrm(url, opts);
+  await withApp(
+    crm,
+    async call => {
+      const id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+      await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }));
+      crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID = 'cs_test_paid123';
+      const result = await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' });
+      assert.equal(result.status, 409);
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Awaiting Payment');
+    },
+    { extraEnv: EDIT_ON },
+  );
+});
+test('switch off: there is no edit route and the application stays submitted', async () => {
+  const crm = fakeCrm();
+  await withApp(
+    crm,
+    async call => {
+      const id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+      await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }));
+      const result = await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' });
+      assert.equal(result.status, 404);
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Awaiting Payment');
+    },
+    { extraEnv: { PORTAL_BILLING_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_test_fake123' } },
+  );
+});
+// Spec T4: the price follows Accreditation_Level (catalogue.js picks the accreditation or accreditation_international item from it).
+test('resubmitting after changing the school country recalculates the level and so the price', async () => {
+  const crm = fakeCrm();
+  const fetchCrm = crm.fetchImpl;
+  crm.fetchImpl = async (url, opts) =>
+    String(url).includes('api.stripe.com')
+      ? {
+          ok: true,
+          json: async () =>
+            String(url).includes('/checkout/sessions?') ? { data: [], has_more: false } : { status: 'expired' },
+        }
+      : fetchCrm(url, opts);
+  await withApp(
+    crm,
+    async call => {
+      const id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+      const first = await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }));
+      assert.equal(first.body.accreditation.international, false);
+      assert.equal(crm.store.Training_Centre_Accred[0].Accreditation_Level, 'Standard Accreditation Annual');
+      assert.equal((await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' })).status, 200);
+      const moved = body(answers({ country: 'Ireland' }));
+      const again = await call('/portal/drafts/accreditation/submit', send('POST', { ...moved, id }));
+      assert.equal(again.status, 200);
+      assert.equal(again.body.accreditation.international, true);
+      assert.equal(crm.store.Training_Centre_Accred[0].Accreditation_Level, 'International Accreditation Annual');
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Awaiting Payment');
+    },
+    { extraEnv: EDIT_ON },
+  );
+});
 
 test('saving writes the V1 record set and the applicant details to the Contact', async () => {
   const crm = fakeCrm();
