@@ -176,6 +176,12 @@ From the Creator session's review of the portal against the Guild's CRM picklist
 | The cover type for an ad hoc row was `Ad Hoc Adjustment`, but the picklist value is `Ad Hoc Adjustment (REC).` | Fixed: written exactly as spelt. Change `AD_HOC_COVER_TYPE` in `insurance.js` if the picklist value is corrected. |
 | `Cover_Option` on Insurance Extension. | A picklist with placeholder values only ("Equipment band or EL band", "Valid options by cover."). No real Employers' Liability tiers, so changes to a held Employers' Liability cover go to the office. |
 
+## Renewals work (auto-renewals-spec.md, PR #171)
+
+| ID | Item | State |
+|---|---|---|
+| T14 | Portal to Creator renewals interface review ([portal-creator-renewals-interface-review.md](portal-creator-renewals-interface-review.md)) | Written, for the Creator developer to review against PR #179. Open: the `vat_treatment` gap against CR9 (the portal derives VAT from `territory`), Creator writing `Auto_Renew` on the Deal from K11's `auto_renew_opt_out` and `auto_renew_consent_version`, and the account read contract shared by T11 and K12. Nothing to test in the portal. |
+
 ## Switches that are on in Development
 
 | Switch | Where | State |
