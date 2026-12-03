@@ -90,6 +90,7 @@ export const COUNTRY_OPTIONS = [
   'Georgia',
   'Germany',
   'Ghana',
+  'Gibraltar',
   'Greece',
   'Grenada',
   'Guatemala',
@@ -227,6 +228,10 @@ export const COUNTRY_OPTIONS = [
 // Accreditation asks for the country only: England, Scotland, Wales and Northern Ireland are all the United Kingdom.
 const UK_NATIONS = ['England', 'Scotland', 'Wales', 'Northern Ireland'];
 export const ACCREDITATION_COUNTRIES = COUNTRY_OPTIONS.filter(o => !UK_NATIONS.includes(o));
+// Membership and insurance don't offer "Other": every territory they cover is named (Round 2 Q&A question 2,
+// territory-ipt-vat-spec.md decision D14). Accreditation keeps "Other" on ACCREDITATION_COUNTRIES above, for a
+// training centre in a country not listed.
+export const MEMBERSHIP_COUNTRY_OPTIONS = COUNTRY_OPTIONS.filter(o => o !== 'Other');
 // Membership and insurance are UK-only products today - scoped to the short list that was here before
 // (expanding to the full COUNTRY_OPTIONS below is accreditation-specific, since that's the only journey
 // that takes international applicants/training centres).

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Notice } from './UiParts.jsx';
 import { referralCopy } from './referral.js';
 import { Blocks, InsField } from './InsuranceFields.jsx';
-import { COUNTRY_OPTIONS } from './JourneyConfig.js';
+import { MEMBERSHIP_COUNTRY_OPTIONS } from './JourneyConfig.js';
 import { coverAction, demandsAndNeeds, visibleSteps } from './insuranceInputs.js';
 import { stepsOf } from './membershipPlan.js';
 import { portalApi } from './services/api.js';
@@ -36,7 +36,7 @@ export function InsuranceForm({
             aria-invalid={Boolean(countryError)}
           >
             <option value="">Choose a country</option>
-            {COUNTRY_OPTIONS.map(c => (
+            {MEMBERSHIP_COUNTRY_OPTIONS.map(c => (
               <option key={c} value={c}>
                 {c}
               </option>
