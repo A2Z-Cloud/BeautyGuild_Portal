@@ -13,11 +13,10 @@
 
 | | Count | What |
 |---|---|---|
-| New modules | 7 | `Register_Entries`, `Business_Listings`, `Listing_Treatments`, `Listing_Team`, `Treatments`, `Claims`, `Import_Batch` |
+| New modules | 8 | `Renewal_Preference_Log`, `Register_Entries`, `Business_Listings`, `Listing_Treatments`, `Listing_Team`, `Treatments`, `Claims`, `Import_Batch` |
 | Subforms | 2 | `Custom_Treatments` and `Opening_Hours`, both on `Business_Listings` |
 | New fields on existing modules | about 40 | Sections 2 to 4 |
 | Automations | 11 | Section 5 |
-| Not a module | | The renewal change log: use Zoho field history on `Auto_Renew` and `Auto_Renew_Changed_Source`, and ask an admin to confirm history is available for those fields |
 
 ## 2. Phase 1: unblocks the easy portal builds
 
@@ -32,8 +31,8 @@
 
 | Module | Create or change | Notes | Portal waits for it |
 |---|---|---|---|
-| Deals | `Territory`, picklist with exactly: `uk`, `ci`, `iom`, `gi`, `international` | Portal writes it at purchase. No default | Territory change (storing it) |
-| Insurance_Policy | `Territory`, same picklist | Same | Territory change |
+| Deals | `Territory_Code`, picklist with exactly: `uk`, `ci`, `iom`, `gi`, `international` | Zoho reserves the label "Territory", so the API name is `Territory_Code`. No default. Creator writes it on the Deal from the Stripe `territory` metadata | Territory change (storing it) |
+| Insurance_Policy | `Territory_Code`, same picklist | The portal writes it when it creates the policy, once the setting `PORTAL_TERRITORY_FIELD=Territory_Code` is on. Creator fills it in if blank | Territory change |
 | Insurance_Policy | `Flood_Exclusion_Applied`, `Subsidence_Exclusion_Applied` (checkbox), `Exclusion_Acknowledged_On` (date and time) | Written by the portal when a customer ticks endorsement 4447 or 4448 | Flood rules change |
 | Insurance_Policy | `Hiscox_Policy_Reference`, single line | For the claims match and the Bdx. `Schedule_Policy_Number` is not the same thing | Nothing in the portal. Claims import |
 | Insurance_Extension | `Cover_Option`: replace the placeholder values with the real bands | Equipment bands, and Employers' Liability: up to 1, up to 3, up to 5 employees. **Ask the Guild for the final list.** Do not remove existing values in use | MTA changes to Employers' Liability |
@@ -68,7 +67,21 @@ Create on **both** modules:
 
 On `Insurance_Policy` only: `Renewal_Premium` (currency) and `Renewal_Calculated_On` (date and time).
 
-Turn on **field history** for `Auto_Renew` and `Auto_Renew_Changed_Source` on both modules. This replaces a separate log module. Check it records date, time and user, and how long it keeps history.
+**Checkboxes.** `Auto_Renew`, `Flood_Exclusion_Applied` and `Subsidence_Exclusion_Applied` are checkboxes. The portal writes true or false, never the text Yes or No.
+
+**New module `Renewal_Preference_Log`** (field history is not available for these fields, so this is the only change history). One row per change to the auto-renew preference. The portal already writes to it, and ignores a failure, so until it exists nothing is logged. Create exactly these API names (the portal's defaults) with Administrator and Standard read and write:
+
+| Label | API name | Type | Notes |
+|---|---|---|---|
+| Name | `Name` | Single line | Primary field |
+| Record Id | `Record_Id` | Single line | The id of the Deal or Insurance Policy that changed |
+| Service | `Service` | Single line | Membership or Insurance |
+| From Value | `From_Value` | Checkbox | The previous setting |
+| To Value | `To_Value` | Checkbox | The new setting |
+| Changed On | `Changed_On` | Date/time | |
+| Source | `Source` | Pick list | Portal, CRM, Stripe, Checkout (same values as `Auto_Renew_Changed_Source`) |
+
+A7 also writes a row when staff change the setting in the CRM. `Record_Id` is text rather than a lookup because one log serves two modules.
 
 Existing fields these features reuse, so do not change them: Deals `Next_Payment_Date`, `Membership_Subscription_Type`, `Stripe_Subscription_Status`, `Salon_Monthly_Admin_Fee`, `Non_Salon_Monthly_Admin_Fee`; `Insurance_Policy` `Payment_Frequency`, `Business_Type`, `Reprice_Required`, `Previous_Policy`, `Next_Action`, `Next_Action_Date`.
 
@@ -80,7 +93,7 @@ Portal waits for these: the opt-out checkbox and toggle, and the whole renewals 
 
 **`Register_Entries`** (one per member who activates): `Contact` (lookup), `Membership` (lookup to Member Profile, API `Membership`), `Membership_Number`, `Photo` (image, 600 x 600), `Branches` (multi-select: Beauty Therapists, Hairdressers and Barbers, Holistic Therapists, Nail Technicians), `Registration_Status` (picklist `Current`, `Not current`), `Registration_End_Date`, `Published` (checkbox), `Staff_Unpublish` (checkbox, staff-only), `Unpublish_Reason`, `Activated_On`, `Website_ID`, `Last_Edited_By` (picklist `Portal`, `Staff`).
 
-**`Business_Listings`** (one per business): `Name`, `Owner` (lookup to `Register_Entries`), `Listing_Level` (picklist `Simple`, `Enhanced`), `Enhanced_Until` (date), `Staff_Unpublish`, `Unpublish_Reason`, `Logo` (image, 600 x 600), `About` (long text, 5,000), `Public_Email`, `Public_Phone`, `Website_URL`, `Instagram`, `Facebook`, `TikTok`, `Delivery_Modes` (multi-select: Salon, Therapist home, Mobile), `Areas_Covered` (500), `Coverage_Radius_Miles` (1 to 100), `Travel_Notes` (500), address lines, `Town`, `County`, `Postcode`, `Country` (default United Kingdom), `Address_Display` (Full, Town, Area), `Map_Display` (Exact, Approximate, Hidden), `Latitude`, `Longitude`, `Facilities` (multi-select, 14 options from the Guild's register document), `Enquiries_Enabled` (checkbox), `Photos` (up to 4, 2MB each), `Hours_Note` (120), `Website_ID`, `Last_Edited_By`.
+**`Business_Listings`** (one per business): `Name`, `Listing_Owner` (lookup to `Register_Entries`; `Owner` is a Zoho system field, so it cannot be used), `Listing_Level` (picklist `Simple`, `Enhanced`), `Enhanced_Until` (date), `Staff_Unpublish`, `Unpublish_Reason`, `Logo` (image, 600 x 600), `About` (long text, 5,000), `Public_Email`, `Public_Phone`, `Website_URL`, `Instagram`, `Facebook`, `TikTok`, `Delivery_Modes` (multi-select: Salon, Therapist home, Mobile), `Areas_Covered` (500), `Coverage_Radius_Miles` (1 to 100), `Travel_Notes` (500), address lines, `Town`, `County`, `Postcode`, `Country` (default United Kingdom), `Address_Display` (Full, Town, Area), `Map_Display` (Exact, Approximate, Hidden), `Latitude`, `Longitude`, `Facilities` (multi-select, 14 options from the Guild's register document), `Enquiries_Enabled` (checkbox), `Photos` (up to 4, 2MB each), `Hours_Note` (120), `Website_ID`, `Last_Edited_By`.
 - Subform **`Custom_Treatments`** (maximum 5 rows): `Category`, `Name` (60), `Short_Description` (200), `Duration`, `Price`.
 - Subform **`Opening_Hours`** (7 rows): `Day`, `Closed`, `Opens`, `Closes`.
 - **Check:** confirm your edition allows two subforms with these row counts. If not, make them modules again and tell us.
@@ -170,7 +183,7 @@ Stripe retries on days 3, 7 and 14, the billing date and the fixed 12 payments, 
 ## 8. Order of work and checks
 
 1. **Phase 1** (do first, and tell us when done): Isle of Man in the country lists, `Registration_Code` with A1, `Maximum_Class_Size`. *Check:* a new Account gets a unique five-digit code, and a test venue can be saved with Isle of Man.
-2. **Phase 2:** `Territory` on Deals and Insurance_Policy, the exclusion flags, `Hiscox_Policy_Reference`, A2 and A4. *Check:* the integration user can read and write every new field.
+2. **Phase 2:** `Territory_Code` on Deals and Insurance_Policy, the exclusion flags, `Hiscox_Policy_Reference`, A2 and A4. *Check:* the integration user can read and write every new field.
 3. **Phase 3:** Dashboard fields and A3, renewal fields with A5 to A8 and A11. *Check:* A3 on test Contacts for each stage.
 4. **Phase 4:** Register modules with A9, Claims modules with A10.
 
