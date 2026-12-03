@@ -227,6 +227,7 @@ function createApp({
     stripeKey: config.stripeSecretKey,
     publicOrigin: config.portalPublicOrigin,
     riskChecks,
+    exclusionFlags: config.floodExclusionFlags,
     fetchImpl,
     now,
   });

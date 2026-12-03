@@ -381,7 +381,7 @@ async function joiningFeeInfo(req, crm, contactId, start) {
 // Insurance is rated here, not read from Stripe: each cover row and the IPT become inline price_data lines.
 // Nothing is created in the CRM until the member pays (beforePay runs on checkout only, never on a quote),
 // and a quote that needs the Insurance team (REFER) or cannot be offered online (STOP) is never payable.
-async function insuranceLines({ req, contact, input, member, risk, start, end, monthly = false }) {
+async function insuranceLines({ req, contact, input, member, risk, exclusionFlags, start, end, monthly = false }) {
   const country = String(input.country || '')
     .trim()
     .slice(0, 60);
@@ -454,6 +454,7 @@ async function insuranceLines({ req, contact, input, member, risk, start, end, m
         termsAccepted: input.accepted === 'yes',
         audits: screening.audits,
         frequency: monthly ? 'Monthly' : 'Annual',
+        exclusionFlags,
         ...extra,
       }),
     // A REFER or STOP is recorded in the CRM for the Insurance team, never sent to Stripe (INCOMPLETE is the member's to fix).
@@ -471,6 +472,7 @@ async function insuranceLines({ req, contact, input, member, risk, start, end, m
               termsAccepted: input.accepted === 'yes',
               audits: screening.audits,
               frequency: monthly ? 'Monthly' : 'Annual',
+              exclusionFlags,
               referral: { status: blocked.status === 'STOP' ? 'Stopped' : 'Referred', summary },
             })
         : null,
@@ -544,7 +546,7 @@ const fullName = (contact, input) =>
 SERVICES.insurance = {
   title: 'Insurance',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, risk }) {
+  async prepare({ req, crm, contact, input, risk, exclusionFlags }) {
     if (!input.insurance) bad('Tell us about the cover you need.');
     if (!input.quote && input.accepted !== 'yes') bad('Please accept the Code of Ethics and terms to continue.');
     const name = fullName(contact, input);
@@ -560,7 +562,7 @@ SERVICES.insurance = {
     );
     if (held.some(p => !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()))) throw ONE_POLICY();
     const { start, end } = resolveStart(input.start, 'insurance');
-    const ins = await insuranceLines({ req, contact, input, member, risk, start, end });
+    const ins = await insuranceLines({ req, contact, input, member, risk, exclusionFlags, start, end });
     const territory = territoryOf(input.country),
       vatTreatment = vatTreatmentFor(input.country);
     return {
@@ -596,7 +598,7 @@ SERVICES.insurance = {
 SERVICES.membership = {
   title: 'Membership',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, user, risk, discounts, upgradeCredit = null }) {
+  async prepare({ req, crm, contact, input, user, risk, exclusionFlags, discounts, upgradeCredit = null }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
     const territory = territoryOf(input.country),
@@ -683,7 +685,17 @@ SERVICES.membership = {
     if (input.insurance && level === 'associate') throw NEEDS_FULL();
     // One date covers both: the membership and its insurance start together.
     const ins = input.insurance
-      ? await insuranceLines({ req, contact, input, member, risk, start, end: expiry, monthly: billing === 'monthly' })
+      ? await insuranceLines({
+          req,
+          contact,
+          input,
+          member,
+          risk,
+          exclusionFlags,
+          start,
+          end: expiry,
+          monthly: billing === 'monthly',
+        })
       : null;
     return {
       lines,
