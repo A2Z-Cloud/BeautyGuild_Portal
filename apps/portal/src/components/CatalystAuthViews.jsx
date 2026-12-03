@@ -190,6 +190,14 @@ export function CatalystAccountOverview() {
           </div>
           {INTEGRATIONS.profile && <ContactDetails />}
           {INTEGRATIONS.profile && <ContactPreferences />}
+          {INTEGRATIONS.professionalRegister && (
+            <div className="notice">
+              <strong>Professional Register</strong>
+              <span>
+                <Link to="/my-registration">View my registration</Link>
+              </span>
+            </div>
+          )}
           <section className="account-password" aria-labelledby="password-heading">
             <h3 id="password-heading">Password</h3>
             <p>We will email a link to {result.user.email || 'your email address'} so you can choose a new password.</p>

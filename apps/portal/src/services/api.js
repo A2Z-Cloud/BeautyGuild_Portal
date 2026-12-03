@@ -38,6 +38,9 @@ const recordsOn =
 const recordHttp = recordsOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const recordReq = path =>
   recordHttp ? recordHttp('/portal/records' + path) : unavailable('Authenticated CRM records');
+const registerOn = recordsOn && import.meta.env.VITE_PORTAL_REGISTER === 'true';
+const registerWritesOn = registerOn && import.meta.env.VITE_PORTAL_REGISTER_WRITES === 'true';
+const registerHttp = registerOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const billingOn =
   integrationConfig.baseConfigured && integrationConfig.catalystAuth && import.meta.env.VITE_PORTAL_BILLING === 'true';
 // Signed-out visitors can price a membership (no account, no CRM access); the server also has to have PUBLIC_QUOTES_ENABLED on.
@@ -81,6 +84,8 @@ export const INTEGRATIONS = Object.freeze({
   schoolMedia: mediaOn,
   crmRecords: recordsOn,
   dashboardStages: recordsOn && import.meta.env.VITE_PORTAL_DASHBOARD_STAGES === 'true',
+  professionalRegister: registerOn,
+  registerWrites: registerWritesOn,
   // The member's own contact preferences and phone and address (function PORTAL_PROFILE_ENABLED).
   profile: profileOn,
   crmDrafts: draftsOn,
@@ -146,6 +151,12 @@ export const portalApi = Object.freeze({
       ? (await recordReq('/membership/' + encodeURIComponent(id) + '/cover')).cover
       : unavailable('Your membership cover'),
   getDashboard: async () => await recordReq('/summary'),
+  getMyRegistration: async () =>
+    registerHttp ? registerHttp('/portal/register/me') : unavailable('Professional Register'),
+  activateRegistration: async () =>
+    registerWritesOn
+      ? registerHttp('/portal/register/activate', { method: 'POST' })
+      : unavailable('Register activation'),
   listSchools: async () => (await schoolReq('/schools')).schools,
   getSchoolSection: async (id, section) =>
     schoolReq('/schools/' + encodeURIComponent(id) + '/' + encodeURIComponent(section)),
