@@ -556,6 +556,9 @@ small {
   transform: translateY(-3px);
   box-shadow: 0 11px 25px #38213110;
 }
+.service-card.renewal-amber {
+  border: 2px solid #bc7a1c;
+}
 .service-card.pink,
 .service-banner.pink {
   background: #ffe9f4;

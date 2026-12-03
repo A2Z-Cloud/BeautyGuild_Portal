@@ -9,6 +9,7 @@ import { DATA_MODE, INTEGRATIONS, portalApi } from './services/api.js';
 import { RecordsSummary } from './LiveRecords.jsx';
 import { Notice, PageHeading } from './UiParts.jsx';
 import { liveServices } from './combinedFlow.js';
+import { stageTiles } from './dashboardTiles.js';
 const LIVE_SERVICES = [
   {
     kind: 'membership',
@@ -52,6 +53,22 @@ function useSignedInName() {
 }
 function LiveDashboard() {
   const who = useSignedInName();
+  const [stageData, setStageData] = useState(null);
+  useEffect(() => {
+    if (who.status !== 'in' || !INTEGRATIONS.dashboardStages) return undefined;
+    let active = true;
+    portalApi
+      .getDashboard()
+      .then(data => {
+        if (active) setStageData(data);
+      })
+      .catch(() => {
+        if (active) setStageData(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [who.status]);
   if (who.status === 'checking')
     return (
       <div className="page dashboard">
@@ -59,24 +76,43 @@ function LiveDashboard() {
       </div>
     );
   if (who.status === 'out') return <Navigate to="/login" replace />;
+  const tiles =
+    INTEGRATIONS.dashboardStages && stageData
+      ? stageTiles(stageData.stage, stageData.subgroup, stageData.tileRecords)
+      : null;
   return (
     <div className="page dashboard">
       <PageHeading title={who.firstName ? 'Hi, ' + who.firstName : 'Hi'} />
       <div className="services-grid">
-        {liveServices(LIVE_SERVICES, INTEGRATIONS.combinedFlow).map(s =>
-          s.kind === 'accreditation' && INTEGRATIONS.crmRecords ? (
-            <AccreditationDashboardCard key={s.kind} service={s} />
-          ) : (
-            <Link key={s.kind} className={'service-card ' + s.theme} to={'/' + s.kind}>
-              <span className="service-icon">
-                <IconFor kind={s.kind} />
-              </span>
-              <strong>{s.title}</strong>
-              <p>{s.description}</p>
-              <ServiceArrow>{s.action}</ServiceArrow>
-            </Link>
-          ),
-        )}
+        {tiles
+          ? tiles.map(s => (
+              <Link
+                key={s.kind}
+                className={'service-card ' + s.theme + (s.tone === 'amber' ? ' renewal-amber' : '')}
+                to={s.to}
+              >
+                <span className="service-icon">
+                  <IconFor kind={s.kind} />
+                </span>
+                <strong>{s.title}</strong>
+                <p>{s.caption}</p>
+                <ServiceArrow>{s.action}</ServiceArrow>
+              </Link>
+            ))
+          : liveServices(LIVE_SERVICES, INTEGRATIONS.combinedFlow).map(s =>
+              s.kind === 'accreditation' && INTEGRATIONS.crmRecords ? (
+                <AccreditationDashboardCard key={s.kind} service={s} />
+              ) : (
+                <Link key={s.kind} className={'service-card ' + s.theme} to={'/' + s.kind}>
+                  <span className="service-icon">
+                    <IconFor kind={s.kind} />
+                  </span>
+                  <strong>{s.title}</strong>
+                  <p>{s.description}</p>
+                  <ServiceArrow>{s.action}</ServiceArrow>
+                </Link>
+              ),
+            )}
       </div>
       {INTEGRATIONS.crmRecords && <RecordsSummary />}
     </div>

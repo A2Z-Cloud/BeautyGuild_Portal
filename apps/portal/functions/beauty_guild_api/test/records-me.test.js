@@ -7,10 +7,10 @@ const { mapDetails } = require('../src/records');
 
 const ME = '1011174000000000001';
 const json = body => ({ status: 200, ok: true, json: async () => body });
-async function withApp(rows, fn) {
+async function withApp(rows, fn, extraEnv = {}) {
   const seen = [];
   const app = createApp({
-    config: loadConfig({ PORTAL_RECORDS_ENABLED: 'true' }),
+    config: loadConfig({ PORTAL_RECORDS_ENABLED: 'true', ...extraEnv }),
     getCurrentUser: async () => ({ id: 'u1', email: 'ada@example.test' }),
     getCrmHeaders: async () => ({ Authorization: 'x' }),
     fetchImpl: async url => {
@@ -25,14 +25,36 @@ async function withApp(rows, fn) {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   try {
-    await fn(async () => {
-      const r = await fetch('http://127.0.0.1:' + server.address().port + '/portal/records/me');
+    await fn(async (path = 'me') => {
+      const r = await fetch('http://127.0.0.1:' + server.address().port + '/portal/records/' + path);
       return { status: r.status, body: await r.json() };
     }, seen);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
 }
+test('dashboard stage is gated and missing CRM stage falls back to existing cards', async () => {
+  await withApp([{ id: ME, Dashboard_Stage: '1', Dashboard_Subgroup: '1b' }], async (get, seen) => {
+    const r = await get('summary');
+    assert.equal(r.body.stage, null);
+    assert.equal(
+      seen.some(x => x.includes('Dashboard_Stage')),
+      false,
+    );
+  });
+  await withApp(
+    [{ id: ME, Dashboard_Stage: '1', Dashboard_Subgroup: '1b' }],
+    async get => {
+      const r = await get('summary');
+      assert.equal(r.body.stage, '1');
+      assert.equal(r.body.subgroup, '1b');
+    },
+    { PORTAL_DASHBOARD_STAGES_ENABLED: 'true' },
+  );
+  await withApp([{ id: ME }], async get => assert.equal((await get('summary')).body.stage, null), {
+    PORTAL_DASHBOARD_STAGES_ENABLED: 'true',
+  });
+});
 
 test('my details are the signed-in contact only, with the V1 fields, trimmed and empty-safe', async () => {
   await withApp(

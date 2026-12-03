@@ -184,6 +184,7 @@ function createApp({
     crmApiDomain: config.crmApiDomain,
     fetchImpl,
     hideDrafts: config.crmDraftsEnabled,
+    dashboardStagesEnabled: config.dashboardStagesEnabled,
     draftStatus: config.draftStatus,
     savedByIdEnabled: config.savedByIdEnabled,
   });

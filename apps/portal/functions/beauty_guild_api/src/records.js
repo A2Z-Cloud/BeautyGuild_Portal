@@ -209,6 +209,7 @@ function registerRecordRoutes(
     hideDrafts = false,
     draftStatus = 'Draft',
     savedByIdEnabled = false,
+    dashboardStagesEnabled = false,
   },
 ) {
   // Saved drafts live in the same CRM modules; they are never shown as real memberships, policies or accreditations.
@@ -313,7 +314,32 @@ function registerRecordRoutes(
     safe(async (req, res) => {
       const groups = await Promise.all(Object.keys(DEFINITIONS).map(k => list(req, k)));
       const records = groups.flat();
+      let stage = null,
+        subgroup = null;
+      if (dashboardStagesEnabled) {
+        try {
+          const contact = (
+            await call(req, 'Contacts/' + req.portalContact.id + '?fields=' + uri('Dashboard_Stage,Dashboard_Subgroup'))
+          )[0];
+          if (
+            String(contact?.id) === String(req.portalContact.id) &&
+            /^[124578]$/.test(String(contact.Dashboard_Stage || ''))
+          )
+            stage = String(contact.Dashboard_Stage);
+          if (stage === '1' && /^1[abc]$/.test(String(contact?.Dashboard_Subgroup || '')))
+            subgroup = String(contact.Dashboard_Subgroup);
+        } catch {
+          // CRM fields may not be populated yet; keep the existing dashboard available.
+        }
+      }
       res.json({
+        stage,
+        subgroup,
+        tileRecords: stage
+          ? records
+              .filter(r => r.kind === 'membership' || r.kind === 'accreditation')
+              .map(r => ({ kind: r.kind, endDate: r.endDate, status: r.status }))
+          : [],
         summary: {
           total: records.length,
           memberships: groups[0].length,
