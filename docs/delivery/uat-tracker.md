@@ -161,7 +161,7 @@ From the Guild's website UAT workbook (4 November), as the internal action log W
 | W05 | "Please try again" on the 8MB message. | Built |
 | W06 | UK numbers show 0 and not +44 on the website; international schools keep the country code. | The Guild fixes this in the CRM (5 November). Nothing in the portal. |
 | W07 | Latitude and longitude, so the website map shows. | Built (PRs for review). The application's centre step and the school profile's Location tab show a softened map with a Guild pink pin looked up through Loqate (as V1 does); the school drags the pin, and it is saved in the `Latitude` and `Longitude` fields on the training centre. Existing schools set theirs on the Location tab. Additional venues are not done. |
-| W08, W09, W12 | Course Level, Insurance eligible = Yes, and the registration code format. | Website sync and a Guild decision (M12). Not the portal as far as we know. |
+| W08, W09, W12 | Course Level, Insurance eligible = Yes, and the registration code format. | W12: account registration code, including a staff-assigned brand name, is withheld from school and public verification unless Account.Status is Verified when `SCHOOL_REGISTRATION_CODE_ENABLED=true` (T7, review pending). Mapping `Registration_Code` alone does not activate it. Switch remains off pending CRM field, generation, migration, uniqueness and Development integration. W08/W09 remain website sync and Guild decisions. |
 | W10 | Maximum class size per course. | Not built. Needs the Guild's decision (M13). |
 | W11 | The public page link wording. | Built: "View School Page", as the tester wrote it. |
 

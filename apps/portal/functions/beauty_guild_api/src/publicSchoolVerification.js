@@ -76,12 +76,27 @@ function assess(rows, today, activeStatus = 'Verified') {
   };
 }
 
+// True when the configured registration field is the registration code field while its switch is off: the caller fails closed.
+// Keyed off the code field setting, not a literal name, so a renamed field is still protected.
+function isRegistrationCodeField(field, codeField, codeEnabled) {
+  const code = String(codeField || '').trim();
+  return (
+    !codeEnabled &&
+    !!code &&
+    String(field || '')
+      .trim()
+      .toLowerCase() === code.toLowerCase()
+  );
+}
+
 function registerPublicSchoolVerification(
   app,
   {
     enabled = false,
     registrationModule = 'Accounts',
     registrationField = '',
+    registrationCodeEnabled = false,
+    registrationCodeField = 'Registration_Code',
     activeStatus = 'Verified',
     getCrmHeaders,
     crmApiDomain,
@@ -96,8 +111,15 @@ function registerPublicSchoolVerification(
   const unavailable = () =>
     new HttpError(503, 'VERIFICATION_UNAVAILABLE', 'School verification is temporarily unavailable.');
   router.use((req, res, next) => {
+    // The registration code is shown only once the school is Verified, which is checked on the Account. With the switch on and
+    // another module configured, every lookup would miss, so refuse with a clear code instead.
+    if (enabled && registrationCodeEnabled && registrationModule !== 'Accounts')
+      return next(
+        new HttpError(503, 'REGISTRATION_CODE_MISCONFIGURED', 'School verification is temporarily unavailable.'),
+      );
     if (
       !enabled ||
+      isRegistrationCodeField(registrationField, registrationCodeField, registrationCodeEnabled) ||
       !['Accounts', 'Training_Centres', 'Training_Centre_Accred'].includes(registrationModule) ||
       !FIELD_RE.test(registrationField) ||
       !String(activeStatus).trim()
@@ -132,16 +154,22 @@ function registerPublicSchoolVerification(
   }
   router.get('/:number', async (req, res, next) => {
     try {
-      // Spaces are ignored: a certificate may print "ACC - 0140" while a link carries "ACC-0140".
-      const number = String(req.params.number || '').replace(/\s+/g, '');
-      if (!REGISTRATION_RE.test(number))
-        throw new HttpError(400, 'INVALID_SCHOOL_NUMBER', 'Enter a valid school registration number.');
+      // Legacy accreditation references ignore spacing. A staff-assigned Account code can be a brand name,
+      // so retain its internal spaces for the exact CRM lookup.
+      const accountCode = registrationCodeEnabled && registrationModule === 'Accounts';
+      const number = accountCode
+        ? String(req.params.number || '')
+            .trim()
+            .replace(/\s+/g, ' ')
+        : String(req.params.number || '').replace(/\s+/g, '');
+      const valid = accountCode ? /^[A-Za-z0-9][A-Za-z0-9 _.'&-]{0,79}$/.test(number) : REGISTRATION_RE.test(number);
+      if (!valid) throw new HttpError(400, 'INVALID_SCHOOL_NUMBER', 'Enter a valid school registration number.');
       const accountSource = registrationModule === 'Accounts';
       // The accreditation reference (Training_Centre_Accred autonumber) is issued to every applicant, including
       // drafts and rejections, so only references that were really issued are recognised publicly.
       const accredSource = registrationModule === 'Training_Centre_Accred';
       const fields = accountSource
-        ? [registrationField, 'Account_Name']
+        ? [registrationField, 'Account_Name', ...(registrationCodeEnabled ? ['Status'] : [])]
         : accredSource
           ? [registrationField, 'Account', 'Accreditation_Status', 'Application_Stage']
           : [registrationField, 'Name', 'Account'];
@@ -161,6 +189,8 @@ function registerPublicSchoolVerification(
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (matches.length !== 1) throw unavailable();
       const school = matches[0];
+      if (registrationCodeEnabled && toStatus(school.Status) !== 'verified')
+        throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (accredSource && !ISSUED.has(toStatus(school.Accreditation_Status)))
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       const accountId = accountSource ? school.id : school.Account?.id;
@@ -179,7 +209,7 @@ function registerPublicSchoolVerification(
       const stamp = new Date(now()).toISOString();
       return res.json({
         school: {
-          registrationNumber: accredSource ? String(school[registrationField]).trim() : number,
+          registrationNumber: accredSource || accountCode ? String(school[registrationField]).trim() : number,
           name: String(schoolName).trim(),
         },
         verification: { ...assess(acc, stamp.slice(0, 10), activeStatus), checkedAt: stamp },
@@ -190,4 +220,4 @@ function registerPublicSchoolVerification(
   });
   app.use('/public/verify', router);
 }
-module.exports = { registerPublicSchoolVerification, assess, REGISTRATION_RE, safeDate };
+module.exports = { registerPublicSchoolVerification, assess, isRegistrationCodeField, REGISTRATION_RE, safeDate };

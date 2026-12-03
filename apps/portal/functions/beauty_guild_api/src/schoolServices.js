@@ -3,7 +3,7 @@ const express = require('express');
 const { HttpError } = require('./errors');
 const { resolveContact } = require('./records');
 const { isPaidStatus, isPayableAccreditation } = require('./catalogue');
-const { assess } = require('./publicSchoolVerification');
+const { assess, isRegistrationCodeField } = require('./publicSchoolVerification');
 const { FACILITY_FIELDS } = require('./facilities');
 const { findSchoolPageUrl } = require('./wordpress');
 const { phoneIssue } = require('./phone');
@@ -716,7 +716,16 @@ function registerSchoolRoutes(
         const own = rows.filter(r => String(r.Account?.id) === String(accountId));
         let registrationNumber = null;
         const field = config.schoolRegistrationField;
-        if (field && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field)) {
+        if (
+          field &&
+          !isRegistrationCodeField(
+            field,
+            config.schoolRegistrationCodeField ?? 'Registration_Code',
+            config.schoolRegistrationCodeEnabled,
+          ) &&
+          /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field) &&
+          (!config.schoolRegistrationCodeEnabled || config.schoolRegistrationModule === 'Accounts')
+        ) {
           if (config.schoolRegistrationModule === 'Training_Centre_Accred') {
             // The reference is per accreditation record and changes at renewal: show the current one (latest end date among granted records).
             const granted = own
@@ -728,8 +737,21 @@ function registerSchoolRoutes(
               .sort((x, y) => String(y.Valid_To || '').localeCompare(String(x.Valid_To || '')));
             registrationNumber = granted[0] ? String(granted[0][field]).trim() || null : null;
           } else if (config.schoolRegistrationModule === 'Accounts') {
-            const acct = (await api.crm(req, 'Accounts/' + accountId + '?fields=' + esc(field)))[0];
-            registrationNumber = acct && acct[field] ? String(acct[field]).trim() || null : null;
+            const acct = (
+              await api.crm(
+                req,
+                'Accounts/' +
+                  accountId +
+                  '?fields=' +
+                  esc(field + (config.schoolRegistrationCodeEnabled ? ',Status' : '')),
+              )
+            )[0];
+            registrationNumber =
+              acct &&
+              (!config.schoolRegistrationCodeEnabled || String(acct.Status || '').toLowerCase() === 'verified') &&
+              acct[field]
+                ? String(acct[field]).trim() || null
+                : null;
           } else if (config.schoolRegistrationModule === 'Training_Centres') {
             const links = await api.crm(
               req,

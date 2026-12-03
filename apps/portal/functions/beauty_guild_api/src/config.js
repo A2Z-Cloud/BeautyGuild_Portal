@@ -127,6 +127,10 @@ function loadConfig(env = process.env) {
     publicVerificationEnabled: env.PUBLIC_SCHOOL_VERIFICATION_ENABLED === 'true',
     schoolRegistrationModule: String(env.PUBLIC_SCHOOL_REGISTRATION_MODULE || 'Accounts').trim(),
     schoolRegistrationField: String(env.PUBLIC_SCHOOL_REGISTRATION_FIELD || '').trim(),
+    schoolRegistrationCodeEnabled: env.SCHOOL_REGISTRATION_CODE_ENABLED === 'true',
+    // The Accounts field that holds the staff-assigned registration code. While the switch above is off, a registration field
+    // setting that names this field is refused (fails closed), so the code is never shown before the Verified gate is live.
+    schoolRegistrationCodeField: String(env.SCHOOL_REGISTRATION_CODE_FIELD || 'Registration_Code').trim(),
     schoolActiveStatus: String(env.PUBLIC_SCHOOL_ACTIVE_STATUS || 'Verified').trim(),
     // The Training_Centre_Accred field that holds a course the school wants accredited that is not a GTi course. Empty: not asked for
     // or stored, and the application still needs one GTi course.
