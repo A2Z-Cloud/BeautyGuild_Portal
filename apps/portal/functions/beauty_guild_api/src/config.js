@@ -162,6 +162,10 @@ function loadConfig(env = process.env) {
       subsidenceField: String(env.PORTAL_SUBSIDENCE_EXCLUSION_FIELD || 'Subsidence_Exclusion_Applied').trim(),
       acknowledgedField: String(env.PORTAL_EXCLUSION_ACKNOWLEDGED_FIELD || 'Exclusion_Acknowledged_On').trim(),
     }),
+    // Fold the monthly admin fee into the main recurring line, so Stripe shows one value per payment instead of two
+    // (auto-renewals-spec.md, decision D10). Off by default: Creator must first agree it can post two Books lines
+    // (the item's own monthly share and MEM-ADMIN) from the monthly_plan metadata alone (spec Q13/tracker QA-5).
+    foldMonthlyAdminFeeEnabled: env.PORTAL_FOLD_MONTHLY_ADMIN_FEE === 'true',
     // Insurance risk checks (riskChecks.js). Each is off unless its switch is 'true', and a check that is on fails closed.
     risk: Object.freeze({
       sanctionsEnabled: env.PORTAL_RISK_SANCTIONS === 'true',
