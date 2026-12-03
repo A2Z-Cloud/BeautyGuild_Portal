@@ -68,7 +68,7 @@ The CRM-to-Creator endpoints take a shared secret, following the staff API patte
 
 ## 7. CRM fields Creator reads and writes
 
-Names are in `crm-configuration.md`: `Auto_Renew`, `Auto_Renew_Changed_On`, `Auto_Renew_Changed_Source`, `Auto_Renew_Hold_Reason`, `Renewal_Status`, `Renewal_Premium`, `Renewal_Calculated_On`, `Territory`, `Policy_Status` (values include Active, Expired and Cancelled (REC)), and the Insurance Extension tax fields. Creator needs read and write access to the new fields on its CRM connection.
+Names are in `crm-configuration.md`: `Auto_Renew`, `Auto_Renew_Changed_On`, `Auto_Renew_Changed_Source`, `Auto_Renew_Hold_Reason`, `Renewal_Status`, `Renewal_Premium`, `Renewal_Calculated_On`, `Territory_Code`, `Policy_Status` (values include Active, Expired and Cancelled (REC)), and the Insurance Extension tax fields. Creator needs read and write access to the new fields on its CRM connection.
 
 ## 8. Tests
 
