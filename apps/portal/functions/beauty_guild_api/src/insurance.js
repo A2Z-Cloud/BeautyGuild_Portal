@@ -555,14 +555,14 @@ async function createRecords(
       : audits.length
         ? { Risk_Status: 'Clear' }
         : {}),
-    ...(exclusionFlags?.enabled && fs.floodEndorsement ? { [exclusionFlags.floodField]: 'Yes' } : {}),
-    ...(exclusionFlags?.enabled && fs.subsidenceEndorsement ? { [exclusionFlags.subsidenceField]: 'Yes' } : {}),
+    ...(exclusionFlags?.enabled && fs.floodEndorsement ? { [exclusionFlags.floodField]: true } : {}),
+    ...(exclusionFlags?.enabled && fs.subsidenceEndorsement ? { [exclusionFlags.subsidenceField]: true } : {}),
     ...(acknowledgedOn ? { [exclusionFlags.acknowledgedField]: acknowledgedOn } : {}),
     // Auto-renewal opt-out and consent (auto-renewals-spec.md, D9, section 10 item 1): only on a purchase that actually
     // goes ahead (referral is never a purchase), and only once the CRM fields exist (autoRenewConfig.enabled).
     ...(autoRenewConfig?.enabled && !referral
       ? {
-          [autoRenewConfig.autoRenewField]: renewOptOut ? 'No' : 'Yes',
+          [autoRenewConfig.autoRenewField]: !renewOptOut,
           [autoRenewConfig.changedOnField]: new Date(now()).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
           [autoRenewConfig.changedSourceField]: 'Portal',
           [autoRenewConfig.consentVersionField]: CONSENT_TEXT_VERSION,

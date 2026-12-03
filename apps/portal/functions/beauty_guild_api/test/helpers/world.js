@@ -111,7 +111,7 @@ function world({
         state.crmPosts.push({ module: crmModule, record });
         const id = '9' + String(state.crmPosts.length).padStart(18, '0');
         const lookups = Object.fromEntries(
-          ['Contact', 'Owner', 'Membership']
+          ['Contact', 'Owner', 'Listing_Owner', 'Membership']
             .filter(key => typeof record[key] === 'string')
             .map(key => [key, { id: record[key] }]),
         );

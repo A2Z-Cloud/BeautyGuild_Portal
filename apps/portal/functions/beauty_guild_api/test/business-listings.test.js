@@ -53,14 +53,14 @@ test('owner can create and edit basic fields; pricing and staff fields cannot be
 });
 
 test('another member listing cannot be edited or read', async () => {
-  const state = listingWorld({ listings: [{ id: LISTING, Owner: { id: OTHER }, Name: 'Other studio' }] });
+  const state = listingWorld({ listings: [{ id: LISTING, Listing_Owner: { id: OTHER }, Name: 'Other studio' }] });
   assert.deepEqual((await call(state)).body.listings, []);
   assert.equal((await call(state, 'PUT', '/' + LISTING, fields)).status, 404);
   assert.equal(state.crmPuts.length, 0);
 });
 
 test('a lapsed, empty-status or staff-unpublished entry cannot create or edit a listing (D6, D10, D11)', async () => {
-  const own = () => [{ id: LISTING, Owner: { id: ENTRY }, Name: 'Studio A' }];
+  const own = () => [{ id: LISTING, Listing_Owner: { id: ENTRY }, Name: 'Studio A' }];
   const cases = [
     [entry({ Registration_Status: 'Not current' }), 'REGISTRATION_NOT_CURRENT'],
     [entry({ Registration_Status: null }), 'REGISTRATION_NOT_CURRENT'],
@@ -118,7 +118,7 @@ test('Instagram and Facebook take a handle or an https link on their own site', 
 });
 
 test('the listing limit has no effect unless PORTAL_REGISTER_MAX_LISTINGS is set', async () => {
-  const listings = () => [{ id: LISTING, Owner: { id: ENTRY }, Name: 'Studio A' }];
+  const listings = () => [{ id: LISTING, Listing_Owner: { id: ENTRY }, Name: 'Studio A' }];
   const open = listingWorld({ listings: listings() });
   assert.equal((await call(open, 'POST', '', fields)).status, 201);
   const capped = listingWorld({ listings: listings() });
@@ -133,7 +133,7 @@ test('the listing limit has no effect unless PORTAL_REGISTER_MAX_LISTINGS is set
 test('two register entries for one contact use the oldest instead of trapping the member', async () => {
   const state = listingWorld({
     entries: [entry({ id: '1011174000000000012' }), entry()],
-    listings: [{ id: LISTING, Owner: { id: ENTRY }, Name: 'Studio A' }],
+    listings: [{ id: LISTING, Listing_Owner: { id: ENTRY }, Name: 'Studio A' }],
   });
   const read = await call(state);
   assert.equal(read.status, 200);

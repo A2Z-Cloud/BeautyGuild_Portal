@@ -603,7 +603,7 @@ test('createRecords saves the flood/subsidence exclusion flags only when the swi
   calls = [];
   await createRecords(fakeCreate(calls), baseOptions(floodIns, { exclusionFlags: flags }));
   policy = calls.find(c => c.module === 'Insurance_Policy').fields;
-  assert.equal(policy.Flood_Exclusion_Applied, 'Yes');
+  assert.equal(policy.Flood_Exclusion_Applied, true);
   assert.equal(policy.Subsidence_Exclusion_Applied, undefined);
   assert.equal(policy.Exclusion_Acknowledged_On, '2026-06-01T12:00:00+00:00');
 
@@ -611,7 +611,7 @@ test('createRecords saves the flood/subsidence exclusion flags only when the swi
   calls = [];
   await createRecords(fakeCreate(calls), baseOptions(subsidenceIns, { exclusionFlags: flags }));
   policy = calls.find(c => c.module === 'Insurance_Policy').fields;
-  assert.equal(policy.Subsidence_Exclusion_Applied, 'Yes');
+  assert.equal(policy.Subsidence_Exclusion_Applied, true);
   assert.equal(policy.Flood_Exclusion_Applied, undefined);
   assert.equal(policy.Exclusion_Acknowledged_On, '2026-06-01T12:00:00+00:00');
 
@@ -663,7 +663,7 @@ test('createRecords saves the auto-renewal opt-out and consent only when the swi
   calls = [];
   await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: config, renewOptOut: false }));
   policy = calls.find(c => c.module === 'Insurance_Policy').fields;
-  assert.equal(policy.Auto_Renew, 'Yes');
+  assert.equal(policy.Auto_Renew, true);
   assert.equal(policy.Auto_Renew_Changed_On, '2026-06-01T12:00:00+00:00');
   assert.equal(policy.Auto_Renew_Changed_Source, 'Portal');
   assert.equal(policy.Consent_Text_Version, CONSENT_TEXT_VERSION);
@@ -673,7 +673,7 @@ test('createRecords saves the auto-renewal opt-out and consent only when the swi
   calls = [];
   await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: config, renewOptOut: true }));
   policy = calls.find(c => c.module === 'Insurance_Policy').fields;
-  assert.equal(policy.Auto_Renew, 'No');
+  assert.equal(policy.Auto_Renew, false);
 
   // A referral is never a purchase, so nothing auto-renewal related is written even with the switch on.
   calls = [];

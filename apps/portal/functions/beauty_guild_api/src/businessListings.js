@@ -135,13 +135,13 @@ function registerBusinessListingRoutes(
       req,
       module +
         '/search?criteria=' +
-        uri('(Owner:equals:' + owner.id + ')') +
+        uri('(Listing_Owner:equals:' + owner.id + ')') +
         '&fields=' +
         uri(
-          'Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish',
+          'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish',
         ),
     );
-    return rows.filter(row => String(row.Owner?.id) === String(owner.id));
+    return rows.filter(row => String(row.Listing_Owner?.id) === String(owner.id));
   }
   router.get(
     '/',
@@ -161,7 +161,7 @@ function registerBusinessListingRoutes(
       // No limit is in PR #170, so there is none unless PORTAL_REGISTER_MAX_LISTINGS is set.
       if (maxListings > 0 && (await listings(req, owner)).length >= maxListings)
         throw new HttpError(409, 'LISTING_LIMIT', 'You have reached the number of business listings allowed.');
-      const id = await writer.create(req, module, { ...fields, Owner: owner.id });
+      const id = await writer.create(req, module, { ...fields, Listing_Owner: owner.id });
       res.status(201).json({ id });
     }),
   );
