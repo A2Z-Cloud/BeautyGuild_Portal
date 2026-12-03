@@ -1,6 +1,6 @@
 # Beauty Guild: Creator brief for automatic renewals
 
-**Status:** Draft v1.0, 3 December 2026, for the Creator developer to review and agree.
+**Status:** Draft v1.1, 3 December 2026, for the Creator developer to review and agree. v1.1 slims the Bdx ledger (CR7) after the review of the Hiscox Bdx and Claims build spec.
 
 ## 1. Purpose and status
 
@@ -23,7 +23,8 @@ It changes three things recorded as open or "as built" in `creator-payments-app.
 |---|---|
 | Create the Checkout Session and subscription: billing date on the policy date, fixed 12 payments ending at the term end, one combined monthly line, `monthly_plan` details in metadata | Portal function (`checkout.js`) |
 | Retry schedule (days 3, 7 and 14) and Stripe's own failed-payment emails | Stripe settings, or Creator if Stripe cannot (Q3) |
-| Webhook processing, CRM writes, Books posting, the Bdx transaction record, pause and resume, repricing, back-dated cancellation | **Creator (this brief)** |
+| Calculating the premium, IPT and pro rata: the rating engine, at quote time. Creator records these figures from the Stripe lines and never recalculates them | Portal function |
+| Webhook processing, CRM writes, Books posting, the Bdx ledger row, pause and resume, repricing, back-dated cancellation | **Creator (this brief)** |
 | Renewal re-rate job, eligibility check, staff alerts and tasks | CRM automations A5 to A8 (`crm-configuration.md`) |
 | Who sends the 28-day, 7-day, success and failure emails | Open (Q1) |
 
@@ -48,7 +49,7 @@ It changes three things recorded as open or "as built" in `creator-payments-app.
 | CR4 | **Auto-renew off and on** | Sync `Auto_Renew` with source Stripe when a subscription's scheduled end changes. Expose an endpoint, `set_auto_renew(subscription_id, on or off, term_end)`, for the CRM staff toggle (A7). Off ends the subscription at the term end date, never at the next billing period, so due monthly instalments still collect | Off on a monthly plan: the remaining instalments collect, then it ends. Back on before the end clears the scheduled end |
 | CR5 | **Hold** | Expose `pause_collection(subscription_id, reason)` and `resume_collection(subscription_id)`, called by CRM automation A6. Pause collection on the subscription so invoices are kept as drafts (Inferred, confirm in test mode) | A held renewal creates no charge. Resume collects it |
 | CR6 | **Repricing** | Expose `set_renewal_price(subscription_id, lines)`, called after the CRM re-rate. Update the next cycle's insurance premium and IPT lines, and the monthly amount by the existing formula, without touching the current cycle or prorating. The mechanism (a schedule phase or a price update) is decided after the Stripe checks | After repricing, the next invoice carries the new price and the current one is unchanged |
-| CR7 | **Bdx renewal transaction** | Write a renewal row to the transaction ledger planned for new business, MTAs and cancellations. Fields from the Hiscox Bdx build spec: identity, addresses, member, transaction (type Renewal, processed date is the payment date, effective date is the renewal date), money (gross annual and transaction premium, commission 37.5%, IPT amount and rate, net to Hiscox, total payable) and cover section limits and premiums. Calculate once here. Channel Islands and Isle of Man rows carry zero IPT | One row per renewed policy. Effective date is the renewal date. Totals reconcile to the invoice |
+| CR7 | **Bdx ledger row** | Write one row to the transaction ledger planned for new business, MTAs and cancellations, recording only the facts known at payment: the Stripe invoice id, the policy, revision and extension rows it relates to, the Hiscox transaction type (New Business, Renewal, Endorsement or Cancellation), the **processed date** (the payment date), the **effective date** (the renewal date), the Broker Reference ID, the commission rate and amount, the IPT rate and amount used, the **net payable to Hiscox** and the **total payable by the client**, and the territory. Commission and IPT come from dated configuration by territory, not constants (37.5% commission and 12% IPT in the sample; Channel Islands and Isle of Man carry zero IPT). Premiums, limits, addresses and dates are not copied: Analytics reads them from the CRM extension and revision rows (`crm-configuration.md`, section 4.5). One row per renewed policy | One row per renewed policy. Effective date is the renewal date. Totals reconcile to the invoice |
 | CR8 | **One combined monthly line** | When Stripe shows one line (item plus admin fee), read `monthly_plan.admin_fee` and post two Books lines: the item at its monthly share and `MEM-ADMIN` (£1.25 plus VAT, the £1.50 price). Invoice total equals Stripe's | A monthly Associate shows £6.09 on Stripe and two lines in Books |
 | CR9 | **Territory and no-VAT lines** | Read `territory` and `vat_treatment` from metadata. For `none`, post each line to a no-VAT, zero-rated Books item, with no 38/55 split. Store both on the Invoice Record. Verify Books accepts a per-line tax override (`territory-ipt-vat-spec.md`, C1 to C6) | A Channel Islands renewal posts no VAT and no IPT |
 
@@ -101,3 +102,6 @@ Creating the Checkout Session, the billing date, the fixed 12 payments and the c
 | Q5 | Does Hiscox accept the 14-day grace (D5) and one renewal row (D7)? | Hiscox |
 | Q6 | What does the Broker Reference ID suffix mean, and which month's Bdx does a late-paid renewal fall in? | Hiscox |
 | Q7 | Does pausing collection keep invoices as drafts for our setup, and how is the repriced next cycle applied? | Creator developer, A2Z |
+| Q8 | Do the MTA fee, cancellation fee and admin fee appear in the Bdx, or only premium and IPT? | Hiscox |
+| Q9 | Does a cancellation return IPT as well as premium, and what is the sign rule for the net payable on a negative row? | Hiscox, A2Z |
+| Q10 | Which of our cover types fall into Hiscox's MM, GL and PI group (`crm-configuration.md`, section 4.5)? | Hiscox |
