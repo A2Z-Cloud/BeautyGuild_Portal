@@ -1,7 +1,8 @@
 import { clearStored, readStored, writeStored } from './storedState.js';
 import { CONFIRMATIONS } from './insuranceInputs.js';
 import { startLimits } from './startDate.js';
-import { WORKING_OPTIONS, inUkGroup, workingList } from './membershipPlan.js';
+import { WORKING_OPTIONS, workingList } from './membershipPlan.js';
+import { hasFullJourney } from './territory.js';
 
 // Save and finish later for the Join the Guild and Buy insurance pages. The answers go to the CRM against the signed-in account
 // (portalApi drafts); the tab keeps only a small reference to the draft. Agreement boxes and insurance confirmations are never saved
@@ -168,7 +169,7 @@ export const joinDraft = ({ f, d, iv, country }) => {
 // membership choices and details, and the insurance answers when insurance is needed (a combined draft). No level is saved, because the
 // server decides it from the answers. `c` (not `f`) marks the shape, so the old page and the new one can tell each other's drafts apart.
 export const combinedDraft = ({ f, d, iv }) => {
-  const insured = f.insuranceRequired === 'yes' && inUkGroup(f.country);
+  const insured = f.insuranceRequired === 'yes' && hasFullJourney(f.country);
   const membership = {
     c: {
       country: f.country || '',

@@ -1,7 +1,9 @@
 'use strict';
-// Which membership a customer gets, decided only from their answers (docs/delivery/combined-membership-flow-spec.md, section 2).
+// Which membership a customer gets, decided only from their answers (docs/delivery/combined-membership-flow-spec.md, section 2,
+// and docs/delivery/territory-ipt-vat-spec.md for the territory rule, decisions D3, D4, D7).
 // The customer no longer chooses a level. The portal, the staff API and the draft routes all call this one function, so they cannot disagree.
 const { HttpError } = require('./errors');
+const { territoryOf, offersFullJourney } = require('./territory');
 
 // Placeholder until the Guild sends its wording. Changing the text here is the only change needed.
 const INTERNATIONAL_NO_INSURANCE_TEXT =
@@ -17,10 +19,6 @@ const WORKING = Object.freeze({
   insSalon: 'salon',
 });
 
-// The UK group is the four nations and the United Kingdom itself, the same set the accreditation journey treats as UK. The Channel Islands, the Isle of Man,
-// Ireland and Other are outside it: those members join as International (Guild, 30 October 2026).
-const UK_GROUP = new Set(['united kingdom', 'uk', 'great britain', 'england', 'scotland', 'wales', 'northern ireland']);
-
 // No Membership details step for Associate and International: the membership starts on payment and the pay frequency is chosen on the price panel.
 const STEPS_SIMPLE = Object.freeze(['about_you', 'extras', 'review']);
 const STEPS_FULL = Object.freeze([
@@ -34,13 +32,6 @@ const STEPS_FULL = Object.freeze([
 ]);
 
 const invalid = (code, message) => new HttpError(422, code, message);
-
-const inUkGroup = country =>
-  UK_GROUP.has(
-    String(country || '')
-      .trim()
-      .toLowerCase(),
-  );
 
 // Yes or no, as a boolean or the strings the forms send. Anything else is not an answer.
 function yesNo(value) {
@@ -61,34 +52,37 @@ function workingRoute(value) {
 /**
  * @param {{ country?: string, insuranceRequired?: boolean|string, working?: string|string[] }} answers
  * @returns {{ level: 'international'|'associate'|'full_non_salon'|'full_salon', insurance: boolean, route: 'salon'|'non_salon'|null,
- *   ukGroup: boolean, steps: readonly string[], message: string|null }}
+ *   territory: 'uk'|'ci'|'iom'|'gi'|'international', steps: readonly string[], message: string|null }}
  */
 function decideMembership(answers) {
   const a = answers && typeof answers === 'object' ? answers : {};
   const country = String(a.country || '').trim();
   if (!country) throw invalid('MISSING_ANSWER', 'Tell us where you are based.');
-  if (!inUkGroup(country))
+  const territory = territoryOf(country);
+  // uk, ci and iom get the full journey and insurance online, at the same rating and cover limits (territory-ipt-vat-spec.md,
+  // decision D7). gi and International get the simple journey with no insurance (decisions D3, D4).
+  if (!offersFullJourney(territory))
     return {
       level: 'international',
       insurance: false,
       route: null,
-      ukGroup: false,
+      territory,
       steps: STEPS_SIMPLE,
       message: INTERNATIONAL_NO_INSURANCE_TEXT,
     };
   const required = yesNo(a.insuranceRequired);
   if (required === null) throw invalid('MISSING_ANSWER', 'Tell us whether you require insurance.');
   if (!required)
-    return { level: 'associate', insurance: false, route: null, ukGroup: true, steps: STEPS_SIMPLE, message: null };
+    return { level: 'associate', insurance: false, route: null, territory, steps: STEPS_SIMPLE, message: null };
   const route = workingRoute(a.working);
   return {
     level: route === 'salon' ? 'full_salon' : 'full_non_salon',
     insurance: true,
     route,
-    ukGroup: true,
+    territory,
     steps: STEPS_FULL,
     message: null,
   };
 }
 
-module.exports = { decideMembership, inUkGroup, INTERNATIONAL_NO_INSURANCE_TEXT, WORKING };
+module.exports = { decideMembership, INTERNATIONAL_NO_INSURANCE_TEXT, WORKING };

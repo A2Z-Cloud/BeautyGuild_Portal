@@ -370,10 +370,10 @@ test('a combined draft saves the answers, never a level, the agreement box or co
   assert.ok(!('code' in c));
   assert.equal(combinedDraft({ f: { ...C, code: 'ACC-1' }, d: D, iv: CIV }).answers.membership.c.code, 'ACC-1');
 });
-test('without insurance (UK no, or outside the UK) the draft is membership only', () => {
+test('without insurance (UK no, or outside uk/ci/iom) the draft is membership only', () => {
   for (const f of [
     { ...C, insuranceRequired: 'no' },
-    { ...C, country: 'Jersey', insuranceRequired: 'yes' },
+    { ...C, country: 'France', insuranceRequired: 'yes' },
   ]) {
     const x = combinedDraft({ f, d: D, iv: CIV });
     assert.equal(x.service, 'membership');
