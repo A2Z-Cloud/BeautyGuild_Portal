@@ -80,6 +80,24 @@ test('missing registration field mapping fails closed', async () => {
     assert.equal((await get('/public/verify/12345')).status, 503),
   );
 });
+test('registration code stays hidden until the account is Verified when the new gate is enabled', async () => {
+  const gated = config({ SCHOOL_REGISTRATION_CODE_ENABLED: 'true' });
+  for (const [status, expected] of [
+    ['Unverified', 404],
+    ['Verified', 200],
+  ]) {
+    await withServer(
+      {
+        config: gated,
+        fetchImpl: async url =>
+          String(url).includes('Accounts/search')
+            ? response({ data: [{ ...school, Status: status }] })
+            : response({ data: [verified] }),
+      },
+      async get => assert.equal((await get('/public/verify/12345')).status, expected),
+    );
+  }
+});
 test('valid public verification reads correct CRM account and accreditation data', async () => {
   await withServer({}, async (get, calls) => {
     const r = await get('/public/verify/12345');

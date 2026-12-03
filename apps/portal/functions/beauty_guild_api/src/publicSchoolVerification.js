@@ -82,6 +82,7 @@ function registerPublicSchoolVerification(
     enabled = false,
     registrationModule = 'Accounts',
     registrationField = '',
+    registrationCodeEnabled = false,
     activeStatus = 'Verified',
     getCrmHeaders,
     crmApiDomain,
@@ -141,7 +142,7 @@ function registerPublicSchoolVerification(
       // drafts and rejections, so only references that were really issued are recognised publicly.
       const accredSource = registrationModule === 'Training_Centre_Accred';
       const fields = accountSource
-        ? [registrationField, 'Account_Name']
+        ? [registrationField, 'Account_Name', ...(registrationCodeEnabled ? ['Status'] : [])]
         : accredSource
           ? [registrationField, 'Account', 'Accreditation_Status', 'Application_Stage']
           : [registrationField, 'Name', 'Account'];
@@ -161,6 +162,8 @@ function registerPublicSchoolVerification(
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (matches.length !== 1) throw unavailable();
       const school = matches[0];
+      if (registrationCodeEnabled && (!accountSource || toStatus(school.Status) !== 'verified'))
+        throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (accredSource && !ISSUED.has(toStatus(school.Accreditation_Status)))
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       const accountId = accountSource ? school.id : school.Account?.id;

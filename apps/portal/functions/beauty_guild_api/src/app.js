@@ -169,6 +169,7 @@ function createApp({
     enabled: config.publicVerificationEnabled,
     registrationModule: config.schoolRegistrationModule,
     registrationField: config.schoolRegistrationField,
+    registrationCodeEnabled: config.schoolRegistrationCodeEnabled,
     activeStatus: config.schoolActiveStatus,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,

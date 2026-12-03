@@ -127,6 +127,7 @@ function loadConfig(env = process.env) {
     publicVerificationEnabled: env.PUBLIC_SCHOOL_VERIFICATION_ENABLED === 'true',
     schoolRegistrationModule: String(env.PUBLIC_SCHOOL_REGISTRATION_MODULE || 'Accounts').trim(),
     schoolRegistrationField: String(env.PUBLIC_SCHOOL_REGISTRATION_FIELD || '').trim(),
+    schoolRegistrationCodeEnabled: env.SCHOOL_REGISTRATION_CODE_ENABLED === 'true',
     schoolActiveStatus: String(env.PUBLIC_SCHOOL_ACTIVE_STATUS || 'Verified').trim(),
     // The Training_Centre_Accred field that holds a course the school wants accredited that is not a GTi course. Empty: not asked for
     // or stored, and the application still needs one GTi course.
