@@ -90,6 +90,9 @@ export const INTEGRATIONS = Object.freeze({
   // The map pin on additional venues, including setting only the pin on a paid or verified venue. Off until the function's
   // PORTAL_VENUE_MAP_PIN_ENABLED is on.
   venueMapPin: schoolWritesOn && import.meta.env.VITE_PORTAL_VENUE_MAP_PIN === 'true',
+  // Maximum class size per course offering, on the Courses tab and the venue form (spec 176, section 5). Off until the function's
+  // SCHOOL_CLASS_SIZE_FIELD names the CRM field.
+  classSize: schoolWritesOn && import.meta.env.VITE_PORTAL_CLASS_SIZE === 'true',
   crmContactMapping: recordsOn,
   pricing: false,
   underwriting: false,
@@ -137,6 +140,13 @@ export const portalApi = Object.freeze({
   getSessionBookings: async (id, sessionId) =>
     schoolReq('/schools/' + encodeURIComponent(id) + '/sessions/' + encodeURIComponent(sessionId) + '/bookings'),
   getCourseOptions: async id => schoolReq('/schools/' + encodeURIComponent(id) + '/course-options'),
+  saveClassSize: async (id, offeringId, maximumClassSize) =>
+    INTEGRATIONS.classSize
+      ? schoolReq(
+          '/schools/' + encodeURIComponent(id) + '/course-offerings/' + encodeURIComponent(offeringId) + '/class-size',
+          { method: 'PUT', body: { maximumClassSize } },
+        )
+      : unavailable('Maximum class size changes'),
   saveSchoolQualification: async (id, data) =>
     schoolWritesOn
       ? (await schoolReq('/schools/' + encodeURIComponent(id) + '/qualifications', { method: 'POST', body: data }))

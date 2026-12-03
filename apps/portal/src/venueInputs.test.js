@@ -7,6 +7,7 @@ import {
   venueFromDetails,
   venuePayload,
   venueErrors,
+  isClassSize,
   isUkVenue,
   isConfirming,
   CONFIRMING_MS,
@@ -77,6 +78,21 @@ test('the public mobile uses the same country code picker as the venue mobile, a
   );
   // A number from the picker is stored as "+code number", the same as the venue mobile, and passes the same check.
   assert.deepEqual(venueErrors({ ...complete(), publicMobile: '+44 7700 900123' }), {});
+});
+
+test('class sizes are sent only with the class size switch on, and only for chosen courses', () => {
+  const values = { ...complete(), classSizes: { 3000000000001: '12', 3000000000009: '5' } };
+  assert.equal('classSizes' in venuePayload(values), false);
+  assert.deepEqual(venuePayload(values, undefined, { classSize: true }).classSizes, { 3000000000001: '12' });
+  assert.equal('classSizes' in venuePayload(complete(), undefined, { classSize: true }), false);
+});
+
+test('maximum class size is blank or a whole number of at least 1', () => {
+  for (const ok of ['', null, undefined, '1', '24', 30]) assert.equal(isClassSize(ok), true, String(ok));
+  for (const bad of ['0', '2.5', 'ten', '-3', '1e3']) assert.equal(isClassSize(bad), false, bad);
+  const values = { ...complete(), classSizes: { 3000000000001: 'ten' } };
+  assert.equal(venueErrors(values).classSizes, undefined);
+  assert.ok(venueErrors(values, { classSize: true }).classSizes);
 });
 
 test('a venue read from the CRM fills the form, with an unlisted country shown as Other', () => {

@@ -41,7 +41,7 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
       values.courseIds.includes(id) ? values.courseIds.filter(x => x !== id) : [...values.courseIds, id],
     );
   async function save() {
-    const found = venueErrors(values);
+    const found = venueErrors(values, { classSize: INTEGRATIONS.classSize });
     setErrors(found);
     if (Object.keys(found).length) {
       setError('Please complete the highlighted answers.');
@@ -50,7 +50,10 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
     setBusy(true);
     setError('');
     try {
-      const payload = venuePayload(values, venue?.id, { mapPin: INTEGRATIONS.venueMapPin });
+      const payload = venuePayload(values, venue?.id, {
+        mapPin: INTEGRATIONS.venueMapPin,
+        classSize: INTEGRATIONS.classSize,
+      });
       if (!INTEGRATIONS.schoolVenuePublicContact) {
         delete payload.publicEmail;
         delete payload.publicMobile;
@@ -117,10 +120,24 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
         <legend>Courses that run at this venue *</legend>
         {courses.length ? (
           courses.map(c => (
-            <label key={c.id} className="check-choice">
-              <input type="checkbox" checked={values.courseIds.includes(c.id)} onChange={() => toggle(c.id)} />
-              {c.name}
-            </label>
+            <React.Fragment key={c.id}>
+              <label className="check-choice">
+                <input type="checkbox" checked={values.courseIds.includes(c.id)} onChange={() => toggle(c.id)} />
+                {c.name}
+              </label>
+              {INTEGRATIONS.classSize && values.courseIds.includes(c.id) && (
+                <label className="field">
+                  Maximum class size for {c.name} (optional)
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={(values.classSizes || {})[c.id] ?? ''}
+                    onChange={e => update('classSizes', { ...(values.classSizes || {}), [c.id]: e.target.value })}
+                  />
+                </label>
+              )}
+            </React.Fragment>
           ))
         ) : (
           <p className="muted">Your school has no accredited courses yet.</p>
@@ -128,6 +145,11 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
         {errors.courseIds && (
           <small className="error" role="alert">
             {errors.courseIds}
+          </small>
+        )}
+        {errors.classSizes && (
+          <small className="error" role="alert">
+            {errors.classSizes}
           </small>
         )}
       </fieldset>

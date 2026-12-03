@@ -78,7 +78,9 @@ function fake({ status = 'Verified' } = {}) {
           rows = rows.filter(r => r.Centre_Relationship_Type === 'Additional Centre');
         return ok({ data: rows });
       }
-      return ok({ data: db.centres[m[3]] ? [db.centres[m[3]]] : [] });
+      return ok({
+        data: key === 'centres' ? (db.centres[m[3]] ? [db.centres[m[3]]] : []) : db[key].filter(r => r.id === m[3]),
+      });
     }
     return ok({ data: [] });
   };
@@ -323,6 +325,123 @@ test('a paid or verified venue can have only its pin set while the switch is on'
     },
     pinCfg,
   );
+});
+
+const sizeConfig = loadConfig({
+  PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+  PORTAL_SCHOOL_WRITES_ENABLED: 'true',
+  SCHOOL_CLASS_SIZE_FIELD: 'Maximum_Class_Size',
+});
+
+test('maximum class size is optional, whole, and confined to owned offerings', async () => {
+  const f = fake();
+  f.db.offerings[0].Accreditation = { id: SCHOOL };
+  const path = URL_BASE + '/course-offerings/6000000000001/class-size';
+  await withApp(
+    f,
+    async call => {
+      assert.equal((await call(path, 'PUT', { maximumClassSize: 24 })).status, 200);
+      assert.equal(f.db.offerings[0].Maximum_Class_Size, 24);
+      assert.equal((await call(path, 'PUT', { maximumClassSize: '2.5' })).status, 422);
+      assert.equal((await call(path, 'PUT', { maximumClassSize: 'abc' })).status, 422);
+      assert.equal((await call(path, 'PUT', { maximumClassSize: '' })).status, 200);
+      assert.equal(f.db.offerings[0].Maximum_Class_Size, null);
+    },
+    sizeConfig,
+  );
+});
+
+test('accredited courses stay one row per course, with class sizes per offering only when the setting is on', async () => {
+  const f = fake();
+  // The same course at a second venue, still pending review.
+  f.db.offerings.push({
+    id: '6000000000003',
+    Course: { id: COURSE_A, name: 'Brows' },
+    Training_Centre: { id: '1000000000402', name: 'Grace Studio' },
+    Offering_Status: 'Pending Review',
+    Maximum_Class_Size: 8,
+  });
+  await withApp(f, async call => {
+    const r = await call(URL_BASE + '/courses');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.courses, [
+      { id: COURSE_A, name: 'Brows' },
+      { id: COURSE_B, name: 'Lashes' },
+    ]);
+    assert.equal(r.body.classSizes, undefined);
+    assert.equal(r.body.classSizeEnabled, undefined);
+    assert.ok(f.calls.every(c => !c.u.includes('Maximum_Class_Size')));
+    assert.equal(
+      (await call(URL_BASE + '/course-offerings/6000000000001/class-size', 'PUT', { maximumClassSize: 4 })).status,
+      503,
+    );
+  });
+  await withApp(
+    f,
+    async call => {
+      const r = await call(URL_BASE + '/courses');
+      assert.deepEqual(r.body.courses, [
+        { id: COURSE_A, name: 'Brows' },
+        { id: COURSE_B, name: 'Lashes' },
+      ]);
+      assert.equal(r.body.classSizeEnabled, true);
+      assert.deepEqual(
+        r.body.classSizes.map(o => [o.id, o.courseId, o.maximumClassSize]),
+        [
+          ['6000000000001', COURSE_A, null],
+          ['6000000000002', COURSE_B, null],
+          ['6000000000003', COURSE_A, 8],
+        ],
+      );
+      assert.equal(r.body.classSizes[2].status, 'Pending Review');
+    },
+    sizeConfig,
+  );
+});
+
+test('the venue form sets the maximum class size per chosen course when the setting is on', async () => {
+  const f = fake();
+  await withApp(
+    f,
+    async call => {
+      const made = await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        courseIds: [COURSE_A, COURSE_B],
+        classSizes: { [COURSE_A]: '12', [COURSE_B]: '' },
+      });
+      assert.equal(made.status, 201);
+      const id = made.body.venue.id;
+      const mine = () => f.db.offerings.filter(o => o.Training_Centre.id === id);
+      assert.equal(mine().find(o => o.Course.id === COURSE_A).Maximum_Class_Size, 12);
+      assert.equal(mine().find(o => o.Course.id === COURSE_B).Maximum_Class_Size, null);
+      const listed = (await call(URL_BASE + '/venues')).body.venues.find(v => v.id === id);
+      assert.deepEqual(listed.details.classSizes, { [COURSE_A]: '12' });
+      // Editing the draft changes the size on the existing offering.
+      await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        venueId: id,
+        courseIds: [COURSE_A, COURSE_B],
+        classSizes: { [COURSE_A]: '20' },
+      });
+      assert.equal(mine().find(o => o.Course.id === COURSE_A).Maximum_Class_Size, 20);
+      const bad = await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        venueId: id,
+        classSizes: { [COURSE_A]: 'ten' },
+      });
+      assert.equal(bad.status, 422);
+      assert.equal(bad.body.code, 'INVALID_CLASS_SIZE');
+    },
+    sizeConfig,
+  );
+  // Setting off: any size sent is ignored, as before.
+  const g = fake();
+  await withApp(g, async call => {
+    const made = await call(URL_BASE + '/venues', 'POST', { ...VENUE, classSizes: { [COURSE_A]: '12' } });
+    assert.equal(made.status, 201);
+    const o = g.db.offerings.find(x => x.Training_Centre.id === made.body.venue.id);
+    assert.equal(Object.hasOwn(o, 'Maximum_Class_Size'), false);
+  });
 });
 
 test('saving a venue makes a Draft centre, an Additional Centre link and a pending offering per course (UAT round 1, S12)', async () => {
