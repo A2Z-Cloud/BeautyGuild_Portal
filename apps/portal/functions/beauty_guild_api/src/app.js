@@ -228,6 +228,7 @@ function createApp({
     publicOrigin: config.portalPublicOrigin,
     riskChecks,
     exclusionFlags: config.floodExclusionFlags,
+    foldMonthlyAdminFeeEnabled: config.foldMonthlyAdminFeeEnabled,
     fetchImpl,
     now,
   });

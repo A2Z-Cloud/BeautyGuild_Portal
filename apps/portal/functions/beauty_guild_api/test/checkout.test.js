@@ -621,6 +621,52 @@ test('a monthly plan: yearly price divided by 12 and rounded up, plus the admin 
     MEM_ENV,
   );
 });
+test('with PORTAL_FOLD_MONTHLY_ADMIN_FEE on, a simple monthly plan folds the admin fee into the membership line (D10)', async () => {
+  const w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, billing: 'monthly' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      // 4.59 membership + 1.50 admin fee folded together: one line at 6.09, not two
+      assert.equal(p.get('line_items[0][price_data][unit_amount]'), '609');
+      assert.equal(p.get('line_items[0][price_data][recurring][interval]'), 'month');
+      assert.ok(p.get('line_items[1][price]'), 'the joining fee is still its own one-off line');
+      assert.equal(p.get('line_items[2][price]'), null, 'no separate admin fee line');
+      // Creator can still split it into two Books lines from the metadata alone, unchanged by folding the Stripe line
+      assert.deepEqual(JSON.parse(p.get('metadata[monthly_plan]')), {
+        payments: 12,
+        first_payment: '16.09',
+        later_payment: '6.09',
+        one_off_total: '10.00',
+        year_one_total: '83.08',
+        admin_fee: '1.50',
+        admin_fee_net: '1.25',
+      });
+    },
+    { ...MEM_ENV, PORTAL_FOLD_MONTHLY_ADMIN_FEE: 'true' },
+  );
+});
+test('with PORTAL_FOLD_MONTHLY_ADMIN_FEE on, the admin fee folds into the membership line even with an extra branch also billed', async () => {
+  const w = world({ deals: [activeDeal], priceOverride: RECURRING });
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, billing: 'monthly', previousId: DEAL, branches: 'nails' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      // 55.00 membership + 15.00 branch = 70.00 a year, so 4.59 + 1.25 a month (allocate() rounds the odd penny to
+      // membership), plus the 1.50 admin fee folded into the membership share only: 609, not 584 overall folded.
+      assert.equal(p.get('line_items[0][price_data][unit_amount]'), '609', 'membership share plus the admin fee');
+      assert.equal(p.get('line_items[0][price_data][recurring][interval]'), 'month');
+      assert.equal(p.get('line_items[1][price_data][unit_amount]'), '125', 'the branch line is its own, unfolded');
+      assert.equal(p.get('line_items[1][price_data][recurring][interval]'), 'month');
+      assert.equal(p.get('line_items[2][price]'), null, 'no separate admin fee line, and no fourth line either');
+    },
+    { PORTAL_FOLD_MONTHLY_ADMIN_FEE: 'true' },
+  );
+});
 test('a monthly renewal is the ongoing amount at every payment; extra branches carry on', async () => {
   const w = world({ deals: [activeDeal], priceOverride: RECURRING });
   await withApp(

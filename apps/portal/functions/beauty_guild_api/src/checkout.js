@@ -64,6 +64,7 @@ function registerCheckoutRoutes(
     publicOrigin,
     riskChecks = null,
     exclusionFlags = null,
+    foldMonthlyAdminFeeEnabled = false,
     fetchImpl = fetch,
     now = Date.now,
   },
@@ -614,17 +615,31 @@ function registerCheckoutRoutes(
             term: 'ongoing',
           });
       }
-      monthly.push({
-        item: 'admin_fee_monthly',
-        sku: ITEMS.admin_fee_monthly.code,
-        name: ITEMS.admin_fee_monthly.name,
-        quantity: 1,
-        priceId: admin.id,
-        unitPence: admin.unit,
-        totalPence: admin.unit,
-        interval: 'month',
-        term: 'ongoing',
-      });
+      // Fold the admin fee into the main recurring line, so Stripe shows one value per payment instead of two
+      // (auto-renewals-spec.md, decision D10: "£6.09 for a monthly Associate"). Only membership and accreditation's
+      // own item counts as "the main line" - never insurance/IPT (always itemised, a different item each, sku
+      // starting INS-) and never additional branches (MEM-BRANCH, its own quantity-bearing line). The monthly_plan
+      // metadata below already carries admin_fee/admin_fee_net regardless, so Creator can still split it into two
+      // Books lines (Q13, tracker QA-5) even though Stripe only shows one combined value.
+      const foldCandidates = monthly.filter(
+        l => l.term === 'ongoing' && l.sku !== ITEMS.membership_branch.code && !String(l.sku || '').startsWith('INS-'),
+      );
+      const foldInto = foldMonthlyAdminFeeEnabled && foldCandidates.length === 1 ? foldCandidates[0] : null;
+      if (foldInto) {
+        foldInto.unitPence += admin.unit;
+        foldInto.totalPence += admin.unit;
+      } else
+        monthly.push({
+          item: 'admin_fee_monthly',
+          sku: ITEMS.admin_fee_monthly.code,
+          name: ITEMS.admin_fee_monthly.name,
+          quantity: 1,
+          priceId: admin.id,
+          unitPence: admin.unit,
+          totalPence: admin.unit,
+          interval: 'month',
+          term: 'ongoing',
+        });
       return {
         service,
         contact,
