@@ -47,6 +47,20 @@ function loadConfig(env = process.env) {
     loqateCountries: String(env.LOQATE_COUNTRY_FILTER || '').trim(),
     loqateMaxResults: boundedInt(env.LOQATE_MAX_RESULTS, 40, 1, 100),
     recordsEnabled: env.PORTAL_RECORDS_ENABLED === 'true',
+    registerEnabled: env.PORTAL_REGISTER_ENABLED === 'true',
+    registerWritesEnabled: env.PORTAL_REGISTER_WRITES_ENABLED === 'true',
+    // Register_Entries is proposed in PR #170. Require an explicit Development CRM mapping.
+    registerModule:
+      env.PORTAL_REGISTER_MODULE && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_REGISTER_MODULE)
+        ? env.PORTAL_REGISTER_MODULE
+        : '',
+    // Source field on the Membership record for Register_Entries.Membership_Number (PR #170 section 3). The field is not
+    // named anywhere in the portal yet, so nothing is copied until it is set.
+    registerMembershipNumberField:
+      env.PORTAL_REGISTER_MEMBERSHIP_NUMBER_FIELD &&
+      /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_REGISTER_MEMBERSHIP_NUMBER_FIELD)
+        ? env.PORTAL_REGISTER_MEMBERSHIP_NUMBER_FIELD
+        : '',
     vouchersEnabled: env.PORTAL_VOUCHERS_ENABLED === 'true',
     voucherModule: safeName(env.PORTAL_VOUCHER_MODULE, 'Discount_Voucher', 'PORTAL_VOUCHER_MODULE'),
     // Staff API for the CRM Staff Workspace widget: signed requests from a CRM function, checked against the CRM user. Off unless 'true'.

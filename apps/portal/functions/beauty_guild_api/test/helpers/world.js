@@ -37,6 +37,9 @@ const IDS = {
   centre: '1011174000000000004',
 };
 
+// crm: { Module: rows } keeps an in-memory CRM module. Its /search returns the rows (the routes filter by owner themselves),
+// a POST appends the record with a new id (lookup ids become { id }), and a PUT /Module/{id} updates the row. Every POST is
+// also recorded in state.crmPosts. Used by the Professional Register and business listing tests.
 // liveStripe: true sends every Stripe request to the real Stripe API (test mode, with the key in env.STRIPE_SECRET_KEY) and records
 // the sessions it made in state.liveSessions; the CRM stays fake.
 function world({
@@ -48,8 +51,9 @@ function world({
   previousDeal = {},
   associateSession = null,
   associateInvoices = null,
+  crm = {},
 } = {}) {
-  const state = { stripePosts: [], crmPosts: [], liveSessions: [], couponPosts: [] };
+  const state = { stripePosts: [], crmPosts: [], crmPuts: [], liveSessions: [], couponPosts: [], crm, crmReads: [] };
   const json = (body, status = 200) => ({ status, ok: status < 400, json: async () => body });
   state.fetchImpl = async (url, init = {}) => {
     url = String(url);
@@ -98,6 +102,32 @@ function world({
       return json({ id: 'coupon_test_' + state.couponPosts.length });
     }
     if (url.includes('/checkout/sessions/')) return json({}, 404);
+    const crmPath = url.includes('/crm/v3/') ? url.split('/crm/v3/')[1] : '';
+    const crmModule = crmPath.split(/[/?]/)[0];
+    if (crm[crmModule]) {
+      const rows = crm[crmModule];
+      if (init.method === 'POST') {
+        const record = JSON.parse(init.body).data[0];
+        state.crmPosts.push({ module: crmModule, record });
+        const id = '9' + String(state.crmPosts.length).padStart(18, '0');
+        const lookups = Object.fromEntries(
+          ['Contact', 'Owner', 'Membership']
+            .filter(key => typeof record[key] === 'string')
+            .map(key => [key, { id: record[key] }]),
+        );
+        rows.push({ ...record, ...lookups, id });
+        return json({ data: [{ status: 'success', details: { id } }] });
+      }
+      if (init.method === 'PUT') {
+        const id = crmPath.split('/')[1];
+        const record = JSON.parse(init.body).data[0];
+        state.crmPuts.push({ module: crmModule, id, record });
+        Object.assign(rows.find(row => String(row.id) === id) || {}, record);
+        return json({ data: [{ status: 'success', details: { id } }] });
+      }
+      state.crmReads.push(decodeURIComponent(crmPath));
+      return rows.length ? json({ data: rows }) : json(null, 204);
+    }
     if (init.method === 'POST' && url.includes('/crm/v3/')) {
       const module = url.split('/crm/v3/')[1];
       state.crmPosts.push({ module, record: JSON.parse(init.body).data[0] });
@@ -138,6 +168,30 @@ function world({
   return state;
 }
 
+// One signed-in request against the real app, wired to the fake world: request(state, { method, path, body, env }).
+async function request(state, { method = 'GET', path, body, env = {} }) {
+  const app = createApp({
+    config: loadConfig({ ...ENV, ...env }),
+    getCurrentUser: async () => ({ id: 'user-1', email: 'alice@example.test' }),
+    getCrmHeaders: async () => ({ Authorization: 'Bearer test' }),
+    fetchImpl: state.fetchImpl,
+    now: state.now,
+  });
+  const server = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const r = await fetch('http://127.0.0.1:' + server.address().port + path, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
 // Runs fn({ post }) against the real app, wired to the fake world. post(body) is a signed-in POST /portal/checkout.
 async function withApp(state, fn, env = {}) {
   const app = createApp({
@@ -174,4 +228,4 @@ async function withApp(state, fn, env = {}) {
   }
 }
 
-module.exports = { world, withApp, IDS, PRICE_TABLE };
+module.exports = { world, withApp, request, IDS, PRICE_TABLE };

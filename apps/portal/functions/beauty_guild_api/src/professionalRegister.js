@@ -1,0 +1,161 @@
+'use strict';
+const express = require('express');
+const { HttpError } = require('./errors');
+const { createCrmClient, resolveContact } = require('./records');
+const { createCrmWriter } = require('./crmWrite');
+const uri = value => encodeURIComponent(String(value));
+// CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
+const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
+const ownerId = row => String(row?.Contact?.id || '');
+const inForce = (start, end, today) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(String(start || '')) &&
+  /^\d{4}-\d{2}-\d{2}$/.test(String(end || '')) &&
+  start <= today &&
+  today <= end;
+function eligibleMembership(rows, contactId, today) {
+  return rows.find(
+    row =>
+      ownerId(row) === contactId &&
+      row.Current_Membership_Status === 'Current' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(row.Current_Membership_Expiry || '')) &&
+      row.Current_Membership_Expiry >= today,
+  );
+}
+function hasInsurance(rows, contactId, today) {
+  return rows.some(
+    row =>
+      ownerId(row) === contactId &&
+      row.Policy_Status === 'Active' &&
+      String(row.Payment_Status || '').toLowerCase() === 'paid' &&
+      inForce(row.Policy_Start_Date, row.Policy_End_Date, today),
+  );
+}
+function registerProfessionalRegisterRoutes(
+  app,
+  {
+    enabled,
+    writesEnabled,
+    module,
+    membershipNumberField = '',
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain,
+    fetchImpl = fetch,
+    now = Date.now,
+  },
+) {
+  const router = express.Router();
+  const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
+  const writer = createCrmWriter({ getCrmHeaders, crmApiDomain, fetchImpl });
+  router.use(async (req, res, next) => {
+    try {
+      if (!enabled) throw new HttpError(503, 'REGISTER_DISABLED', 'The Professional Register is not available yet.');
+      req.portalContact = await resolveContact(req, call, await getCurrentUser(req));
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
+  const safe = fn => async (req, res, next) => {
+    try {
+      await fn(req, res);
+    } catch (error) {
+      next(error);
+    }
+  };
+  async function eligibility(req) {
+    const contactId = String(req.portalContact.id);
+    const today = new Date(now()).toISOString().slice(0, 10);
+    const [memberships, policies] = await Promise.all([
+      call(
+        req,
+        'Membership/search?criteria=' +
+          uri('(Contact:equals:' + contactId + ')') +
+          '&fields=' +
+          uri(
+            'Contact,Current_Membership_Status,Current_Membership_Expiry' +
+              (membershipNumberField ? ',' + membershipNumberField : ''),
+          ),
+      ),
+      call(
+        req,
+        'Insurance_Policy/search?criteria=' +
+          uri('(Contact:equals:' + contactId + ')') +
+          '&fields=' +
+          uri('Contact,Policy_Status,Payment_Status,Policy_Start_Date,Policy_End_Date'),
+      ),
+    ]);
+    const membership = eligibleMembership(memberships, contactId, today);
+    const insuranceInForce = hasInsurance(policies, contactId, today);
+    return {
+      canActivate: Boolean(membership && insuranceInForce),
+      membershipId: membership ? String(membership.id) : null,
+      membershipNumber:
+        membership && membershipNumberField && membership[membershipNumberField] != null
+          ? String(membership[membershipNumberField])
+          : null,
+      insuranceInForce,
+      reason: !membership ? 'MEMBERSHIP_NOT_CURRENT' : !insuranceInForce ? 'INSURANCE_EVIDENCE_PENDING' : null,
+    };
+  }
+  async function ownEntry(req) {
+    if (!module) return null;
+    const contactId = String(req.portalContact.id);
+    const rows = await call(
+      req,
+      module +
+        '/search?criteria=' +
+        uri('(Contact:equals:' + contactId + ')') +
+        '&fields=' +
+        uri('Contact,Membership,Published,Staff_Unpublish,Registration_Status,Registration_End_Date'),
+    );
+    // One entry per Contact. Two concurrent activations can still create two rows until a CRM unique rule on Contact is
+    // verified (PR #170, Q9), so the oldest (lowest id) is used and the member is never trapped on a duplicate.
+    const owned = rows.filter(row => ownerId(row) === contactId).sort(byOldestId);
+    const entry = owned[0];
+    return entry
+      ? {
+          id: String(entry.id),
+          published: entry.Published === true && entry.Staff_Unpublish !== true,
+          staffUnpublished: entry.Staff_Unpublish === true,
+          status: entry.Registration_Status || null,
+          endDate: entry.Registration_End_Date || null,
+        }
+      : null;
+  }
+  router.get(
+    '/me',
+    safe(async (req, res) => {
+      const [eligibilityResult, entry] = await Promise.all([eligibility(req), ownEntry(req)]);
+      res.json({ eligibility: eligibilityResult, entry });
+    }),
+  );
+  router.post(
+    '/activate',
+    safe(async (req, res) => {
+      if (!writesEnabled || !module)
+        throw new HttpError(503, 'REGISTER_WRITES_DISABLED', 'Registration activation is not available yet.');
+      const eligible = await eligibility(req);
+      if (!eligible.canActivate)
+        throw new HttpError(409, eligible.reason, 'Your registration cannot be activated yet.');
+      const existing = await ownEntry(req);
+      if (existing) return res.json({ entry: existing, existing: true });
+      // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
+      // scheduled CRM function sets it. Membership_Number is copied only when its source field is configured.
+      const createdId = await writer.create(req, module, {
+        Contact: req.portalContact.id,
+        Membership: eligible.membershipId,
+        ...(eligible.membershipNumber ? { Membership_Number: eligible.membershipNumber } : {}),
+        Activated_On: new Date(now()).toISOString().slice(0, 10),
+        Last_Edited_By: 'Portal',
+      });
+      const entry = await ownEntry(req);
+      // A concurrent activation may have won: answer with the oldest entry either way.
+      res
+        .status(entry && entry.id === createdId ? 201 : 200)
+        .json({ entry, existing: !entry || entry.id !== createdId });
+    }),
+  );
+  app.use('/portal/register', router);
+}
+module.exports = { registerProfessionalRegisterRoutes, eligibleMembership, hasInsurance };
