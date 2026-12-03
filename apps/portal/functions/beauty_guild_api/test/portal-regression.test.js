@@ -235,6 +235,6 @@ test('My documents falls back to a linked folder when none is active, says so wh
     const result = await call('/portal/documents/membership/current');
     assert.equal(result.status, 200);
     assert.equal(result.body.folderId, null);
-    assert.match(result.body.message, /no documents folder/i);
+    assert.match(result.body.message, /documents will appear here/i);
   });
 });

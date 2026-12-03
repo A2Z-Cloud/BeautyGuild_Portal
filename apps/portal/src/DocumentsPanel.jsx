@@ -96,9 +96,9 @@ export function DocumentsPanel({ kind, id }) {
           })}
         </div>
       ) : data.empty ? (
-        <p>This folder is empty. Nothing has been uploaded here yet.</p>
+        <p>Nothing has been added to this folder yet.</p>
       ) : (
-        <p>{data.message || 'There is no documents folder linked yet.'}</p>
+        <p>{data.message || 'Your documents will appear here once the Guild has added them.'}</p>
       )}
     </section>
   );
