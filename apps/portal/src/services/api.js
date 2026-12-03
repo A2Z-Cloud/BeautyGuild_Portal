@@ -9,7 +9,9 @@ export { IntegrationUnavailableError };
 export const integrationConfig = parseIntegrationConfig(import.meta.env);
 export const DATA_MODE = integrationConfig.mode;
 const gateway = createLegacyGateway(integrationConfig);
-const auth = createCatalystAuth(integrationConfig.catalystAuth);
+// Sign-up email returns to the application (docs/runbooks/catalyst-signup-email.md). Client only: Catalyst sends the email.
+const signupRedirectOn = integrationConfig.catalystAuth && import.meta.env.VITE_PORTAL_SIGNUP_REDIRECT === 'true';
+const auth = createCatalystAuth(integrationConfig.catalystAuth, { signupRedirect: signupRedirectOn });
 const draftsOn =
   integrationConfig.baseConfigured &&
   integrationConfig.catalystAuth &&
@@ -68,6 +70,7 @@ const unavailable = name => {
 // ownership-checked there. Never pass a Contact ID from the browser to the API.
 export const INTEGRATIONS = Object.freeze({
   catalystAuth: integrationConfig.catalystAuth,
+  signupRedirect: signupRedirectOn,
   courses: isEnabled(integrationConfig, 'courses'),
   address: isEnabled(integrationConfig, 'address'),
   schoolServices: schoolOn,

@@ -6,11 +6,8 @@ import { Logo, Notice, PageHeading } from './UiParts.jsx';
 import { DEMO_USER } from './data/demo.js';
 import { INTEGRATIONS } from './services/api.js';
 import { CatalystSignIn, CatalystRegistration, CatalystAccountOverview } from './components/CatalystAuthViews.jsx';
+import { validReturn } from './returnRoutes.js';
 
-const validReturn = path =>
-  ['/membership/new', '/insurance/new', '/accreditation/new', '/membership/buy', '/insurance/buy'].includes(path)
-    ? path
-    : '/';
 function useReturn() {
   const [params] = useSearchParams();
   const route = validReturn(params.get('returnTo'));
