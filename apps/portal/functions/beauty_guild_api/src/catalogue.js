@@ -21,7 +21,6 @@ const { territoryOf } = require('./territory');
 // that storage does not exist yet (open question A1).
 const NO_VAT_TERRITORIES = new Set(['ci', 'gi', 'international']);
 const vatTreatmentFor = country => (NO_VAT_TERRITORIES.has(territoryOf(country)) ? 'none' : 'standard');
-
 // KNOWN GAP (flagged, not yet resolved): the `territory` metadata key this enables pushes the largest realistic
 // purchase (full membership + address + branch + add-ons + insurance with a named employee, monthly) to 51 filled
 // Stripe metadata keys, one over Stripe's 50-key limit. vat_treatment was folded into `territory` (Creator derives
