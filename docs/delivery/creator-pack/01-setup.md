@@ -8,7 +8,7 @@ Do this once, before creating the functions. Everything is Development and Strip
 |---|---|---|
 | **Membership_Extension** | A single line text field, label `Stripe Checkout Session ID`, API name `Stripe_Checkout_Session_ID`. If the module already has a suitable text field for a payment reference, tell me its API name and use that instead | P2, P3 (no duplicate add-ons on a retry) |
 
-The renewals fields (`Auto_Renew`, `Renewal_Status`, `Renewal_Premium`, `Territory` and the rest) are in `crm-configuration.md` and are built by the CRM developer. Creator's CRM connection needs **read and write** on them.
+The renewals fields (`Auto_Renew`, `Renewal_Status`, `Renewal_Premium`, `Territory_Code` and the rest) are in `crm-configuration.md` and are built by the CRM developer. Creator's CRM connection needs **read and write** on them. The CRM territory field is `Territory_Code` (Zoho reserves the label Territory). The form fields below named `Territory` are Creator's own.
 
 ## 2. Creator forms and fields
 

@@ -46,11 +46,11 @@ map Creator.write_renewal_ledger_row(string policy_id, string previous_policy_id
 		{
 			return {"status":"error","message":"Policy " + policy_id + " not found in CRM"};
 		}
-		// Territory has no default (crm-configuration.md): a blank one is an error, never assumed to be uk
-		territory = ifnull(policy.get("Territory"),"").toString();
+		// Territory_Code has no default (crm-configuration.md): a blank one is an error, never assumed to be uk
+		territory = ifnull(policy.get("Territory_Code"),"").toString();
 		if(territory == "")
 		{
-			return {"status":"error","message":"Policy " + policy_id + " has no Territory, so the rates cannot be chosen."};
+			return {"status":"error","message":"Policy " + policy_id + " has no Territory_Code, so the rates cannot be chosen."};
 		}
 		// Broker Reference ID: the membership number, which is the Member Profile (module Membership) Name.
 		// The suffix is Q6 and is left empty until Hiscox explain it.

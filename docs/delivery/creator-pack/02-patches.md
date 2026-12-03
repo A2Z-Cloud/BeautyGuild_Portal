@@ -242,7 +242,7 @@ Directly **before** the call to `Books.build_invoice_lines` (and before the disc
 		stripe_lines = expanded.get("lines");
 ```
 
-Also store `Territory` and `Vat_Treatment` (`none` for `ci`, `gi` and `international`, otherwise `standard`) on the Invoice Record and the Subscription record when they are created.
+Also store `Territory` and `Vat_Treatment` (`none` for `ci`, `gi` and `international`, otherwise `standard`) on the Invoice Record and the Subscription record when they are created. Creator also writes the territory to the CRM: set `Territory_Code` on the Deal (membership) from the Stripe `territory` metadata when the Deal is created or updated, and on the `Insurance_Policy` if the portal has left it blank.
 
 ---
 
