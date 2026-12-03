@@ -99,6 +99,7 @@ function registerPublicSchoolVerification(
   router.use((req, res, next) => {
     if (
       !enabled ||
+      (registrationField === 'Registration_Code' && !registrationCodeEnabled) ||
       !['Accounts', 'Training_Centres', 'Training_Centre_Accred'].includes(registrationModule) ||
       !FIELD_RE.test(registrationField) ||
       !String(activeStatus).trim()

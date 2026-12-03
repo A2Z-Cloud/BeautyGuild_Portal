@@ -718,6 +718,7 @@ function registerSchoolRoutes(
         const field = config.schoolRegistrationField;
         if (
           field &&
+          (field !== 'Registration_Code' || config.schoolRegistrationCodeEnabled) &&
           /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field) &&
           (!config.schoolRegistrationCodeEnabled || config.schoolRegistrationModule === 'Accounts')
         ) {

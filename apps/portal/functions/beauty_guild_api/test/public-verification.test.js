@@ -80,6 +80,17 @@ test('missing registration field mapping fails closed', async () => {
     assert.equal((await get('/public/verify/12345')).status, 503),
   );
 });
+test('Registration_Code field mapping alone does not enable public lookup', async () => {
+  await withServer(
+    {
+      config: config({ PUBLIC_SCHOOL_REGISTRATION_FIELD: 'Registration_Code' }),
+      getCrmHeaders: async () => {
+        throw Error('should not query CRM');
+      },
+    },
+    async get => assert.equal((await get('/public/verify/12345')).status, 503),
+  );
+});
 test('registration code stays hidden until the account is Verified when the new gate is enabled', async () => {
   const gated = config({ SCHOOL_REGISTRATION_CODE_ENABLED: 'true' });
   for (const [status, expected] of [
