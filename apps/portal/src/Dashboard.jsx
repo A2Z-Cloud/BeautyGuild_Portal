@@ -53,14 +53,16 @@ function useSignedInName() {
 }
 function LiveDashboard() {
   const who = useSignedInName();
-  const [stageData, setStageData] = useState(null);
+  // undefined while the stage read is pending, so the old cards are not shown and then swapped; null when it failed.
+  const [stageData, setStageData] = useState(undefined);
+  const stagesOn = INTEGRATIONS.dashboardStages;
   useEffect(() => {
-    if (who.status !== 'in' || !INTEGRATIONS.dashboardStages) return undefined;
+    if (who.status !== 'in' || !stagesOn) return undefined;
     let active = true;
     portalApi
       .getDashboard()
       .then(data => {
-        if (active) setStageData(data);
+        if (active) setStageData(data || null);
       })
       .catch(() => {
         if (active) setStageData(null);
@@ -68,37 +70,49 @@ function LiveDashboard() {
     return () => {
       active = false;
     };
-  }, [who.status]);
-  if (who.status === 'checking')
+  }, [who.status, stagesOn]);
+  if (who.status === 'checking' || (stagesOn && who.status === 'in' && stageData === undefined))
     return (
       <div className="page dashboard">
-        <p role="status">Checking your signed-in session…</p>
+        <p role="status">
+          {who.status === 'checking' ? 'Checking your signed-in session…' : 'Loading your dashboard…'}
+        </p>
       </div>
     );
   if (who.status === 'out') return <Navigate to="/login" replace />;
   const tiles =
-    INTEGRATIONS.dashboardStages && stageData
-      ? stageTiles(stageData.stage, stageData.subgroup, stageData.tileRecords)
+    stagesOn && stageData
+      ? stageTiles(stageData.stage, stageData.subgroup, stageData.tileRecords, new Date(), stageData.country)
       : null;
   return (
     <div className="page dashboard">
       <PageHeading title={who.firstName ? 'Hi, ' + who.firstName : 'Hi'} />
       <div className="services-grid">
         {tiles
-          ? tiles.map(s => (
-              <Link
-                key={s.kind}
-                className={'service-card ' + s.theme + (s.tone === 'amber' ? ' renewal-amber' : '')}
-                to={s.to}
-              >
-                <span className="service-icon">
-                  <IconFor kind={s.kind} />
-                </span>
-                <strong>{s.title}</strong>
-                <p>{s.caption}</p>
-                <ServiceArrow>{s.action}</ServiceArrow>
-              </Link>
-            ))
+          ? tiles.map(s =>
+              // The live accreditation card keeps showing an application in progress; the stage caption is its fallback text.
+              // An amber or red renewal message takes its place.
+              s.kind === 'accreditation' && INTEGRATIONS.crmRecords && s.tone === 'green' ? (
+                <AccreditationDashboardCard key={s.kind} service={{ ...s, description: s.caption }} />
+              ) : (
+                <Link
+                  key={s.kind}
+                  className={
+                    'service-card ' +
+                    s.theme +
+                    (s.tone === 'amber' ? ' renewal-amber' : s.tone === 'red' ? ' renewal-red' : '')
+                  }
+                  to={s.to}
+                >
+                  <span className="service-icon">
+                    <IconFor kind={s.kind} />
+                  </span>
+                  <strong>{s.title}</strong>
+                  <p>{s.caption}</p>
+                  <ServiceArrow>{s.action}</ServiceArrow>
+                </Link>
+              ),
+            )
           : liveServices(LIVE_SERVICES, INTEGRATIONS.combinedFlow).map(s =>
               s.kind === 'accreditation' && INTEGRATIONS.crmRecords ? (
                 <AccreditationDashboardCard key={s.kind} service={s} />

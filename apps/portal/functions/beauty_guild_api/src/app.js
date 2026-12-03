@@ -185,6 +185,7 @@ function createApp({
     fetchImpl,
     hideDrafts: config.crmDraftsEnabled,
     dashboardStagesEnabled: config.dashboardStagesEnabled,
+    schoolActiveStatus: config.schoolActiveStatus,
     draftStatus: config.draftStatus,
     savedByIdEnabled: config.savedByIdEnabled,
   });

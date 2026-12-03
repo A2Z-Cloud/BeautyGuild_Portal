@@ -559,6 +559,9 @@ small {
 .service-card.renewal-amber {
   border: 2px solid #bc7a1c;
 }
+.service-card.renewal-red {
+  border: 2px solid #b42318;
+}
 .service-card.pink,
 .service-banner.pink {
   background: #ffe9f4;

@@ -7,7 +7,7 @@ const { mapDetails } = require('../src/records');
 
 const ME = '1011174000000000001';
 const json = body => ({ status: 200, ok: true, json: async () => body });
-async function withApp(rows, fn, extraEnv = {}) {
+async function withApp(rows, fn, extraEnv = {}, searchRows = {}) {
   const seen = [];
   const app = createApp({
     config: loadConfig({ PORTAL_RECORDS_ENABLED: 'true', ...extraEnv }),
@@ -18,7 +18,8 @@ async function withApp(rows, fn, extraEnv = {}) {
       seen.push(decodeURIComponent(url));
       if (url.includes('Contacts/search')) return json({ data: [{ id: ME, Email: 'ada@example.test' }] });
       if (url.includes('Contacts/' + ME)) return json({ data: rows });
-      return json({ data: [] });
+      const search = Object.keys(searchRows).find(m => url.includes(m + '/search'));
+      return json({ data: search ? searchRows[search] : [] });
     },
   });
   const server = await new Promise(resolve => {
@@ -54,6 +55,57 @@ test('dashboard stage is gated and missing CRM stage falls back to existing card
   await withApp([{ id: ME }], async get => assert.equal((await get('summary')).body.stage, null), {
     PORTAL_DASHBOARD_STAGES_ENABLED: 'true',
   });
+});
+
+test('an invalid dashboard stage value falls back to the existing cards', async () => {
+  for (const value of ['3', '9', 'abc', '1a', ' 2'])
+    await withApp(
+      [{ id: ME, Dashboard_Stage: value, Correspondence_Country: 'Gibraltar' }],
+      async get => {
+        const r = await get('summary');
+        assert.equal(r.body.stage, null);
+        assert.equal(r.body.country, null);
+        assert.deepEqual(r.body.tileRecords, []);
+      },
+      { PORTAL_DASHBOARD_STAGES_ENABLED: 'true' },
+    );
+});
+
+test('the stage read returns the country and marks only current records as current', async () => {
+  await withApp(
+    [{ id: ME, Dashboard_Stage: '2', Correspondence_Country: ' Gibraltar ' }],
+    async get => {
+      const r = await get('summary');
+      assert.equal(r.body.country, 'Gibraltar');
+      assert.deepEqual(
+        r.body.tileRecords.map(x => [x.kind, x.status, x.current]),
+        [
+          ['membership', 'Active', true],
+          ['membership', 'Expired', false],
+          ['accreditation', 'Verified', true],
+          ['accreditation', 'Unverified', false],
+        ],
+      );
+    },
+    { PORTAL_DASHBOARD_STAGES_ENABLED: 'true' },
+    {
+      Deals: [
+        { id: '1011174000000000101', Contact_Name: { id: ME }, Stage: 'Active', Expiry_Date: '2027-01-01' },
+        { id: '1011174000000000102', Contact_Name: { id: ME }, Stage: 'Expired', Expiry_Date: '2026-01-01' },
+      ],
+      Training_Centre_Accred: [
+        { id: '1011174000000000103', Applicant_Contact: { id: ME }, Accreditation_Status: 'Verified' },
+        { id: '1011174000000000104', Applicant_Contact: { id: ME }, Accreditation_Status: 'Unverified' },
+      ],
+    },
+  );
+  await withApp(
+    [{ id: ME, Dashboard_Stage: '8' }],
+    async get => assert.equal((await get('summary')).body.country, null),
+    {
+      PORTAL_DASHBOARD_STAGES_ENABLED: 'true',
+    },
+  );
 });
 
 test('my details are the signed-in contact only, with the V1 fields, trimmed and empty-safe', async () => {
