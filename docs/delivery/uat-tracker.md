@@ -137,7 +137,7 @@ Source: `Beauty-Guild Portal UAT v1.1  - Membership journey and Dashboard Commen
 
 | ID | Item | Why |
 |---|---|---|
-| R3-12 | Isle of Man, Jersey and Guernsey offered insurance; Gibraltar added; the "Other" country | Reverses the rule that outside the UK is International. Needs the Guild's answers (cover level, Gibraltar, drop Other). |
+| R3-12 | Isle of Man, Jersey and Guernsey offered insurance; Gibraltar added; the "Other" country | Country-list part built (K1, [territory-ipt-vat-spec.md](territory-ipt-vat-spec.md)): Gibraltar added, "Other" dropped from the membership/insurance country list only. The rest of this row (the full insurance journey for Channel Islands/Isle of Man, decision D7) is K4, not yet built. |
 | R3-13 | Employers Liability as radio buttons with Not required | The tiers do not match: the Guild says 1, up to 2 and up to 5 employees, the rating has 1, up to 3 and up to 5. Needs an answer first. |
 | R3-14 | Business address for contents, and moving the premises questions to Cover options | Needs a new question, a CRM field for the contents address, and where the flood check reads the postcode from. |
 | R3-15 | Calendar for the start date | Styling of the date picker. Not started. |

@@ -11,7 +11,7 @@ import { referralFrom, sameAnswers } from './referral.js';
 import SaveApplication, { useSaveApplication } from './SaveApplication.jsx';
 import { combinedDraft } from './savedDraft.js';
 import { dueToday, offersCode } from './priceSummary.js';
-import { COUNTRY_OPTIONS } from './JourneyConfig.js';
+import { MEMBERSHIP_COUNTRY_OPTIONS } from './JourneyConfig.js';
 import { countryFor } from './prefill.js';
 import { START_WINDOW_DAYS, startLimits } from './startDate.js';
 import { validate } from './logic.mjs';
@@ -61,7 +61,7 @@ const ADDONS = [
 ];
 const money = pence => '£' + (pence / 100).toFixed(2);
 // England, Scotland, Wales and Northern Ireland are the United Kingdom, so the list shows it once.
-const COUNTRIES = COUNTRY_OPTIONS.filter(c => ukOnce(c) === c);
+const COUNTRIES = MEMBERSHIP_COUNTRY_OPTIONS.filter(c => ukOnce(c) === c);
 const interestName = id => INTERESTS.find(i => i.id === id)?.name || id;
 // What is being bought, with a way back to each part (UAT round 1). Prices are the server's, in the price panel.
 function ReviewSummary({ f, d, plan, onEdit, onRemoveBranch, onRemoveAddon }) {
@@ -244,7 +244,7 @@ export default function CombinedMembership() {
       .getMyDetails()
       .then(x => {
         if (!alive) return;
-        setF(old => ({ ...old, country: old.country || ukOnce(countryFor(x, COUNTRY_OPTIONS)) }));
+        setF(old => ({ ...old, country: old.country || ukOnce(countryFor(x, MEMBERSHIP_COUNTRY_OPTIONS)) }));
         setWho(w => (w.firstName || w.lastName ? w : { ...w, firstName: x.firstName, lastName: x.lastName }));
       })
       .catch(() => {});
@@ -736,8 +736,8 @@ export default function CombinedMembership() {
                       </a>
                       . We may have legitimate reasons to contact you in relation to certain membership and insurance
                       services where applicable which we have been contracted to provide you. If you would like to
-                      receive news and marketing information, you need to give us your permission to contact you by
-                      one of the following methods.
+                      receive news and marketing information, you need to give us your permission to contact you by one
+                      of the following methods.
                     </p>
                     <fieldset className="pref-group">
                       <legend>How we contact you</legend>

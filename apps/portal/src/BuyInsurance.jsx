@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { Notice, PageHeading } from './UiParts.jsx';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import { dueToday } from './priceSummary.js';
-import { COUNTRY_OPTIONS } from './JourneyConfig.js';
+import { MEMBERSHIP_COUNTRY_OPTIONS } from './JourneyConfig.js';
 import { countryFor } from './prefill.js';
 import { START_WINDOW_DAYS, isFuture, startLimits } from './startDate.js';
 import { formatDate } from './format.js';
@@ -66,7 +66,7 @@ export default function BuyInsurance() {
       .getMyDetails()
       .then(d => {
         if (!alive) return;
-        setCountry(c => c || countryFor(d, COUNTRY_OPTIONS));
+        setCountry(c => c || countryFor(d, MEMBERSHIP_COUNTRY_OPTIONS));
         setWho(w => (w.firstName || w.lastName ? w : { ...w, firstName: d.firstName, lastName: d.lastName }));
       })
       .catch(() => {});

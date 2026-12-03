@@ -11,7 +11,7 @@ import { referralFrom, sameAnswers } from './referral.js';
 import SaveApplication, { useSaveApplication } from './SaveApplication.jsx';
 import { joinDraft } from './savedDraft.js';
 import { dueToday, offersCode } from './priceSummary.js';
-import { COUNTRY_OPTIONS } from './JourneyConfig.js';
+import { MEMBERSHIP_COUNTRY_OPTIONS } from './JourneyConfig.js';
 import { countryFor } from './prefill.js';
 import { START_WINDOW_DAYS, isFuture, startLimits } from './startDate.js';
 import { formatDate } from './format.js';
@@ -153,7 +153,7 @@ export default function BuyMembership() {
       .getMyDetails()
       .then(d => {
         if (!alive) return;
-        setCountry(c => c || countryFor(d, COUNTRY_OPTIONS));
+        setCountry(c => c || countryFor(d, MEMBERSHIP_COUNTRY_OPTIONS));
         setWho(w => (w.firstName || w.lastName ? w : { ...w, firstName: d.firstName, lastName: d.lastName }));
       })
       .catch(() => {});
