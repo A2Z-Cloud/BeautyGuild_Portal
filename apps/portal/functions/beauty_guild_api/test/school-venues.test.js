@@ -84,9 +84,14 @@ function fake({ status = 'Verified' } = {}) {
   };
   return { fetchImpl, db, calls };
 }
-async function withApp(f, action) {
+const pinCfg = loadConfig({
+  PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+  PORTAL_SCHOOL_WRITES_ENABLED: 'true',
+  PORTAL_VENUE_MAP_PIN_ENABLED: 'true',
+});
+async function withApp(f, action, config = cfg) {
   const app = createApp({
-    config: cfg,
+    config,
     getCurrentUser: async () => ({ id: 'cat-1', email: OWNER.Email }),
     getCrmHeaders: async () => ({}),
     getCreatorHeaders: async () => ({}),
@@ -121,6 +126,90 @@ const VENUE = {
   courseIds: [COURSE_A],
 };
 const extra = f => Object.values(f.db.centres).filter(c => c.id !== MAIN);
+
+test('additional venue pin is stored on its own centre and returned for draft edits', async () => {
+  const f = fake();
+  await withApp(
+    f,
+    async call => {
+      const made = await call(URL_BASE + '/venues', 'POST', { ...VENUE, latitude: '52.9225', longitude: '-1.475' });
+      assert.equal(made.status, 201);
+      const centre = f.db.centres[made.body.venue.id];
+      assert.equal(centre.Latitude, '52.9225');
+      assert.equal(centre.Longitude, '-1.475');
+      const list = await call(URL_BASE + '/venues');
+      assert.equal(list.body.venues.find(v => v.id === centre.id).details.latitude, '52.9225');
+      assert.equal((await call(URL_BASE + '/venues', 'POST', { ...VENUE, latitude: 'bad' })).status, 422);
+      // Clearing the pin: blank values are written as empty.
+      const cleared = await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        venueId: centre.id,
+        latitude: '',
+        longitude: '',
+      });
+      assert.equal(cleared.status, 201);
+      assert.equal(centre.Latitude, null);
+      assert.equal(centre.Longitude, null);
+    },
+    pinCfg,
+  );
+});
+
+test('with the venue map pin switch off, no point is read or written, as before', async () => {
+  const f = fake();
+  await withApp(f, async call => {
+    const made = await call(URL_BASE + '/venues', 'POST', { ...VENUE, latitude: '52.9225', longitude: '-1.475' });
+    assert.equal(made.status, 201);
+    const centre = f.db.centres[made.body.venue.id];
+    assert.equal(Object.hasOwn(centre, 'Latitude'), false);
+    assert.equal(Object.hasOwn(centre, 'Longitude'), false);
+    centre.Latitude = '1';
+    const list = await call(URL_BASE + '/venues');
+    const venue = list.body.venues.find(v => v.id === centre.id);
+    assert.equal(Object.hasOwn(venue.details, 'latitude'), false);
+    assert.equal(venue.location, undefined);
+    assert.ok(f.calls.filter(c => c.u.includes('Training_Centres/')).every(c => !c.u.includes('Latitude')));
+    centre.Centre_Status = 'Paid';
+    const pin = await call(URL_BASE + '/venues/' + centre.id + '/pin', 'PUT', { latitude: '52', longitude: '-1' });
+    assert.equal(pin.status, 404);
+    assert.equal(centre.Latitude, '1');
+  });
+});
+
+test('a paid or verified venue can have only its pin set while the switch is on', async () => {
+  const f = fake();
+  await withApp(
+    f,
+    async call => {
+      const { body } = await call(URL_BASE + '/venues', 'POST', VENUE);
+      const id = body.venue.id;
+      for (const status of ['Paid', 'Verified']) {
+        f.db.centres[id].Centre_Status = status;
+        const listed = (await call(URL_BASE + '/venues')).body.venues.find(v => v.id === id);
+        assert.equal(listed.details, undefined);
+        assert.equal(listed.location.address1, '1 Test Street');
+        const r = await call(URL_BASE + '/venues/' + id + '/pin', 'PUT', {
+          latitude: '52.9',
+          longitude: '-1.4',
+          name: 'Renamed',
+        });
+        assert.equal(r.status, 200);
+        assert.equal(f.db.centres[id].Latitude, '52.9');
+        assert.equal(f.db.centres[id].Name, 'Grace Studio');
+        // Every other change is still refused.
+        assert.equal((await call(URL_BASE + '/venues', 'POST', { ...VENUE, venueId: id })).body.code, 'NOT_DRAFT');
+      }
+      assert.equal((await call(URL_BASE + '/venues/' + id + '/pin', 'PUT', { latitude: '91' })).status, 422);
+      assert.equal((await call(URL_BASE + '/venues/' + id + '/pin', 'PUT', {})).status, 422);
+      const cleared = await call(URL_BASE + '/venues/' + id + '/pin', 'PUT', { latitude: '', longitude: '' });
+      assert.equal(cleared.status, 200);
+      assert.equal(f.db.centres[id].Latitude, null);
+      // The main centre is not reachable through the venue routes.
+      assert.equal((await call(URL_BASE + '/venues/' + MAIN + '/pin', 'PUT', { latitude: '1' })).status, 404);
+    },
+    pinCfg,
+  );
+});
 
 test('saving a venue makes a Draft centre, an Additional Centre link and a pending offering per course (UAT round 1, S12)', async () => {
   const f = fake();

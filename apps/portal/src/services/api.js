@@ -84,6 +84,9 @@ export const INTEGRATIONS = Object.freeze({
   otherCourse: draftsOn && import.meta.env.VITE_PORTAL_OTHER_COURSE === 'true',
   // Add a venue to a verified school, save it as a draft and pay for it. Off until Creator handles the additional_venue payment.
   addVenue: schoolWritesOn && billingOn && import.meta.env.VITE_PORTAL_ADD_VENUE === 'true',
+  // The map pin on additional venues, including setting only the pin on a paid or verified venue. Off until the function's
+  // PORTAL_VENUE_MAP_PIN_ENABLED is on.
+  venueMapPin: schoolWritesOn && import.meta.env.VITE_PORTAL_VENUE_MAP_PIN === 'true',
   crmContactMapping: recordsOn,
   pricing: false,
   underwriting: false,
@@ -140,6 +143,13 @@ export const portalApi = Object.freeze({
     schoolWritesOn
       ? (await schoolReq('/schools/' + encodeURIComponent(id) + '/venues', { method: 'POST', body: data })).venue
       : unavailable('Adding a venue'),
+  saveSchoolVenuePin: async (id, venueId, point) =>
+    INTEGRATIONS.venueMapPin
+      ? schoolReq('/schools/' + encodeURIComponent(id) + '/venues/' + encodeURIComponent(venueId) + '/pin', {
+          method: 'PUT',
+          body: { latitude: point.latitude, longitude: point.longitude },
+        })
+      : unavailable('The venue map pin'),
   removeSchoolVenue: async (id, venueId) =>
     schoolWritesOn
       ? schoolReq('/schools/' + encodeURIComponent(id) + '/venues/' + encodeURIComponent(venueId), { method: 'DELETE' })

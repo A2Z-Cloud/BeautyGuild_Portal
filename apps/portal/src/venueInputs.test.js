@@ -52,6 +52,19 @@ test('the payload carries one country name and the venue id when editing', () =>
   assert.equal('venueId' in venuePayload(complete()), false);
 });
 
+test('the map pin is sent only with the venue map pin switch on, and blank clears it', () => {
+  const pinned = { ...complete(), latitude: '52.9', longitude: '-1.4' };
+  const off = venuePayload(pinned);
+  assert.equal('latitude' in off, false);
+  assert.equal('longitude' in off, false);
+  const on = venuePayload(pinned, undefined, { mapPin: true });
+  assert.equal(on.latitude, '52.9');
+  assert.equal(on.longitude, '-1.4');
+  const cleared = venuePayload({ ...complete() }, undefined, { mapPin: true });
+  assert.equal(cleared.latitude, '');
+  assert.equal(cleared.longitude, '');
+});
+
 test('a venue read from the CRM fills the form, with an unlisted country shown as Other', () => {
   const back = venueFromDetails({ name: 'Studio', country: 'United Kingdom', courseIds: [1, 2] });
   assert.equal(back.country, 'United Kingdom');

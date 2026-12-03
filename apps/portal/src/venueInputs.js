@@ -39,6 +39,8 @@ export const emptyVenue = () => ({
   mobile: '',
   phone: '',
   contactName: '',
+  latitude: '',
+  longitude: '',
   courseIds: [],
 });
 // A venue read back from the CRM: a country the form does not list becomes Other plus its name.
@@ -49,12 +51,28 @@ export function venueFromDetails(d = {}) {
   if (!wanted) return { ...base, country: 'United Kingdom' };
   return listed ? { ...base, country: listed } : { ...base, country: 'Other', countryOther: wanted };
 }
-// What is sent to the server: one country name, and nothing the form does not own.
-export function venuePayload(values, venueId) {
-  const { countryOther, ...rest } = values;
+// What is sent to the server: one country name, and nothing the form does not own. The pin goes only with the map pin switch on.
+export function venuePayload(values, venueId, { mapPin = false } = {}) {
+  const { countryOther, latitude, longitude, ...rest } = values;
   void countryOther;
-  return { ...rest, country: venueCountry(values), ...(venueId ? { venueId } : {}) };
+  return {
+    ...rest,
+    country: venueCountry(values),
+    ...(mapPin ? { latitude: latitude ?? '', longitude: longitude ?? '' } : {}),
+    ...(venueId ? { venueId } : {}),
+  };
 }
+// The map component's names for a venue's address and pin.
+export const venueMapValues = v => ({
+  centreAddress1: v.address1,
+  centreTown: v.town,
+  centreCounty: v.county,
+  centrePostcode: v.postcode,
+  country: v.country,
+  countryOther: v.countryOther,
+  centreLatitude: v.latitude,
+  centreLongitude: v.longitude,
+});
 export function venueErrors(values) {
   const errors = validate(resolveFields(VENUE_FIELDS, values), values);
   if (!(values.courseIds || []).length) errors.courseIds = 'Choose at least one course that runs at this venue.';
