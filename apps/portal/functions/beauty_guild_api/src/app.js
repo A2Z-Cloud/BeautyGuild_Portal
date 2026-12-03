@@ -5,6 +5,7 @@ const { createLoqate } = require('./loqate');
 const { createCourses } = require('./courses');
 const { createRateLimiter, clientKey } = require('./rateLimit');
 const { registerRecordRoutes, createCrmClient } = require('./records');
+const { registerProfessionalRegisterRoutes } = require('./professionalRegister');
 const { registerProfileRoutes } = require('./profile');
 const { registerAutoRenewRoutes } = require('./autoRenew');
 const { registerCheckoutRoutes } = require('./checkout');
@@ -75,7 +76,8 @@ function createApp({
       !req.path.startsWith('/staff') &&
       !req.path.startsWith('/portal/media') &&
       !req.path.startsWith('/portal/profile') &&
-      !req.path.startsWith('/portal/auto-renew')
+      !req.path.startsWith('/portal/auto-renew') &&
+      !req.path.startsWith('/portal/register')
     )
       return next(new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     return next();
@@ -200,6 +202,16 @@ function createApp({
   registerAutoRenewRoutes(app, {
     enabled: config.recordsEnabled,
     autoRenewOptOut: config.autoRenewOptOut,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain: config.crmApiDomain,
+    fetchImpl,
+    now,
+  });
+  registerProfessionalRegisterRoutes(app, {
+    enabled: config.recordsEnabled && config.registerEnabled,
+    writesEnabled: config.registerWritesEnabled,
+    module: config.registerModule,
     getCurrentUser,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,
