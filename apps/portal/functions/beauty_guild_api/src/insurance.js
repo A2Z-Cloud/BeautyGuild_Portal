@@ -5,6 +5,7 @@
 // the browser sends is cleaned into a fixed shape first (clean), and nothing it says about price,
 // route or eligibility is trusted: the server rates and rules on the cleaned answers only.
 const { territoryOf, offersFullJourney } = require('./territory');
+const floodSubsidenceRules = require('./floodSubsidenceRules');
 const IPT_RATE = 0.12;
 // 12% for the UK; no IPT for the Channel Islands or the Isle of Man (territory-ipt-vat-spec.md, decisions D1, D2).
 const iptRate = country => (territoryOf(country) === 'uk' ? IPT_RATE : 0);
@@ -127,6 +128,8 @@ const YES_NO_KEYS = [
   'insEthicsAccepted',
   'insDemandsNeedsAccepted',
   'insNonAdvisedAccepted',
+  'insFloodExclusionAccepted',
+  'insSubsidenceExclusionAccepted',
 ];
 const MAX_PEOPLE = 10;
 const yesNo = v => (v === 'yes' || v === 'no' ? v : '');
@@ -191,6 +194,9 @@ const personName = p => (p.firstName + ' ' + p.lastName).trim();
 // property covers (money, buildings, business interruption, property away) are already forced off without it (clean()
 // above), so this was already equivalent to insContents alone; simplified to say that directly.
 const propertyRequired = ins => ins.insRoute === 'salon' && Boolean(ins.insContents);
+const floodSubsidence = ins => floodSubsidenceRules.evaluate(ins, propertyRequired(ins));
+const floodPostcodeNeeded = ins => floodSubsidence(ins).floodPostcodeNeeded;
+const subsidencePostcodeNeeded = ins => floodSubsidence(ins).subsidencePostcodeNeeded;
 const namedPeople = ins => (ins.insNamedPeopleCover ? ins.insNamedPeople : []);
 // Every named employee, salon or not, pays a membership fee on top of any premium. Subcontractors pay none.
 const employeeCount = ins => namedPeople(ins).filter(p => p.type !== 'subcontractor').length;
@@ -361,22 +367,18 @@ function evaluateRules(ins, country, { complete = false } = {}) {
     if (ins.insPropertyAwayCover && ins.insPropertyAwaySI > 25000)
       push('STOP', 'PROPERTY_AWAY_LIMIT', 'Your Property Away sum insured is above £25,000.');
     // The £10,000 single item limit is a condition of cover shown in the journey, not a check (agreed with the Guild 21 October).
-    // Each of these refers on its own (UAT AL-INS-053, AL-INS-054, AL-INS-057); V1 only referred flood together with a basement.
-    if (ins.insFloodHistory === 'yes')
-      push('REFER', 'FLOOD_HISTORY', 'The Insurance team needs to review the flood history for this premises.');
-    if (ins.insBasement === 'yes')
+    // Flood and subsidence history (flood-subsidence-rules-spec.md, superseding UAT AL-INS-053/054/057's blanket refer):
+    // a basement always refers; without one, a declared history no longer refers on its own - the customer sees the
+    // 4447/4448 endorsement instead and must tick to accept it before paying (floodSubsidenceRules.js).
+    // The flood/subsidence tick itself only blocks paying (the `complete` check below), not quoting - the customer
+    // can carry on filling in the rest of the form before coming back to tick it.
+    if (floodSubsidence(ins).refer)
       push('REFER', 'BASEMENT', 'The Insurance team needs to review the basement at this premises.');
     if (ins.insUnoccupiedDeclaration === 'no')
       push(
         'REFER',
         'UNOCCUPIED_30_DAYS',
         'The Insurance team needs to review premises that may be empty for more than 30 days in a row.',
-      );
-    if (ins.insSubsidenceHistory === 'yes')
-      push(
-        'REFER',
-        'SUBSIDENCE_HISTORY',
-        'The Insurance team needs to review the subsidence history for this premises.',
       );
   } else if (ins.insEquipmentTier > 0) {
     if (ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes')
@@ -434,6 +436,12 @@ function evaluateRules(ins, country, { complete = false } = {}) {
       missing.push('Please confirm your treatment qualifications and patch testing.');
     if (propertyRequired(ins) && !(ins.insPremisesAddress.l1 && ins.insPremisesAddress.postcode))
       missing.push('Please enter the address of the insured premises.');
+    const fs = floodSubsidence(ins);
+    if (
+      (fs.floodEndorsement && ins.insFloodExclusionAccepted !== 'yes') ||
+      (fs.subsidenceEndorsement && ins.insSubsidenceExclusionAccepted !== 'yes')
+    )
+      missing.push('Please tick to accept the flood/subsidence endorsement before paying.');
     if (missing.length) push('INCOMPLETE', 'INCOMPLETE', missing.join(' '));
   }
   return summarise(results);
@@ -664,5 +672,7 @@ module.exports = {
   summarise,
   createRecords,
   propertyRequired,
+  floodPostcodeNeeded,
+  subsidencePostcodeNeeded,
   territory,
 };

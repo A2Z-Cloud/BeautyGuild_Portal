@@ -1549,6 +1549,11 @@ const person = (id, first, last) => ({
   'Designation Type': 'Individual',
   'Regime Name': 'Secret regime',
 });
+// insBuildingsSI alone pushes both the flood group (contents+buildings+BI) and the subsidence group (buildings+BI)
+// above £50,000, and insFloodHistory/insSubsidenceHistory/insBasement are all "no", so the postcode checks below
+// actually run (floodSubsidenceRules.js) - see insurance.test.js for that gating tested in isolation. It is a raw
+// sum only, with insBuildingsCover left unset, so it does not add a Buildings cover row of its own (kept clear of
+// insComputers/insEquipment, which other tests below assert the total of).
 const SALON_PREMISES = {
   ...INS_OK,
   insRoute: 'salon',
@@ -1557,9 +1562,13 @@ const SALON_PREMISES = {
   insContents: true,
   insComputers: 2000,
   insEquipment: 5000,
+  insBuildingsSI: 60000,
   insPremisesAddress: { l1: '1 High St', postcode: 'ab10 1au' },
   insSoleOccupation: 'yes',
   insStandardConstruction: 'yes',
+  insFloodHistory: 'no',
+  insSubsidenceHistory: 'no',
+  insBasement: 'no',
 };
 const screeningRows = w => (w.crmPosts || []).filter(c => c.module === 'Risk_Screenings').map(c => c.record);
 

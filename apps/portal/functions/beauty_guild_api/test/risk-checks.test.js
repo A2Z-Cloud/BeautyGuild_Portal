@@ -244,6 +244,11 @@ const screen = (w, extra = {}) =>
     contact: null,
     input: { firstName: 'Nia', lastName: 'New' },
     premises: true,
+    // These tests exercise riskChecks.js's own postcode-check mechanism directly, so both run by default; the
+    // actual gating (no declared history, no basement, over £50,000) lives in floodSubsidenceRules.js/insurance.js,
+    // which decide floodCheck/subsidenceCheck before riskChecks.js is ever called.
+    floodCheck: true,
+    subsidenceCheck: true,
     ...extra,
   });
 

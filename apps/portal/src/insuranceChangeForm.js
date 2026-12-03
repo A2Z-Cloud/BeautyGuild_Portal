@@ -1,7 +1,13 @@
 // The form logic for changing an insurance policy part way through the term (MTA R3-4). Pure: it decides what the member can choose from
 // their current cover and turns the form into the request the function prices. The function decides everything that matters (price,
 // eligibility, the rules); this only avoids offering what it will refuse and keeps the form tidy.
-import { DECLARATION_EXPECTED, TREATMENT_OPTIONS, CONFIRMATIONS, withIpt } from './insuranceInputs.js';
+import {
+  DECLARATION_EXPECTED,
+  TREATMENT_OPTIONS,
+  CONFIRMATIONS,
+  UNIVERSAL_CONFIRMATIONS,
+  withIpt,
+} from './insuranceInputs.js';
 
 export const MAX_CHANGES = 3;
 export const EQUIPMENT_TIERS = [5000, 10000, 15000, 20000];
@@ -143,5 +149,7 @@ export const declarationsDone = (answers, changes) =>
   DECLARATION_EXPECTED.every(
     (_, i) => answers['insDecl' + (i + 1)] === 'agree' || answers['insDecl' + (i + 1)] === 'disagree',
   ) &&
-  CONFIRMATIONS.every(k => answers[k] === true) &&
+  // The change form has no property questions, so only the statements asked of every journey apply here - not
+  // the flood/subsidence endorsement ticks, which belong to the quote and review page a change never shows.
+  UNIVERSAL_CONFIRMATIONS.every(k => answers[k] === true) &&
   (!needsTreatmentAnswers(changes) || (Boolean(answers.insQualifiedForTreatments) && Boolean(answers.insPatchTesting)));

@@ -391,7 +391,16 @@ async function insuranceLines({ req, contact, input, member, risk, start, end, m
   const rules = insurance.evaluateRules(ins, country, { complete: !input.quote });
   // Risk checks (sanctions, flood, subsidence) add findings to the rules; one that cannot run is a REFER.
   const screening = risk
-    ? await risk.screen({ req, ins, country, contact, input, premises: insurance.propertyRequired(ins) })
+    ? await risk.screen({
+        req,
+        ins,
+        country,
+        contact,
+        input,
+        premises: insurance.propertyRequired(ins),
+        floodCheck: insurance.floodPostcodeNeeded(ins),
+        subsidenceCheck: insurance.subsidencePostcodeNeeded(ins),
+      })
     : { ran: false, results: [], audits: [], riskMessage: null };
   const merged = insurance.summarise([...rules.results, ...screening.results]);
   const blocked =
