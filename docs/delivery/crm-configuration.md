@@ -1,6 +1,6 @@
 # Beauty Guild: CRM work for the portal (developer brief)
 
-**Status:** v1.1, 3 December 2026, lean version, for the CRM developer to review and start.
+**Status:** v1.2, 3 December 2026, lean version, for the CRM developer to review and start. v1.2 adds the Bdx data section (4.5) from the review of the Hiscox Bdx and Claims build spec.
 
 **Source.** The nine specifications (territory and VAT, Dashboard stages, Professional Register, auto-renewals, application and documents, flood and subsidence, school profile, the UAT tracker, and the Hiscox Bdx and claims build spec) and a read-only check of the Guild's CRM on 2 December. New names here are proposals. Build in the Development CRM first, and tell us if a name clashes.
 
@@ -95,9 +95,34 @@ Portal waits for these: the Register screens, activation and the listing product
 
 **`Import_Batch`**: `Name`, the attached CSV, `Status`, `Imported_On`, `Imported_By`, `Rows_Read`, `Rows_Updated`, `Rows_Created`, `Rows_Awaiting_Approval`.
 
-**`Claims`** (from the Hiscox claims file, 21 columns, plus links): `Claim_Reference` (single line, **unique**, the upsert key), `Membership_Number`, `Hiscox_Policy_Reference`, `Insured_Name` (as received), `Claimant_Name` (restricted by profile), `Claim_Cause` (picklist, 15 values in the sample, plus "Awaiting selection"), `Status_Group` (Open, Closed, Reopened), `Claim_Status` (picklist, 8 values in the sample), `Claims_Team` (UK Casualty, UK Property, UK Specialty), `Hiscox_Claim_Handler`, `Broker_Name`, `Line_Of_Business` (picklist), `Scheme_Name`, `Account_Year` (number), `Loss_Date`, `Reported_Date`, `Last_Movement_Date`, `Loss_Narrative` (long text, restricted by profile), `Incurred_Total`, `Reserve`, `Paid`, `Recovered` (currency GBP, negative allowed), `Member` (lookup to Contacts), `Policy` (lookup to `Insurance_Policy`), `Import_Batch` (lookup), and `Match_Status` (picklist `Matched`, `Needs approval`, `Approved`, `Rejected`). A new claim with no member match is a `Claims` record with `Match_Status` Needs approval, so there is no separate staging module. The existing `Cases` module stays untouched.
+**`Claims`** (from the Hiscox claims file, 21 columns, plus links): `Claim_Reference` (single line, **unique**, the upsert key), `Membership_Number`, `Hiscox_Policy_Reference`, `Insured_Name` (as received), `Claimant_Name` (restricted by profile), `Claim_Cause` (picklist, 15 values in the sample, plus "Awaiting selection"), `Status_Group` (Open, Closed, Reopened), `Claim_Status` (picklist, 8 values in the sample), `Claims_Team` (UK Casualty, UK Property, UK Specialty), `Hiscox_Claim_Handler`, `Broker_Name`, `Line_Of_Business` (picklist), `Scheme_Name`, `Account_Year` (number), `Loss_Date`, `Reported_Date`, `Last_Movement_Date`, `Loss_Narrative` (long text, restricted by profile), `Incurred_Total`, `Reserve`, `Paid`, `Recovered` (currency GBP, negative allowed), `Member` (lookup to Contacts), `Policy` (lookup to `Insurance_Policy`), `Import_Batch` (lookup), and `Match_Status` (picklist `Matched`, `Needs approval`, `Approved`, `Rejected`). A new claim with no member match is a `Claims` record with `Match_Status` Needs approval, so there is no separate staging module. The existing `Cases` module stays untouched, and the Bdx spec's wording "Claims module (Cases)" is superseded by this. Get the picklist values for `Claim_Cause`, `Claim_Status` and `Line_Of_Business` from the sample claims file before creating them. On import, convert the long dash in the "Closed ... within excess" status to a plain hyphen, and keep any value not in a picklist in a text field as received, with the row flagged, instead of failing it. Analytics must count only `Match_Status` Matched and Approved, so unapproved claims do not inflate reports.
 
 Portal waits for these: nothing. They feed Analytics and the Bdx.
+
+### 4.5 Bdx data (Hiscox)
+
+The Bdx is built in Analytics. Most of what it needs is already in the CRM, so the Creator ledger records only the facts known at payment (see `creator-renewals-brief.md`, CR7). Analytics reads premiums, limits, addresses and dates from the CRM rows below.
+
+| Bdx need | Where it is in the CRM | What to do |
+|---|---|---|
+| **Membership number** (match key for claims, and the Broker Reference ID) | Member Profile (API `Membership`) `Name` autonumber. The policy reaches it through `Membership_Profile` | Check that `Name` is the Guild membership number and its format (for example 211062). If it is, create nothing. If not, create `Membership_Number` on Member Profile |
+| **Hiscox policy reference** | None. `Schedule_Policy_Number` is the nearest | Create `Hiscox_Policy_Reference` on `Insurance_Policy` (Phase 2 table). Ask whether `Schedule_Policy_Number` already holds Hiscox's number, and pre-fill from it if so |
+| **Cancellation reason** | `Policy_Revisions.Cancellation_Reason` has only Cancelled and Cooling Off Period | Create `Hiscox_Cancellation_Reason` (picklist) on `Policy_Revisions`. Values come from Hiscox. Do not change the existing field |
+| **Hiscox transaction type** | `Insurance_Policy.Business_Type` (New Business, Renewal) and `Policy_Revisions.Change_Type` (MTA, Cancellation, Upgrade, Downgrade) | No new field. Use the mapping below, which Hiscox confirms |
+| **Premium, limits, dates by cover** | `Insurance_Extension`: `Cover_Type`, `Sum_Insured`, `Premium_Net`, `Gross_Amount`, `IPT_Rate`, `IPT_Amount`, `Effective_From`, `Effective_To`. Revisions: `Premium_Delta_Net`, `IPT_Delta` | Nothing to create |
+| **Addresses** | Contact `Correspondence_*` fields, and `Insured_Premises` address fields | Nothing to create |
+| **Commission, net payable, total payable** | Stored nowhere | Held in the Creator ledger, from dated configuration, not constants |
+
+Proposed transaction type mapping (Hiscox to confirm):
+
+| Our record | Hiscox transaction type |
+|---|---|
+| Policy with `Business_Type` New Business, no revision | New Business |
+| Policy with `Business_Type` Renewal | Renewal |
+| Revision with `Change_Type` MTA, Upgrade or Downgrade | Endorsement |
+| Revision with `Change_Type` Cancellation | Cancellation |
+
+Cover type grouping: Hiscox reports MM, GL and PI as one group, and our `Cover_Type` values are MedMal, Named Person, Treatment, Teaching, Equipment, Employers Liability, Contents, Money, Buildings, Business Interruption and Property Away. Which of ours fall into MM, GL and PI is a question for Hiscox.
 
 ## 5. Automations to build (highlights)
 
@@ -135,6 +160,7 @@ Portal waits for these: nothing. They feed Analytics and the Bdx.
 | Contacts `Email_Opt_Out` | Labelled Marketing Consent. Confirm it against the preference fields |
 | Platform | Are **Schedules** available, and what are the function run-time and call limits? Can functions call external URLs (**Connections**)? A3, A5, A9 and A11 depend on these |
 | Workflows | Names, triggers and actions of `A2Z - INS Policy Activation` and `A2Z - INS Documents on Activation` |
+| Bdx fields | Confirm the Member Profile `Name` format, the `Insured_People` name fields, and whether any Employers' Liability reference number (ERN) fields exist. None were found in the 2 December check, but ERN was not searched for by name |
 | Permissions | Staff-only fields (`Registration_Code`, `Staff_Unpublish`), function-only fields (Dashboard fields), and Claimant Name and Loss Narrative restricted by profile |
 
 ## 7. What is not CRM work
