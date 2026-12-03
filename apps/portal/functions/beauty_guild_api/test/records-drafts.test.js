@@ -105,13 +105,28 @@ test('Deals are only filtered on Application_Status once V2 drafts are on, and t
 });
 
 test('recent applications are merged by direct id and another Contact id is never returned', async () => {
-  await withApp({}, async ({ get, seen }) => {
-    const r = await get('?kind=accreditation&recentIds=' + RECENT + ',' + SOMEONE_ELSES + ',invalid');
+  await withApp({ PORTAL_SAVED_BY_ID_ENABLED: 'true' }, async ({ get, seen }) => {
+    const r = await get(
+      '?kind=accreditation&recentIds=' + RECENT + ',' + SOMEONE_ELSES + ',invalid,1011174000000000012',
+    );
     assert.deepEqual(
       r.body.records.map(x => x.id),
       ['1011174000000000012', RECENT],
     );
     assert.ok(seen.some(url => url.includes('Training_Centre_Accred/' + RECENT)));
     assert.ok(seen.some(url => url.includes('Training_Centre_Accred/' + SOMEONE_ELSES)));
+    // Already returned by the search, so not read again by id.
+    assert.ok(!seen.some(url => url.includes('Training_Centre_Accred/1011174000000000012')));
+  });
+});
+
+test('with the saved-by-id switch off, recentIds are ignored and no direct read is made', async () => {
+  await withApp({}, async ({ get, seen }) => {
+    const r = await get('?kind=accreditation&recentIds=' + RECENT);
+    assert.deepEqual(
+      r.body.records.map(x => x.id),
+      ['1011174000000000012'],
+    );
+    assert.ok(!seen.some(url => url.includes('Training_Centre_Accred/' + RECENT)));
   });
 });

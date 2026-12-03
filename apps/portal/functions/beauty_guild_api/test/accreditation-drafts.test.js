@@ -423,6 +423,7 @@ test('resume rebuilds the answers from the CRM records and lists only my drafts'
   });
 });
 
+const SAVED_BY_ID = { extraEnv: { PORTAL_SAVED_BY_ID_ENABLED: 'true' } };
 test('a just-saved application is merged by id while CRM search is lagging', async () => {
   const crm = fakeCrm();
   let id;
@@ -430,13 +431,17 @@ test('a just-saved application is merged by id while CRM search is lagging', asy
     id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
   });
   const lagging = fakeCrm({ rows: crm.store, lagAccreditationSearch: true });
-  await withApp(lagging, async call => {
-    const list = await call('/portal/drafts/?recentIds=' + id);
-    assert.deepEqual(
-      list.body.drafts.map(d => [d.id, d.service, d.title]),
-      [[id, 'accreditation', 'Glow Academy']],
-    );
-  });
+  await withApp(
+    lagging,
+    async call => {
+      const list = await call('/portal/drafts/?recentIds=' + id);
+      assert.deepEqual(
+        list.body.drafts.map(d => [d.id, d.service, d.title]),
+        [[id, 'accreditation', 'Glow Academy']],
+      );
+    },
+    SAVED_BY_ID,
+  );
   const other = fakeCrm({
     contacts: [{ id: OTHER_CONTACT, Email: 'other@example.test' }],
     rows: crm.store,
@@ -448,8 +453,43 @@ test('a just-saved application is merged by id while CRM search is lagging', asy
       const list = await call('/portal/drafts/?recentIds=' + id);
       assert.deepEqual(list.body.drafts, []);
     },
-    { user: { id: 'cat-2', email: 'other@example.test' } },
+    { user: { id: 'cat-2', email: 'other@example.test' }, ...SAVED_BY_ID },
   );
+});
+
+test('with the saved-by-id switch off, recentIds are ignored and no direct read is made', async () => {
+  const crm = fakeCrm();
+  let id;
+  await withApp(crm, async call => {
+    id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+  });
+  const lagging = fakeCrm({ rows: crm.store, lagAccreditationSearch: true });
+  await withApp(lagging, async call => {
+    const list = await call('/portal/drafts/?recentIds=' + id);
+    assert.deepEqual(list.body.drafts, []);
+  });
+  assert.ok(!lagging.calls.some(c => c.u.includes('Training_Centre_Accred/' + id)));
+});
+
+test('an id the search already returned is not read again by id', async () => {
+  const crm = fakeCrm();
+  let id;
+  await withApp(crm, async call => {
+    id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+  });
+  const fresh = fakeCrm({ rows: crm.store });
+  await withApp(
+    fresh,
+    async call => {
+      const list = await call('/portal/drafts/?recentIds=' + id);
+      assert.deepEqual(
+        list.body.drafts.map(d => d.id),
+        [id],
+      );
+    },
+    SAVED_BY_ID,
+  );
+  assert.ok(!fresh.calls.some(c => c.u.includes('Training_Centre_Accred/' + id)));
 });
 
 test('another contact cannot read, change, submit or discard my application', async () => {

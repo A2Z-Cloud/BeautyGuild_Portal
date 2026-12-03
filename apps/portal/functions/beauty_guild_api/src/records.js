@@ -208,6 +208,7 @@ function registerRecordRoutes(
     fetchImpl = fetch,
     hideDrafts = false,
     draftStatus = 'Draft',
+    savedByIdEnabled = false,
   },
 ) {
   // Saved drafts live in the same CRM modules; they are never shown as real memberships, policies or accreditations.
@@ -270,9 +271,12 @@ function registerRecordRoutes(
     if (!complete) throw new HttpError(503, 'RECORDS_PAGE_LIMIT', 'This record list requires further pagination.');
     // CRM search can lag a write. For five minutes the client sends ids it just saved or submitted;
     // direct reads are merged only after the ordinary ownership and draft checks pass.
-    if (kind === 'accreditation' && directIds.length) {
+    // Ids the search already returned need no direct read.
+    const found = new Set(items.map(item => String(item.id)));
+    const missing = kind === 'accreditation' ? directIds.filter(id => !found.has(id)) : [];
+    if (missing.length) {
       const rows = await Promise.all(
-        directIds.map(id =>
+        missing.map(id =>
           call(req, d.module + '/' + id + '?fields=' + uri(fieldList(d).join(','))).then(
             found => found[0] || null,
             () => null,
@@ -298,7 +302,7 @@ function registerRecordRoutes(
       const kind = req.query.kind;
       if (kind && !DEFINITIONS[kind]) throw new HttpError(400, 'INVALID_SERVICE', 'Unknown service.');
       const kinds = kind ? [kind] : Object.keys(DEFINITIONS);
-      const ids = recentIds(req.query.recentIds);
+      const ids = savedByIdEnabled ? recentIds(req.query.recentIds) : [];
       const groups = await Promise.all(kinds.map(k => list(req, k, ids)));
       const records = groups.flat().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       res.json({ records });

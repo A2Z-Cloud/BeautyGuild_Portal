@@ -70,6 +70,16 @@ function annualPeriodEnd(startIso) {
 }
 const placeholderName = contactId => 'Draft application - ' + contactId;
 const stripPlaceholder = name => (name && /^Draft application - /.test(name) ? null : name || null);
+// One saved-applications list entry for a Training_Centre_Accred Draft, shared by the search list and the by-id merge in crmDrafts.js.
+const draftListItem = r => ({
+  id: String(r.id),
+  service: 'accreditation',
+  journeyId: null,
+  step: 0,
+  updatedAt: r.Modified_Time || r.Created_Time || null,
+  title: stripPlaceholder(r.Account?.name),
+  status: 'Draft',
+});
 const yesNo = v =>
   v === true || v === 'Yes' || v === 'yes' ? 'Yes' : v === false || v === 'No' || v === 'no' ? 'No' : undefined;
 const fromYesNo = v => (v === 'Yes' || v === true ? 'yes' : v === 'No' || v === false ? 'no' : '');
@@ -783,15 +793,7 @@ function createAccreditation({
       }
       return rows
         .filter(r => String(r.Applicant_Contact?.id) === String(person.id) && r.Application_Stage === DRAFT)
-        .map(r => ({
-          id: String(r.id),
-          service: 'accreditation',
-          journeyId: null,
-          step: 0,
-          updatedAt: r.Modified_Time || r.Created_Time || null,
-          title: stripPlaceholder(r.Account?.name),
-          status: 'Draft',
-        }));
+        .map(draftListItem);
     },
   };
 }
@@ -834,5 +836,6 @@ module.exports = {
   levelFor,
   isUk,
   stripPlaceholder,
+  draftListItem,
   START_WINDOW_DAYS,
 };
