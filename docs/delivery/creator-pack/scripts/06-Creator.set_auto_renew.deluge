@@ -1,0 +1,83 @@
+map Creator.set_auto_renew(string subscription_id, string state, string term_end, string timestamp, string signature)
+{
+	// DRAFT, UNTESTED. CR4, the CRM-to-Creator endpoint called by CRM automation A7 when Auto_Renew is edited.
+	// Expose it as a Creator custom API: POST /renewals/auto-renew (creator-pack/03-renewals-spec.md section 3).
+	//   state "off": set cancel_at to the END OF THE TERM END DAY, never the next billing period, so instalments
+	//                still due before the term end are collected.
+	//   state "on" : clear cancel_at.
+	// The CRM owns the CRM fields: A7 sets Auto_Renew_Changed_On and Auto_Renew_Changed_Source itself. This function
+	// changes Stripe and the Creator Subscription record only, and returns the result (idempotent).
+	// Safe to run again: a state Stripe already holds returns already_done.
+	// Signature: hmacsha256(secret, "auto_renew|" + subscription_id + "|" + state + "|" + term_end + "|" + timestamp)
+	// @return {"status":"ok|already_done|error","subscription_id":..,"policy_id":..,"effective_date":..,"processed_date":..,"renewal_status":..,"message":..}
+	try
+	{
+		check = thisapp.Creator.verify_crm_request("auto_renew",subscription_id,state + "|" + term_end,timestamp,signature);
+		if(!check.get("ok"))
+		{
+			return {"status":"error","message":check.get("message")};
+		}
+		if((state != "on" && state != "off") || !subscription_id.startsWith("sub_"))
+		{
+			return {"status":"error","message":"state must be on or off, and subscription_id must be a Stripe subscription id."};
+		}
+		sub_rows = Subscription[Stripe_Subscription_ID == subscription_id];
+		if(sub_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Subscription record for " + subscription_id};
+		}
+		stripe_sub = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscriptions/" + subscription_id,"GET",null);
+		if(stripe_sub.get("id") != subscription_id)
+		{
+			return {"status":"error","message":"Could not read the subscription from Stripe."};
+		}
+		today = zoho.currentdate.toString("yyyy-MM-dd");
+		body = Map();
+		effective = "";
+		if(state == "off")
+		{
+			if(term_end == null || term_end == "")
+			{
+				return {"status":"error","message":"term_end is required to turn auto-renew off."};
+			}
+			// The last second of the term end day (an hour either side does not matter: it is after the last due instalment)
+			end_epoch = ((term_end + " 23:59:59").toTime("yyyy-MM-dd HH:mm:ss").toLong() / 1000).toLong();
+			effective = term_end;
+			if(ifnull(stripe_sub.get("cancel_at"),0).toLong() == end_epoch)
+			{
+				return {"status":"already_done","subscription_id":subscription_id,"effective_date":effective,"processed_date":today};
+			}
+			body.put("cancel_at",end_epoch.toString());
+			body.put("cancel_at_period_end","false");
+		}
+		else
+		{
+			if(stripe_sub.get("cancel_at") == null && stripe_sub.get("cancel_at_period_end").toString() != "true")
+			{
+				return {"status":"already_done","subscription_id":subscription_id,"processed_date":today};
+			}
+			// An empty value unsets the scheduled end in Stripe
+			body.put("cancel_at","");
+			body.put("cancel_at_period_end","false");
+		}
+		result = thisapp.Stripe.write_stripe_api("/v1/subscriptions/" + subscription_id,body,"autorenew-" + subscription_id + "-" + state + "-" + ifnull(term_end,""));
+		if(result.get("error") != null)
+		{
+			return {"status":"error","message":"Stripe did not accept the change: " + result.get("error").toString()};
+		}
+		// Record it in Creator FIRST, so the Stripe event that follows finds Creator already agreeing and writes nothing back
+		for each  sub_rec in Subscription[ID == sub_rows.ID]
+		{
+			sub_rec.Auto_Renew=(state == "on");
+			if(state == "off")
+			{
+				sub_rec.Term_End=term_end.toDate("yyyy-MM-dd");
+			}
+		}
+		return {"status":"ok","subscription_id":subscription_id,"policy_id":ifnull(sub_rows.CRM_Insurance_Policy_ID,""),"effective_date":effective,"processed_date":today,"renewal_status":ifnull(sub_rows.Renewal_Status,"")};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}
