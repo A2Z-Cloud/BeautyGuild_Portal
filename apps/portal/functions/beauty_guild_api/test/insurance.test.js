@@ -34,6 +34,21 @@ test('non-salon core cover is £32.50 plus 12% IPT, rounded once in pence', () =
   assert.equal(q.netPence, 3250);
   assert.equal(q.iptPence, 390);
   assert.equal(q.totalPence, 3640);
+  assert.equal(q.iptRate, IPT_RATE);
+});
+test('IPT is by territory: 12% for the UK, 0% for the Channel Islands and the Isle of Man (decisions D1, D2)', () => {
+  const ins = clean({});
+  const uk = calculateQuote(ins, 'United Kingdom');
+  assert.equal(uk.iptRate, IPT_RATE);
+  assert.equal(uk.iptPence, 390);
+  for (const country of ['Jersey', 'Guernsey', 'Channel Islands', 'Isle of Man']) {
+    const q = calculateQuote(ins, country);
+    assert.equal(q.iptRate, 0, country);
+    assert.equal(q.iptPence, 0, country);
+    assert.equal(q.totalPence, q.netPence, country);
+  }
+  // No country given at all (an existing caller that rates before a country is known) keeps the UK rate.
+  assert.equal(calculateQuote(ins).iptRate, IPT_RATE);
 });
 test('salon medical malpractice is banded by turnover and unavailable above £250,000', () => {
   const med = turnover =>

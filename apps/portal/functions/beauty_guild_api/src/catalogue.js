@@ -12,6 +12,15 @@ const { saveRevision, markAwaitingPayment } = require('./insuranceRevisions');
 const insurance = require('./insurance');
 const { NOT_DUE } = require('./discounts');
 const { memberTypeOf } = require('./voucherAdapter');
+const { territoryOf } = require('./territory');
+
+// No VAT inside the price for the Channel Islands, Gibraltar and International (territory-ipt-vat-spec.md, D1, D3, D4);
+// VAT as the UK for the Isle of Man (D2) and the UK itself. Used only for a new purchase, where the member's current
+// country is the policy's country; an existing-member change (membership_change, insurance_change) keeps today's
+// 'standard' default, since a change must use the territory stored on the policy at purchase, not today's address (P9) -
+// that storage does not exist yet (open question A1).
+const NO_VAT_TERRITORIES = new Set(['ci', 'gi', 'international']);
+const vatTreatmentFor = country => (NO_VAT_TERRITORIES.has(territoryOf(country)) ? 'none' : 'standard');
 
 const ID = /^\d{10,25}$/;
 // How far ahead a start date may be, per service (UAT AL-INS-001). The same limit is used by the date pickers.
@@ -267,9 +276,10 @@ const SERVICES = {
   },
 };
 
-// Net (ex VAT) pounds for a priced line: standard rate 20%, except the zero-rated part of a membership fee.
-function netPounds(item, totalPence, quantity = 1, scale = 1) {
-  if (ITEMS[item].vatFree) return (totalPence / 100).toFixed(2);
+// Net (ex VAT) pounds for a priced line: standard rate 20%, except the zero-rated part of a membership fee, and
+// except a line with no VAT at all inside it (vatTreatment 'none': the Channel Islands, Gibraltar, International).
+function netPounds(item, totalPence, quantity = 1, scale = 1, vatTreatment = 'standard') {
+  if (ITEMS[item].vatFree || vatTreatment === 'none') return (totalPence / 100).toFixed(2);
   // scale is 1/12 for a monthly payment: the zero-rated part of the share is the same fraction of the yearly zero-rated part.
   const zr = (ITEMS[item].zeroRatedPence || 0) * quantity * scale;
   return ((zr + (totalPence - zr) / 1.2) / 100).toFixed(2);
@@ -369,7 +379,7 @@ async function insuranceLines({ req, contact, input, member, risk, start, end, m
     .slice(0, 60);
   if (!country) bad('Tell us where you are based.');
   const ins = insurance.clean(input.insurance);
-  const quote = insurance.calculateQuote(ins);
+  const quote = insurance.calculateQuote(ins, country);
   const rules = insurance.evaluateRules(ins, country, { complete: !input.quote });
   // Risk checks (sanctions, flood, subsidence) add findings to the rules; one that cannot run is a REFER.
   const screening = risk
@@ -400,7 +410,7 @@ async function insuranceLines({ req, contact, input, member, risk, start, end, m
   }));
   if (quote.iptPence)
     inline.push({
-      name: 'Insurance Premium Tax (' + Math.round(insurance.IPT_RATE * 100) + '%)',
+      name: 'Insurance Premium Tax (' + Math.round(quote.iptRate * 100) + '%)',
       unitPence: quote.iptPence,
       quantity: 1,
       sku: insurance.IPT_SKU,
@@ -534,6 +544,7 @@ SERVICES.insurance = {
     if (held.some(p => !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()))) throw ONE_POLICY();
     const { start, end } = resolveStart(input.start, 'insurance');
     const ins = await insuranceLines({ req, contact, input, member, risk, start, end });
+    const vatTreatment = vatTreatmentFor(input.country);
     return {
       renews: true,
       lines: [],
@@ -543,6 +554,8 @@ SERVICES.insurance = {
       refer: ins.refer,
       fingerprint: ins.fingerprint,
       noContact: !contact,
+      // So checkout.js's own netPounds call, for the named employee membership fee, agrees with this purchase's territory.
+      vatTreatment,
       metadata: ({ total, insuranceIds, fees }) => ({
         type: 'insurance',
         quote_reference: 'BGP-' + Date.now().toString(36).toUpperCase(),
@@ -567,6 +580,7 @@ SERVICES.membership = {
   async prepare({ req, crm, contact, input, user, risk, discounts, upgradeCredit = null }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
+    const vatTreatment = vatTreatmentFor(input.country);
     // International is never chosen: only the combined flow's decision (membershipDecision.js) produces it.
     if (level === 'international' && !input.decision)
       bad('International membership has no fixed price. Please contact the Guild to join.');
@@ -669,10 +683,12 @@ SERVICES.membership = {
       memberType: memberTypeOf(level),
       discount,
       codeResult,
+      // So checkout.js's own netPounds call, for the named employee membership fee, agrees with this purchase's territory.
+      vatTreatment,
       metadata: ({ lines: priced, total, insuranceIds, fees, discountsEntry, quoteReference }) => {
         const by = item => priced.find(l => l.item === item);
         const gross = item => (by(item) ? pounds(by(item).totalPence) : '0.00');
-        const netOf = l => netPounds(l.item, l.totalPence, l.origQuantity ?? l.quantity, l.scale ?? 1);
+        const netOf = l => netPounds(l.item, l.totalPence, l.origQuantity ?? l.quantity, l.scale ?? 1, vatTreatment);
         const net = item => (by(item) ? netOf(by(item)) : '0.00');
         const base = priced[0].item;
         const totalNet = priced.reduce((t, l) => t + Number(netOf(l)), 0).toFixed(2);

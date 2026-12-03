@@ -1064,6 +1064,37 @@ test('salon property cover creates premises, people and linked extensions; a sal
     );
   });
 });
+test('a Channel Islands policy has no IPT and no VAT at all in the named employee membership fee (decisions D1, D2)', async () => {
+  const w = fullWorld();
+  const salon = {
+    ...INS_OK,
+    insRoute: 'salon',
+    insSalon: true,
+    insTurnover: 90000,
+    insContents: true,
+    insComputers: 2000,
+    insEquipment: 5000,
+    insMoneyCover: true,
+    insNamedPeopleCover: true,
+    insNamedPeople: [{ type: 'employee', firstName: 'Ada', lastName: 'Lee' }],
+    insPremisesAddress: { l1: '1 High St', postcode: 'JE1 1AA' },
+    insSoleOccupation: 'yes',
+    insStandardConstruction: 'yes',
+  };
+  await withApp(w, async ({ post }) => {
+    const r = await post({ ...INSURE, country: 'Jersey', insurance: salon });
+    assert.equal(r.status, 201);
+    const p = w.stripePosts[0].params;
+    assert.equal(p.get('metadata[insurance_ipt_amount]'), '0.00', 'Jersey has no IPT (decision D1)');
+    assert.equal(p.get('metadata[insurance_amount]'), p.get('metadata[insurance_net_amount]'));
+    assert.ok(
+      !lineNames(p).some(n => n.startsWith('Insurance Premium Tax')),
+      'no IPT line is sent at all when the rate is 0',
+    );
+    const fee = JSON.parse(p.get('metadata[named_employee_membership]'));
+    assert.equal(fee.amount_net, fee.amount, 'no VAT at all inside the employee fee for a no-VAT territory');
+  });
+});
 test('a non-salon employee pays the premium and the membership fee; a non-salon subcontractor pays the premium only', async () => {
   const w = fullWorld();
   const ins = {
