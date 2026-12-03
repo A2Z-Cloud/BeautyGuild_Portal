@@ -40,8 +40,10 @@ function registerAutoRenewRoutes(
       next(e);
     }
   };
+  // Auto_Renew is a CRM checkbox (true or false). A legacy 'No' text value still reads as off.
+  const isOn = value => !(value === false || value === 'No' || value === 'false');
   const view = row => ({
-    autoRenew: row[autoRenewOptOut.autoRenewField] !== 'No',
+    autoRenew: isOn(row[autoRenewOptOut.autoRenewField]),
     changedOn: String(row[autoRenewOptOut.changedOnField] || ''),
   });
   async function activePolicy(req, contactId) {
@@ -84,10 +86,10 @@ function registerAutoRenewRoutes(
       if (typeof body.autoRenew !== 'boolean') bad('Choose on or off.');
       const found = await recordFor(req, service, req.portalContact.id);
       if (!found) throw new HttpError(404, 'NOT_FOUND', 'No active ' + service + ' was found to update.');
-      const wasOn = found.row[autoRenewOptOut.autoRenewField] !== 'No';
+      const wasOn = isOn(found.row[autoRenewOptOut.autoRenewField]);
       const changedAt = crmDateTime(new Date(now()));
       await writer.update(req, found.module, found.row.id, {
-        [autoRenewOptOut.autoRenewField]: body.autoRenew ? 'Yes' : 'No',
+        [autoRenewOptOut.autoRenewField]: Boolean(body.autoRenew),
         [autoRenewOptOut.changedOnField]: changedAt,
         [autoRenewOptOut.changedSourceField]: 'Portal',
       });
@@ -97,8 +99,8 @@ function registerAutoRenewRoutes(
         await writer.create(req, autoRenewOptOut.preferenceLogModule, {
           [autoRenewOptOut.logRecordField]: found.row.id,
           [autoRenewOptOut.logServiceField]: service,
-          [autoRenewOptOut.logFromField]: wasOn ? 'Yes' : 'No',
-          [autoRenewOptOut.logToField]: body.autoRenew ? 'Yes' : 'No',
+          [autoRenewOptOut.logFromField]: wasOn,
+          [autoRenewOptOut.logToField]: Boolean(body.autoRenew),
           [autoRenewOptOut.logChangedOnField]: changedAt,
           [autoRenewOptOut.logSourceField]: 'Portal',
         });

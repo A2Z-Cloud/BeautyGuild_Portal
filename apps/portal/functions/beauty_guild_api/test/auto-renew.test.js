@@ -103,13 +103,13 @@ test('PUT turns a membership off and logs the change, without touching renewal d
       assert.equal(r.status, 200, JSON.stringify(r.body));
       assert.deepEqual(r.body, { autoRenew: false });
       const w = writes.find(w => w.url.includes('Deals/' + DEAL));
-      assert.equal(w.data.Auto_Renew, 'No');
+      assert.equal(w.data.Auto_Renew, false);
       assert.equal(w.data.Auto_Renew_Changed_Source, 'Portal');
       assert.equal(w.data.Auto_Renew_Changed_On, '2026-12-03T09:00:00+00:00');
       const log = creates.find(c => c.url.includes('Renewal_Preference_Log'));
       assert.equal(log.data.Service, 'membership');
-      assert.equal(log.data.From_Value, 'Yes');
-      assert.equal(log.data.To_Value, 'No');
+      assert.equal(log.data.From_Value, true);
+      assert.equal(log.data.To_Value, false);
     },
     { deal: {} },
   );
