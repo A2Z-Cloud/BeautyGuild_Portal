@@ -233,7 +233,11 @@ export function InsField({ field: f, value, onChange, error, values = {} }) {
       'aria-invalid': Boolean(error),
       'aria-describedby': error ? id + '-error' : undefined,
     };
-  const update = e => onChange(f.name, f.type === 'checkbox' ? e.target.checked : e.target.value);
+  const update = e => {
+    const v = f.type === 'checkbox' ? e.target.checked : e.target.value;
+    onChange(f.name, v);
+    if (f.pairField) onChange(f.pairField, f.pairValue(v));
+  };
   const tip = f.info && <InfoTip label={f.label} blocks={f.info} />;
   const options = opts(f).filter(o => !(f.optionWhen && f.optionWhen[o.value] && !f.optionWhen[o.value](values)));
   const group = f.type === 'radio' || f.type === 'multi',

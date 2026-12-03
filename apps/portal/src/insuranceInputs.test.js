@@ -178,6 +178,23 @@ test('AL-INS-012 and 020: the equipment and Employers Liability dropdowns do not
   for (const o of [...sel('insEquipmentTier').options, ...sel('insNonSalonELTier').options])
     assert.ok(!/£\d+\.\d\d|premium|per /i.test(o.label), o.label);
 });
+test('R3-13: Employers Liability for non-salon is one radio field with a "Not Required" option, paired onto the Yes/No flag the pricing reads', () => {
+  const f = INSURANCE_STEPS.flatMap(s => s.fields).find(x => x.name === 'insNonSalonELTier');
+  assert.equal(f.type, 'radio');
+  assert.equal(f.when(NON), true);
+  assert.equal(f.when(SALON), false);
+  assert.deepEqual(f.options, [
+    { value: '1', label: 'Up to 1 Employee' },
+    { value: '3', label: 'Up to 3 Employees' },
+    { value: '5', label: 'Up to 5 Employees' },
+    { value: 'none', label: 'Not Required' },
+  ]);
+  assert.equal(f.pairField, 'insNonSalonEL');
+  assert.equal(f.pairValue('none'), 'no');
+  assert.equal(f.pairValue('1'), 'yes');
+  assert.equal(f.pairValue('5'), 'yes');
+  assert.ok(!INSURANCE_STEPS.flatMap(s => s.fields).some(x => x.name === 'insNonSalonEL'));
+});
 test('AL-INS-013 and 058: standard construction is defined wherever it is asked', () => {
   const asked = INSURANCE_STEPS.flatMap(s => s.fields).filter(f => f.name === 'insStandardConstruction');
   assert.equal(asked.length, 2);
