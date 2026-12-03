@@ -98,6 +98,28 @@ test('registration code stays hidden until the account is Verified when the new 
     );
   }
 });
+test('a verified school can use a staff-assigned brand name as its Account code', async () => {
+  const name = 'Grace Beauty Academy';
+  let criteria = '';
+  await withServer(
+    {
+      config: config({ SCHOOL_REGISTRATION_CODE_ENABLED: 'true' }),
+      fetchImpl: async url => {
+        if (String(url).includes('Accounts/search')) {
+          criteria = decodeURIComponent(String(url));
+          return response({ data: [{ ...school, Status: 'Verified', School_Registration_Number: name }] });
+        }
+        return response({ data: [verified] });
+      },
+    },
+    async get => {
+      const result = await get('/public/verify/Grace%20Beauty%20Academy');
+      assert.equal(result.status, 200);
+      assert.equal(result.body.school.registrationNumber, name);
+      assert.match(criteria, /School_Registration_Number:equals:Grace Beauty Academy/);
+    },
+  );
+});
 test('valid public verification reads correct CRM account and accreditation data', async () => {
   await withServer({}, async (get, calls) => {
     const r = await get('/public/verify/12345');

@@ -133,10 +133,16 @@ function registerPublicSchoolVerification(
   }
   router.get('/:number', async (req, res, next) => {
     try {
-      // Spaces are ignored: a certificate may print "ACC - 0140" while a link carries "ACC-0140".
-      const number = String(req.params.number || '').replace(/\s+/g, '');
-      if (!REGISTRATION_RE.test(number))
-        throw new HttpError(400, 'INVALID_SCHOOL_NUMBER', 'Enter a valid school registration number.');
+      // Legacy accreditation references ignore spacing. A staff-assigned Account code can be a brand name,
+      // so retain its internal spaces for the exact CRM lookup.
+      const accountCode = registrationCodeEnabled && registrationModule === 'Accounts';
+      const number = accountCode
+        ? String(req.params.number || '')
+            .trim()
+            .replace(/\s+/g, ' ')
+        : String(req.params.number || '').replace(/\s+/g, '');
+      const valid = accountCode ? /^[A-Za-z0-9][A-Za-z0-9 _.'&-]{0,79}$/.test(number) : REGISTRATION_RE.test(number);
+      if (!valid) throw new HttpError(400, 'INVALID_SCHOOL_NUMBER', 'Enter a valid school registration number.');
       const accountSource = registrationModule === 'Accounts';
       // The accreditation reference (Training_Centre_Accred autonumber) is issued to every applicant, including
       // drafts and rejections, so only references that were really issued are recognised publicly.
@@ -182,7 +188,7 @@ function registerPublicSchoolVerification(
       const stamp = new Date(now()).toISOString();
       return res.json({
         school: {
-          registrationNumber: accredSource ? String(school[registrationField]).trim() : number,
+          registrationNumber: accredSource || accountCode ? String(school[registrationField]).trim() : number,
           name: String(schoolName).trim(),
         },
         verification: { ...assess(acc, stamp.slice(0, 10), activeStatus), checkedAt: stamp },
