@@ -3,6 +3,7 @@ const express = require('express');
 const { HttpError } = require('./errors');
 const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
+const { ABOUT_MAX, AREAS_MAX, NAME_MIN, NAME_MAX, EMAIL_MAX, validSocial } = require('./businessListingRules');
 const uri = value => encodeURIComponent(String(value));
 const ID = /^\d{10,25}$/;
 const EDITABLE = new Set(['name', 'about', 'publicEmail', 'instagram', 'facebook', 'deliveryModes', 'areasCovered']);
@@ -17,14 +18,18 @@ function clean(body) {
   const facebook = String(body.facebook || '').trim();
   const areas = String(body.areasCovered || '').trim();
   const modes = body.deliveryModes || [];
+  if (!validSocial(instagram, 'instagram') || !validSocial(facebook, 'facebook'))
+    throw new HttpError(
+      422,
+      'INVALID_SOCIAL_LINK',
+      'Enter Instagram and Facebook as a handle or an https link to that site.',
+    );
   if (
-    name.length < 3 ||
-    name.length > 120 ||
-    about.length > 5000 ||
-    areas.length > 500 ||
-    instagram.length > 200 ||
-    facebook.length > 200 ||
-    email.length > 160 ||
+    name.length < NAME_MIN ||
+    name.length > NAME_MAX ||
+    about.length > ABOUT_MAX ||
+    areas.length > AREAS_MAX ||
+    email.length > EMAIL_MAX ||
     (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
     !Array.isArray(modes) ||
     modes.some(mode => !MODES.has(mode)) ||
@@ -59,7 +64,17 @@ function map(row) {
 }
 function registerBusinessListingRoutes(
   app,
-  { enabled, writesEnabled, entryModule, module, getCurrentUser, getCrmHeaders, crmApiDomain, fetchImpl = fetch },
+  {
+    enabled,
+    writesEnabled,
+    entryModule,
+    module,
+    maxListings = 0,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain,
+    fetchImpl = fetch,
+  },
 ) {
   const router = express.Router();
   router.use(express.json({ limit: '16kb' }));
@@ -91,9 +106,28 @@ function registerBusinessListingRoutes(
         '&fields=' +
         uri('Contact,Registration_Status,Staff_Unpublish'),
     );
-    const own = rows.filter(row => String(row.Contact?.id) === String(req.portalContact.id));
-    if (own.length > 1) throw new HttpError(409, 'DUPLICATE_ENTRY', 'The Guild needs to check your registration.');
+    // As in professionalRegister.js: if two entries exist for one Contact, the oldest is used rather than trapping the member.
+    const own = rows
+      .filter(row => String(row.Contact?.id) === String(req.portalContact.id))
+      .sort((a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id)));
     return own[0] || null;
+  }
+  // Changes need an activated entry that is current and not unpublished by staff (PR #170 D6, D10, D11). An empty
+  // Registration_Status counts as Not current (D6). Reads stay open so the member can still see their listings.
+  function assertCanEdit(owner) {
+    if (!owner) throw new HttpError(409, 'REGISTRATION_REQUIRED', 'Activate your register entry first.');
+    if (owner.Staff_Unpublish === true)
+      throw new HttpError(
+        409,
+        'REGISTRATION_UNPUBLISHED',
+        'The Guild has unpublished your register entry. Please contact the Guild to change your business details.',
+      );
+    if (owner.Registration_Status !== 'Current')
+      throw new HttpError(
+        409,
+        'REGISTRATION_NOT_CURRENT',
+        'Your registration is not current, so your business details cannot be changed.',
+      );
   }
   async function listings(req, owner) {
     if (!owner) return [];
@@ -122,8 +156,12 @@ function registerBusinessListingRoutes(
       if (!writesEnabled)
         throw new HttpError(503, 'BUSINESS_WRITES_DISABLED', 'Business changes are not available yet.');
       const owner = await ownerEntry(req);
-      if (!owner) throw new HttpError(409, 'REGISTRATION_REQUIRED', 'Activate your register entry first.');
-      const id = await writer.create(req, module, { ...clean(req.body), Owner: owner.id });
+      assertCanEdit(owner);
+      const fields = clean(req.body);
+      // No limit is in PR #170, so there is none unless PORTAL_REGISTER_MAX_LISTINGS is set.
+      if (maxListings > 0 && (await listings(req, owner)).length >= maxListings)
+        throw new HttpError(409, 'LISTING_LIMIT', 'You have reached the number of business listings allowed.');
+      const id = await writer.create(req, module, { ...fields, Owner: owner.id });
       res.status(201).json({ id });
     }),
   );
@@ -134,6 +172,7 @@ function registerBusinessListingRoutes(
         throw new HttpError(503, 'BUSINESS_WRITES_DISABLED', 'Business changes are not available yet.');
       if (!ID.test(req.params.id)) throw new HttpError(404, 'NOT_FOUND', 'Business listing not found.');
       const owner = await ownerEntry(req);
+      assertCanEdit(owner);
       const row = (await listings(req, owner)).find(item => String(item.id) === req.params.id);
       if (!row) throw new HttpError(404, 'NOT_FOUND', 'Business listing not found.');
       await writer.update(req, module, req.params.id, clean(req.body));

@@ -55,6 +55,8 @@ function loadConfig(env = process.env) {
       env.PORTAL_BUSINESS_LISTING_MODULE && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_BUSINESS_LISTING_MODULE)
         ? env.PORTAL_BUSINESS_LISTING_MODULE
         : '',
+    // Most business listings one member may own. PR #170 sets no number, so 0 (unset) means no limit. Open question.
+    registerMaxListings: boundedInt(env.PORTAL_REGISTER_MAX_LISTINGS, 0, 0, 1000),
     // Register_Entries is proposed in PR #170. Require an explicit Development CRM mapping.
     registerModule:
       env.PORTAL_REGISTER_MODULE && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_REGISTER_MODULE)

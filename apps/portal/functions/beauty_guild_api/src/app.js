@@ -226,6 +226,7 @@ function createApp({
     writesEnabled: config.businessListingWritesEnabled,
     entryModule: config.registerModule,
     module: config.businessListingModule,
+    maxListings: config.registerMaxListings,
     getCurrentUser,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,

@@ -2,6 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { PageHeading } from './UiParts.jsx';
 import { INTEGRATIONS, portalApi } from './services/api.js';
+import { ABOUT_MAX, AREAS_MAX, EMAIL_MAX, NAME_MAX, NAME_MIN, SOCIAL_MAX } from './businessListingRules.js';
+import {
+  businessRedirect,
+  listingLevelText,
+  listingProblem,
+  saveErrorMessage,
+  shouldLoadBusinesses,
+} from './myBusinessState.js';
 
 const blank = {
   name: '',
@@ -14,11 +22,13 @@ const blank = {
 };
 const modes = ['Salon', 'Therapist home', 'Mobile'];
 export default function MyBusiness() {
+  const enabled = INTEGRATIONS.businessListings;
   const [state, setState] = useState({ loading: true, listings: [], error: '' });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
+    if (!shouldLoadBusinesses(enabled)) return undefined;
     let active = true;
     portalApi
       .listMyBusinesses()
@@ -29,8 +39,9 @@ export default function MyBusiness() {
     return () => {
       active = false;
     };
-  }, []);
-  if (!INTEGRATIONS.businessListings) return <Navigate to="/" replace />;
+  }, [enabled]);
+  const redirect = businessRedirect(enabled);
+  if (redirect) return <Navigate to={redirect} replace />;
   const start = listing => {
     setEditing(listing?.id || 'new');
     setForm(listing ? Object.fromEntries(Object.keys(blank).map(key => [key, listing[key]])) : blank);
@@ -39,15 +50,21 @@ export default function MyBusiness() {
   const save = async event => {
     event.preventDefault();
     if (saving) return;
+    const problem = listingProblem(form);
+    if (problem) {
+      setState(old => ({ ...old, error: problem }));
+      return;
+    }
     setSaving(true);
+    setState(old => ({ ...old, error: '' }));
     try {
       if (editing === 'new') await portalApi.createMyBusiness(form);
       else await portalApi.updateMyBusiness(editing, form);
       const listings = await portalApi.listMyBusinesses();
       setState({ loading: false, listings, error: '' });
       setEditing(null);
-    } catch {
-      setState(old => ({ ...old, error: 'We could not save your business details.' }));
+    } catch (error) {
+      setState(old => ({ ...old, error: saveErrorMessage(error) }));
     } finally {
       setSaving(false);
     }
@@ -69,9 +86,7 @@ export default function MyBusiness() {
       {state.listings.map(listing => (
         <section className="surface padded" key={listing.id}>
           <h2>{listing.name}</h2>
-          <p>
-            {listing.level} listing{listing.enhancedUntil ? ' until ' + listing.enhancedUntil : ''}
-          </p>
+          <p>{listingLevelText(listing)}</p>
           {listing.staffUnpublished && <p>The Guild has unpublished this listing.</p>}
           {INTEGRATIONS.businessListingWrites && (
             <button type="button" className="btn btn-secondary" onClick={() => start(listing)}>
@@ -92,15 +107,15 @@ export default function MyBusiness() {
           <input
             id="business-name"
             required
-            minLength={3}
-            maxLength={120}
+            minLength={NAME_MIN}
+            maxLength={NAME_MAX}
             value={form.name}
             onChange={e => set('name', e.target.value)}
           />
           <label htmlFor="business-about">About your business</label>
           <textarea
             id="business-about"
-            maxLength={5000}
+            maxLength={ABOUT_MAX}
             value={form.about}
             onChange={e => set('about', e.target.value)}
           />
@@ -108,21 +123,21 @@ export default function MyBusiness() {
           <input
             id="business-email"
             type="email"
-            maxLength={160}
+            maxLength={EMAIL_MAX}
             value={form.publicEmail}
             onChange={e => set('publicEmail', e.target.value)}
           />
           <label htmlFor="business-instagram">Instagram</label>
           <input
             id="business-instagram"
-            maxLength={200}
+            maxLength={SOCIAL_MAX}
             value={form.instagram}
             onChange={e => set('instagram', e.target.value)}
           />
           <label htmlFor="business-facebook">Facebook</label>
           <input
             id="business-facebook"
-            maxLength={200}
+            maxLength={SOCIAL_MAX}
             value={form.facebook}
             onChange={e => set('facebook', e.target.value)}
           />
@@ -149,7 +164,7 @@ export default function MyBusiness() {
           <label htmlFor="business-areas">Areas covered</label>
           <textarea
             id="business-areas"
-            maxLength={500}
+            maxLength={AREAS_MAX}
             value={form.areasCovered}
             onChange={e => set('areasCovered', e.target.value)}
           />
@@ -162,7 +177,7 @@ export default function MyBusiness() {
         </form>
       )}
       <p className="muted">
-        Treatment selection does not establish insurance cover. Treatments, team members and enhanced listing payments
+        Directory selection does not establish insurance cover. Treatments, team members and enhanced listing payments
         will appear after their CRM and website contracts are verified.
       </p>
     </div>
