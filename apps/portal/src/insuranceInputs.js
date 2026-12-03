@@ -28,9 +28,10 @@ const working = v => v.insWorking || [];
 export const isSalon = v => working(v).includes('insSalon');
 const tier = v => !isSalon(v) && Number(v.insEquipmentTier) > 0;
 const salonAnd = name => v => isSalon(v) && v[name] === 'yes';
-const propertyCover = v =>
-  isSalon(v) &&
-  ['insContents', 'insMoneyCover', 'insBuildingsCover', 'insBiCover', 'insPropertyAwayCover'].some(k => v[k] === 'yes');
+// The premises questions and the premises address (which doubles as the contents cover business address) only make
+// sense once contents cover is wanted, not for every other kind of property cover (territory-ipt-vat-spec.md,
+// section 5, decision D9 - this used to trigger on any property cover; buildings cover alone no longer asks).
+const propertyCover = v => isSalon(v) && v.insContents === 'yes';
 const treatments = v => (v.insTreatmentExtensions || []).length > 0;
 const tiers = [
   [5000, 'Up to £5,000'],
@@ -480,7 +481,7 @@ export const INSURANCE_STEPS = [
   {
     id: 'contents',
     title: 'Contents',
-    description: '',
+    description: 'Tell us about your contents cover and the premises you are insuring.',
     when: isSalon,
     intro: [CONTENTS_WORDING, doc('SALON_CONTENTS')],
     fields: [
@@ -529,6 +530,46 @@ export const INSURANCE_STEPS = [
           stopIf: v => totalOf(v, CONTENTS_KEYS) > 250000,
           stopMessage: CALL_FOR_HELP('Total sum insured for contents cover cannot exceed £250,000.'),
         },
+      ),
+      // The premises questions and address (Q&A question 4 and 5): only once contents cover is wanted, on Cover
+      // options alongside the rest of contents, not as a separate "Your premises" step (territory-ipt-vat-spec.md,
+      // section 5, decision D9). The address also doubles as the contents cover business address.
+      { name: 'insPremL1', label: 'Premises address line 1', type: 'text', required: true, when: propertyCover },
+      { name: 'insPremL2', label: 'Premises address line 2', type: 'text', required: false, when: propertyCover },
+      { name: 'insPremTown', label: 'Town / city', type: 'text', required: true, when: propertyCover },
+      { name: 'insPremCounty', label: 'County', type: 'text', required: false, when: propertyCover },
+      { name: 'insPremPostcode', label: 'Postcode', type: 'text', required: true, when: propertyCover },
+      yn('insSoleOccupation', 'Do you solely occupy the premises?', { when: propertyCover }),
+      yn('insStandardConstruction', 'My premises are built of Standard Construction?', {
+        info: STANDARD_CONSTRUCTION,
+        when: propertyCover,
+      }),
+      yn('insNonStandardOver15', 'Is more than 15% of your premises made of Non-Standard Construction?', {
+        when: v => propertyCover(v) && v.insStandardConstruction === 'no',
+      }),
+      yn('insUnoccupiedDeclaration', 'Will the premises be occupied, never empty for more than 30 days in a row?', {
+        when: propertyCover,
+      }),
+      yn('insFlatRoof', 'Is your premises constructed with a flat roof?', {
+        when: propertyCover,
+        yesNote: [
+          'We will not make any payment for damage caused by any deficiency of a flat roof unless:',
+          {
+            list: [
+              'the roof is inspected once every 2 years by a competent person; and',
+              'any defects are rectified within 14 days.',
+            ],
+          },
+        ],
+      }),
+      yn('insFloodHistory', 'Are you aware that the address or property has suffered previously from flooding?', {
+        when: propertyCover,
+      }),
+      yn('insBasement', 'Does the property have a basement?', { when: propertyCover }),
+      yn(
+        'insSubsidenceHistory',
+        'Are you aware that the address or property has suffered previously from subsidence?',
+        { when: propertyCover },
       ),
     ],
   },
@@ -655,39 +696,6 @@ export const INSURANCE_STEPS = [
         stopAbove: 25000,
         stopMessage: CALL_FOR_HELP('Total sum insured for property away and in transit cover cannot exceed £25,000.'),
       }),
-    ],
-  },
-  {
-    id: 'property',
-    title: 'Your premises',
-    description: 'We need the address and some details of the premises you are insuring.',
-    when: propertyCover,
-    fields: [
-      { name: 'insPremL1', label: 'Premises address line 1', type: 'text', required: true },
-      { name: 'insPremL2', label: 'Premises address line 2', type: 'text', required: false },
-      { name: 'insPremTown', label: 'Town / city', type: 'text', required: true },
-      { name: 'insPremCounty', label: 'County', type: 'text', required: false },
-      { name: 'insPremPostcode', label: 'Postcode', type: 'text', required: true },
-      yn('insSoleOccupation', 'Do you solely occupy the premises?'),
-      yn('insStandardConstruction', 'My premises are built of Standard Construction?', { info: STANDARD_CONSTRUCTION }),
-      yn('insNonStandardOver15', 'Is more than 15% of your premises made of Non-Standard Construction?', {
-        when: v => v.insStandardConstruction === 'no',
-      }),
-      yn('insUnoccupiedDeclaration', 'Will the premises be occupied, never empty for more than 30 days in a row?'),
-      yn('insFlatRoof', 'Is your premises constructed with a flat roof?', {
-        yesNote: [
-          'We will not make any payment for damage caused by any deficiency of a flat roof unless:',
-          {
-            list: [
-              'the roof is inspected once every 2 years by a competent person; and',
-              'any defects are rectified within 14 days.',
-            ],
-          },
-        ],
-      }),
-      yn('insFloodHistory', 'Are you aware that the address or property has suffered previously from flooding?'),
-      yn('insBasement', 'Does the property have a basement?'),
-      yn('insSubsidenceHistory', 'Are you aware that the address or property has suffered previously from subsidence?'),
     ],
   },
   {

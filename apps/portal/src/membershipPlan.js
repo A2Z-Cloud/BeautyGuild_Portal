@@ -78,7 +78,7 @@ export function answersRequest({ country, insuranceRequired, working }) {
 // Which insurance questions each journey step shows. Every question in INSURANCE_STEPS appears in exactly one step (tested).
 export const INSURANCE_GROUPS = {
   how_you_work: ['business'],
-  business: ['people', 'standardTreatments', 'treatments', 'teaching', 'property'],
+  business: ['people', 'standardTreatments', 'treatments', 'teaching'],
   cover_options: ['equipment', 'el', 'contents', 'money', 'buildings', 'bi', 'propertyAway'],
   declarations: ['declarations', 'demands'],
 };

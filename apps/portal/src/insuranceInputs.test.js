@@ -45,11 +45,9 @@ test('AL-INS-025 and 075: Declarations is the step name and each cover has its o
     'buildings',
     'bi',
     'propertyAway',
-    'property',
     'declarations',
     'demands',
   ]);
-  assert.deepEqual(ids({ ...SALON }).includes('property'), false);
 });
 test('AL-INS-026 to 038: declarations are statements, answered I agree or I do not agree, and agreeing is the answer the function expects', () => {
   const decl = INSURANCE_STEPS.find(s => s.id === 'declarations').fields.filter(f => f.name.startsWith('insDecl'));
@@ -186,7 +184,7 @@ test('AL-INS-013 and 058: standard construction is defined wherever it is asked'
   for (const f of asked) assert.ok(f.info[0].startsWith('Standard construction is built of brick, stone or concrete'));
 });
 test('AL-INS-051 and 060: property questions and the flat roof wording', () => {
-  const f = n => INSURANCE_STEPS.find(s => s.id === 'property').fields.find(x => x.name === n);
+  const f = n => INSURANCE_STEPS.find(s => s.id === 'contents').fields.find(x => x.name === n);
   assert.equal(
     f('insFloodHistory').label,
     'Are you aware that the address or property has suffered previously from flooding?',
