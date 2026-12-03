@@ -62,14 +62,21 @@ export function venueFromDetails(d = {}) {
   if (!wanted) return { ...base, country: 'United Kingdom' };
   return listed ? { ...base, country: listed } : { ...base, country: 'Other', countryOther: wanted };
 }
+// Maximum class size: blank, or a whole number of at least 1. The server checks the same.
+export const CLASS_SIZE_ERROR = 'Enter a whole number of at least 1.';
+export const isClassSize = v =>
+  v === '' || v === null || v === undefined || (/^[1-9]\d*$/.test(String(v)) && Number.isSafeInteger(Number(v)));
 // What is sent to the server: one country name, and nothing the form does not own. The pin goes only with the map pin switch on.
-export function venuePayload(values, venueId, { mapPin = false } = {}) {
-  const { countryOther, latitude, longitude, ...rest } = values;
+// Class sizes go only with that switch on, and only for the chosen courses.
+export function venuePayload(values, venueId, { mapPin = false, classSize = false } = {}) {
+  const { countryOther, latitude, longitude, classSizes, ...rest } = values;
   void countryOther;
+  const chosen = (values.courseIds || []).filter(id => Object.hasOwn(classSizes || {}, id));
   return {
     ...rest,
     country: venueCountry(values),
     ...(mapPin ? { latitude: latitude ?? '', longitude: longitude ?? '' } : {}),
+    ...(classSize && chosen.length ? { classSizes: Object.fromEntries(chosen.map(id => [id, classSizes[id]])) } : {}),
     ...(venueId ? { venueId } : {}),
   };
 }
@@ -84,8 +91,10 @@ export const venueMapValues = v => ({
   centreLatitude: v.latitude,
   centreLongitude: v.longitude,
 });
-export function venueErrors(values) {
+export function venueErrors(values, { classSize = false } = {}) {
   const errors = validate(resolveFields(VENUE_FIELDS, values), values);
+  if (classSize && (values.courseIds || []).some(id => !isClassSize((values.classSizes || {})[id])))
+    errors.classSizes = CLASS_SIZE_ERROR;
   if (!(values.courseIds || []).length) errors.courseIds = 'Choose at least one course that runs at this venue.';
   return errors;
 }

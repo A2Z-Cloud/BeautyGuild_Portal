@@ -20,6 +20,7 @@ import {
 import { PageHeading, Notice, ErrorNotice, Status } from './UiParts.jsx';
 import { formatDate } from './format.js';
 import { INTEGRATIONS, portalApi } from './services/api.js';
+import { CLASS_SIZE_ERROR, isClassSize } from './venueInputs.js';
 import { DocumentsPanel } from './DocumentsPanel.jsx';
 import { ChangeHistory, CoverSummary } from './MembershipCover.jsx';
 import { GUILD_PHONE } from './insuranceInputs.js';
@@ -108,6 +109,46 @@ function SimpleTable({ columns, rows }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+function ClassSizeField({ schoolId, offering, onSaved }) {
+  const [value, setValue] = useState(offering.maximumClassSize ?? '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (!isClassSize(value)) {
+      setError(CLASS_SIZE_ERROR);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await portalApi.saveClassSize(schoolId, offering.id, value);
+      onSaved();
+    } catch (e) {
+      setError(e.message || 'Could not save class size.');
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      <input
+        aria-label={'Maximum class size for ' + offering.name + ' at ' + offering.venue}
+        type="number"
+        min="1"
+        step="1"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+      />
+      <button type="button" className="text-button" disabled={busy} onClick={save}>
+        Save
+      </button>
+      {error && (
+        <small className="error" role="alert">
+          {error}
+        </small>
+      )}
     </div>
   );
 }
@@ -275,6 +316,23 @@ function SchoolSection({ id, section }) {
         <>
           <h2>Accredited courses</h2>
           <SimpleTable rows={x.courses || []} columns={[col('name', 'Course')]} />
+          {INTEGRATIONS.classSize && x.classSizeEnabled && (
+            <>
+              <h3>Maximum class size</h3>
+              <p>Optional. The most students you take at a time for each course at each venue.</p>
+              <SimpleTable
+                rows={x.classSizes || []}
+                columns={[
+                  col('name', 'Course'),
+                  col('venue', 'Venue'),
+                  col('status', 'Status', r => r.status || '—'),
+                  col('maximumClassSize', 'Maximum class size', r => (
+                    <ClassSizeField key={r.id} schoolId={id} offering={r} onSaved={saved} />
+                  )),
+                ]}
+              />
+            </>
+          )}
           <h3>Other available GTi courses</h3>
           <p>Contact the Guild to add a new course to this accreditation.</p>
           <CourseGroups courses={x.available || []} searchable emptyText="There are no other GTi courses to add." />

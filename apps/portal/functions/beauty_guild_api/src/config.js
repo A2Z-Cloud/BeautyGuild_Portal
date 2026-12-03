@@ -149,6 +149,9 @@ function loadConfig(env = process.env) {
     // Per-venue public email and mobile on additional venues, in the two fields above. Off: venues read and write neither, as
     // before. Pairs with the client's VITE_PORTAL_VENUE_PUBLIC_CONTACT.
     venuePublicContactEnabled: env.PORTAL_VENUE_PUBLIC_CONTACT_ENABLED === 'true',
+    // The maximum class size field on TC_Course_Offering (spec 176, section 5). Empty: class size is not read or written, as before.
+    // Pairs with the client's VITE_PORTAL_CLASS_SIZE.
+    schoolClassSizeField: String(env.SCHOOL_CLASS_SIZE_FIELD || '').trim(),
     // The member's own contact preferences and phone and address (src/profile.js). Needs records on as well.
     profileEnabled: env.PORTAL_PROFILE_ENABLED === 'true',
     // School referral code online (£10 off the joining fee) and the 30 day joining fee rule. Off unless 'true'. Needs billing on as well.

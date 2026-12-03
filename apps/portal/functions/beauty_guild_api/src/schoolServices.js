@@ -314,6 +314,7 @@ function registerSchoolRoutes(
   const venueContact = config.venuePublicContactEnabled === true;
   const venueEmailField = venueContact ? publicEmailField : '',
     venueMobileField = venueContact ? publicMobileField : '';
+  const classSizeField = apiName(config.schoolClassSizeField);
   const handle = fn => async (req, res, next) => {
     try {
       await fn(req, res);
@@ -512,7 +513,7 @@ function registerSchoolRoutes(
           'TC_Course_Offering/search?criteria=' +
             esc('(Accreditation:equals:' + id + ')') +
             '&fields=' +
-            esc('Course,Training_Centre'),
+            esc('Course,Training_Centre' + (classSizeField ? ',Offering_Status,' + classSizeField : '')),
         );
         const unique = [
           ...new Map(
@@ -521,6 +522,19 @@ function registerSchoolRoutes(
               .map(o => [o.Course.id, { id: o.Course.id, name: o.Course.name || 'Course' }]),
           ).values(),
         ];
+        // With the class size setting on, the size per course offering (one per course at each venue), apart from the courses list.
+        const classSizes = classSizeField
+          ? offerings
+              .filter(o => o.Course?.id)
+              .map(o => ({
+                id: String(o.id),
+                courseId: String(o.Course.id),
+                name: o.Course.name || 'Course',
+                venue: o.Training_Centre?.name || 'Training centre',
+                status: o.Offering_Status || null,
+                maximumClassSize: o[classSizeField] ?? null,
+              }))
+          : undefined;
         const active = await api.crm(
           req,
           'Courses/search?criteria=' +
@@ -531,6 +545,7 @@ function registerSchoolRoutes(
         const taken = new Set(unique.map(c => String(c.id)));
         return res.json({
           courses: unique,
+          ...(classSizeField ? { classSizeEnabled: true, classSizes } : {}),
           available: active
             .filter(c => !taken.has(String(c.id)))
             .map(c => ({
@@ -556,7 +571,7 @@ function registerSchoolRoutes(
           'TC_Course_Offering/search?criteria=' +
             esc('(Accreditation:equals:' + id + ')') +
             '&fields=' +
-            esc('Training_Centre,Course'),
+            esc('Training_Centre,Course' + (classSizeField ? ',' + classSizeField : '')),
         );
         const centres = await Promise.all(
           links
@@ -620,6 +635,15 @@ function registerSchoolRoutes(
                         contactName: c.Contact_Name || '',
                         ...(venueMapPin ? { latitude: c.Latitude || '', longitude: c.Longitude || '' } : {}),
                         courseIds: mine.map(o => String(o.Course?.id)).filter(Boolean),
+                        ...(classSizeField
+                          ? {
+                              classSizes: Object.fromEntries(
+                                mine
+                                  .filter(o => o.Course?.id && o[classSizeField] != null)
+                                  .map(o => [String(o.Course.id), String(o[classSizeField])]),
+                              ),
+                            }
+                          : {}),
                       },
                     }
                   : {}),
@@ -933,6 +957,30 @@ function registerSchoolRoutes(
   };
   const requireWrites = (req, res, next) =>
     writesEnabled ? next() : next(new HttpError(503, 'SCHOOL_WRITES_DISABLED', 'School changes are not enabled.'));
+  // Maximum class size: blank for none, or a whole number of at least 1. No upper limit until the Guild sets one (spec 176, Q5).
+  const classSize = raw => {
+    if (raw === '' || raw === null || raw === undefined) return null;
+    if (
+      !(typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) &&
+      !(typeof raw === 'string' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)))
+    )
+      fail('Enter a whole number of at least 1 for maximum class size.', 422, 'INVALID_CLASS_SIZE');
+    return Number(raw);
+  };
+  router.put(
+    '/schools/:id/course-offerings/:offeringId/class-size',
+    requireWrites,
+    handle(async (req, res) => {
+      if (!classSizeField) fail('Class size changes are not enabled.', 503, 'CLASS_SIZE_DISABLED');
+      const acc = await api.acc(req, req.params.id, req.memberContact.id);
+      if (!ID.test(req.params.offeringId)) fail('Course offering not found.', 404, 'NOT_FOUND');
+      const offering = (await api.crm(req, 'TC_Course_Offering/' + req.params.offeringId + '?fields=Accreditation'))[0];
+      if (String(offering?.Accreditation?.id) !== String(acc.id)) fail('Course offering not found.', 404, 'NOT_FOUND');
+      const value = classSize(req.body?.maximumClassSize);
+      await api.crmUpdate(req, 'TC_Course_Offering', offering.id, { [classSizeField]: value });
+      res.json({ maximumClassSize: value });
+    }),
+  );
   const DELIVERY = ['Face to Face In the Classroom', 'Face to Face via Live Video Link', 'Online only', 'Other'];
   const ASSESS = [
     'Face to Face In the Classroom',
@@ -1104,7 +1152,7 @@ function registerSchoolRoutes(
       'TC_Course_Offering/search?criteria=' +
         esc('((Accreditation:equals:' + accId + ')and(Training_Centre:equals:' + venueId + '))') +
         '&fields=' +
-        esc('Course,Offering_Status'),
+        esc('Course,Offering_Status' + (classSizeField ? ',' + classSizeField : '')),
     );
   router.post(
     '/schools/:id/venues',
@@ -1116,6 +1164,11 @@ function registerSchoolRoutes(
       if (!a.Account?.id) fail('School account not found.', 409, 'ACCOUNT_REQUIRED');
       const body = req.body || {};
       const v = readVenue(body, await accreditedCourses(req, a.id));
+      // The maximum class size per chosen course, set up with the venue's offerings. Only with the class size setting on.
+      const sizes = {};
+      if (classSizeField && body.classSizes && typeof body.classSizes === 'object')
+        for (const courseId of v.courseIds)
+          if (Object.hasOwn(body.classSizes, courseId)) sizes[courseId] = classSize(body.classSizes[courseId]);
       const record = {
         Name: v.name,
         Email: v.email,
@@ -1183,8 +1236,14 @@ function registerSchoolRoutes(
       const have = await venueOfferings(req, a.id, venueId);
       const haveIds = new Set(have.map(o => String(o.Course?.id)));
       for (const courseId of v.courseIds) {
-        if (haveIds.has(courseId)) continue;
+        if (haveIds.has(courseId)) {
+          const o = have.find(x => String(x.Course?.id) === courseId);
+          if (Object.hasOwn(sizes, courseId) && (o[classSizeField] ?? null) !== sizes[courseId])
+            await api.crmUpdate(req, 'TC_Course_Offering', o.id, { [classSizeField]: sizes[courseId] });
+          continue;
+        }
         await api.crmCreate(req, 'TC_Course_Offering', {
+          ...(Object.hasOwn(sizes, courseId) ? { [classSizeField]: sizes[courseId] } : {}),
           Name: v.name + ' - Course Offering',
           Course: { id: courseId },
           Training_Centre: { id: venueId },
