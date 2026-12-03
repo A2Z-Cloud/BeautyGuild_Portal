@@ -380,3 +380,120 @@ test('a staff payment link is off by default, needs the customer email, and keep
     LINKS,
   );
 });
+
+// ---- Renewals, checkout side (auto-renewals-spec.md, decisions D1, D8, section 8) ----
+const insurance = require('../src/insurance');
+
+test('the renewal rating route is off unless PORTAL_RENEWAL_RATING_ENABLED is true', async () => {
+  const w = newCustomer();
+  await withStaff(w, async ({ call }) => {
+    const r = await call('/staff/renewal/rate', { contactId: IDS.me, answers: {}, territory: 'uk' });
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, 'NOT_AVAILABLE');
+  });
+});
+
+test('the renewal rating route rates the answers it is sent exactly as a new quote would, and saves nothing', async () => {
+  const w = newCustomer();
+  const answers = { insSalon: false, insNonSalonEL: true, insNonSalonELTier: 1 };
+  const expected = insurance.calculateQuote(insurance.clean(answers), 'uk');
+  await withStaff(
+    w,
+    async ({ call }) => {
+      const r = await call('/staff/renewal/rate', { contactId: IDS.me, answers, territory: 'uk' });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.contact.id, IDS.me);
+      assert.equal(r.body.renewalPremiumPence, expected.totalPence);
+      assert.equal(r.body.quote.iptPence, expected.iptPence);
+      assert.equal(r.body.decision.overall, 'PASS');
+      assert.ok(r.body.calculatedOn);
+    },
+    { PORTAL_RENEWAL_RATING_ENABLED: 'true' },
+  );
+  assert.equal(w.crmPosts.length, 0, 'CRM stores the premium itself once it gets the figure back');
+  assert.equal(w.stripePosts.length, 0);
+});
+
+test('the renewal rating route flags the same STOP and REFER findings a new quote would', async () => {
+  const w = newCustomer();
+  await withStaff(
+    w,
+    async ({ call }) => {
+      const r = await call('/staff/renewal/rate', {
+        contactId: IDS.me,
+        answers: { insSalon: false, insNonSalonEL: true, insNonSalonELTier: 1 },
+        territory: 'Gibraltar',
+      });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.decision.overall, 'STOP');
+      assert.ok(r.body.decision.results.some(x => x.code === 'UNSUPPORTED_TERRITORY'));
+    },
+    { PORTAL_RENEWAL_RATING_ENABLED: 'true' },
+  );
+});
+
+// The hold hand-off needs its own fetchImpl: the world's fake Stripe has no /subscriptions/{id} update route.
+function withSubscriptionUpdates(w) {
+  const base = w.fetchImpl;
+  w.subscriptionPosts = [];
+  w.fetchImpl = async (url, init = {}) => {
+    url = String(url);
+    if (init.method === 'POST' && url.includes('/v1/subscriptions/')) {
+      const params = new URLSearchParams(init.body);
+      w.subscriptionPosts.push({ url, params });
+      return json({
+        id: url.split('/subscriptions/')[1],
+        pause_collection: params.get('pause_collection[behavior]') === 'void' ? { behavior: 'void' } : null,
+      });
+    }
+    return base(url, init);
+  };
+  return w;
+}
+
+test('the hold hand-off route is off unless PORTAL_RENEWAL_HOLD_ENABLED is true', async () => {
+  const w = newCustomer();
+  await withStaff(w, async ({ call }) => {
+    const r = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'sub_1', hold: true });
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, 'NOT_AVAILABLE');
+  });
+});
+
+test('the hold hand-off route pauses and resumes collection on the subscription it is given, and nothing is written to the CRM', async () => {
+  const w = withSubscriptionUpdates(newCustomer());
+  await withStaff(
+    w,
+    async ({ call }) => {
+      const paused = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'sub_abc123', hold: true });
+      assert.equal(paused.status, 200, JSON.stringify(paused.body));
+      assert.equal(paused.body.subscriptionId, 'sub_abc123');
+      assert.equal(paused.body.paused, true);
+      assert.equal(w.subscriptionPosts[0].params.get('pause_collection[behavior]'), 'void');
+
+      const resumed = await call('/staff/renewal/hold', {
+        contactId: IDS.me,
+        subscriptionId: 'sub_abc123',
+        hold: false,
+      });
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+      assert.equal(resumed.body.paused, false);
+      assert.equal(w.subscriptionPosts[1].params.get('pause_collection'), '');
+    },
+    { PORTAL_RENEWAL_HOLD_ENABLED: 'true' },
+  );
+  assert.equal(w.crmPosts.length, 0);
+});
+
+test('the hold hand-off route refuses anything that is not a Stripe subscription id', async () => {
+  const w = withSubscriptionUpdates(newCustomer());
+  await withStaff(
+    w,
+    async ({ call }) => {
+      const r = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'not-a-sub-id', hold: true });
+      assert.equal(r.status, 422);
+    },
+    { PORTAL_RENEWAL_HOLD_ENABLED: 'true' },
+  );
+  assert.equal(w.subscriptionPosts.length, 0);
+});

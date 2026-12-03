@@ -241,6 +241,9 @@ function createApp({
     exclusionFlags: config.floodExclusionFlags,
     foldMonthlyAdminFeeEnabled: config.foldMonthlyAdminFeeEnabled,
     autoRenewOptOut: config.autoRenewOptOut,
+    renewalBillingEnabled: config.renewalBillingEnabled,
+    renewalRatingEnabled: config.renewalRatingEnabled,
+    renewalHoldEnabled: config.renewalHoldEnabled,
     fetchImpl,
     now,
   });

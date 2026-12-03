@@ -667,6 +667,60 @@ test('with PORTAL_FOLD_MONTHLY_ADMIN_FEE on, the admin fee folds into the member
     { PORTAL_FOLD_MONTHLY_ADMIN_FEE: 'true' },
   );
 });
+test('with the renewal billing switch off (the default), a monthly plan sets neither a billing anchor nor cancel_at', async () => {
+  const w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, billing: 'monthly' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      assert.equal(p.get('subscription_data[billing_cycle_anchor]'), null);
+      assert.equal(p.get('subscription_data[cancel_at]'), null);
+    },
+    MEM_ENV,
+  );
+});
+test('with the renewal billing switch on, a monthly plan starting today ends after the twelfth payment but has no billing anchor (D3)', async () => {
+  const w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, billing: 'monthly' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      assert.equal(p.get('subscription_data[billing_cycle_anchor]'), null, 'Stripe anchors on the moment of payment');
+      const today = new Date().toISOString().slice(0, 10);
+      const yearEnd = start => {
+        const d = new Date(start + 'T00:00:00Z');
+        d.setUTCFullYear(d.getUTCFullYear() + 1);
+        return Math.floor(d.getTime() / 1000);
+      };
+      assert.equal(p.get('subscription_data[cancel_at]'), String(yearEnd(today)));
+    },
+    { ...MEM_ENV, PORTAL_RENEWAL_BILLING_ENABLED: 'true' },
+  );
+});
+test('with the renewal billing switch on, a membership with insurance started up to 30 days ahead anchors billing on that date and ends 12 payments later (D2, D3)', async () => {
+  const w = world({ priceOverride: RECURRING });
+  await withApp(
+    w,
+    async ({ post }) => {
+      const dayFrom = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const start = dayFrom(30);
+      const r = await post({ ...INSURED(), billing: 'monthly', start });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      const anchor = Math.floor(new Date(start + 'T00:00:00Z').getTime() / 1000);
+      const d = new Date(start + 'T00:00:00Z');
+      d.setUTCFullYear(d.getUTCFullYear() + 1);
+      assert.equal(p.get('subscription_data[billing_cycle_anchor]'), String(anchor));
+      assert.equal(p.get('subscription_data[proration_behavior]'), 'none');
+      assert.equal(p.get('subscription_data[cancel_at]'), String(Math.floor(d.getTime() / 1000)));
+    },
+    { ...MEM_ENV, PORTAL_RENEWAL_BILLING_ENABLED: 'true' },
+  );
+});
 test('the auto-renewal opt-out travels in membership metadata for Creator, since membership has no direct CRM write here', async () => {
   const { CONSENT_TEXT_VERSION } = require('../src/autoRenewText');
   // Switch off (the default): nothing is sent, even if the member somehow ticked the box.
