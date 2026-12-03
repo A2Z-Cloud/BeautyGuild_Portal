@@ -158,6 +158,36 @@ test('school verification view withholds the Account code until Account.Status i
     );
   }
 });
+test('school verification view withholds a renamed code field while the switch is off', async () => {
+  let accountRead = false;
+  await withServer(
+    {
+      config: loadConfig({
+        PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+        PUBLIC_SCHOOL_REGISTRATION_MODULE: 'Accounts',
+        PUBLIC_SCHOOL_REGISTRATION_FIELD: 'School_Code',
+        SCHOOL_REGISTRATION_CODE_FIELD: 'School_Code',
+      }),
+      fetchImpl: async url => {
+        if (String(url).includes('Accounts/201')) accountRead = true;
+        return {
+          status: 200,
+          ok: true,
+          json: async () =>
+            String(url).includes('Accounts/201')
+              ? { data: [{ id: '201', Status: 'Unverified', School_Code: 'Grace Beauty Academy' }] }
+              : upstream(url),
+        };
+      },
+    },
+    async call => {
+      const result = await call('/portal/management/schools/1011174000000000301/verification');
+      assert.equal(result.status, 200);
+      assert.equal(result.body.school.registrationNumber, null);
+      assert.equal(accountRead, false);
+    },
+  );
+});
 test('invoice mapping follows V1 Creator data fields', () => {
   assert.deepEqual(
     mapInvoice({

@@ -91,6 +91,42 @@ test('Registration_Code field mapping alone does not enable public lookup', asyn
     async get => assert.equal((await get('/public/verify/12345')).status, 503),
   );
 });
+test('a renamed registration code field still fails closed while the switch is off', async () => {
+  await withServer(
+    {
+      config: config({
+        PUBLIC_SCHOOL_REGISTRATION_FIELD: 'School_Code',
+        SCHOOL_REGISTRATION_CODE_FIELD: 'School_Code',
+      }),
+      getCrmHeaders: async () => {
+        throw Error('should not query CRM');
+      },
+    },
+    async get => assert.equal((await get('/public/verify/12345')).status, 503),
+  );
+});
+test('with the switch off, a field that is not the code field behaves as before', async () => {
+  await withServer({ config: config({ SCHOOL_REGISTRATION_CODE_FIELD: 'School_Code' }) }, async get =>
+    assert.equal((await get('/public/verify/12345')).status, 200),
+  );
+});
+test('registration code switch on with a module other than Accounts refuses every lookup with 503', async () => {
+  for (const module of ['Training_Centres', 'Training_Centre_Accred']) {
+    await withServer(
+      {
+        config: config({ SCHOOL_REGISTRATION_CODE_ENABLED: 'true', PUBLIC_SCHOOL_REGISTRATION_MODULE: module }),
+        getCrmHeaders: async () => {
+          throw Error('should not query CRM');
+        },
+      },
+      async get => {
+        const r = await get('/public/verify/12345');
+        assert.equal(r.status, 503);
+        assert.equal(r.body.code, 'REGISTRATION_CODE_MISCONFIGURED');
+      },
+    );
+  }
+});
 test('registration code stays hidden until the account is Verified when the new gate is enabled', async () => {
   const gated = config({ SCHOOL_REGISTRATION_CODE_ENABLED: 'true' });
   for (const [status, expected] of [

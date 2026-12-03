@@ -3,7 +3,7 @@ const express = require('express');
 const { HttpError } = require('./errors');
 const { resolveContact } = require('./records');
 const { isPaidStatus, isPayableAccreditation } = require('./catalogue');
-const { assess } = require('./publicSchoolVerification');
+const { assess, isRegistrationCodeField } = require('./publicSchoolVerification');
 const { FACILITY_FIELDS } = require('./facilities');
 const { findSchoolPageUrl } = require('./wordpress');
 const { phoneIssue } = require('./phone');
@@ -718,7 +718,11 @@ function registerSchoolRoutes(
         const field = config.schoolRegistrationField;
         if (
           field &&
-          (field !== 'Registration_Code' || config.schoolRegistrationCodeEnabled) &&
+          !isRegistrationCodeField(
+            field,
+            config.schoolRegistrationCodeField ?? 'Registration_Code',
+            config.schoolRegistrationCodeEnabled,
+          ) &&
           /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field) &&
           (!config.schoolRegistrationCodeEnabled || config.schoolRegistrationModule === 'Accounts')
         ) {

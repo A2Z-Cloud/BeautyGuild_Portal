@@ -76,6 +76,19 @@ function assess(rows, today, activeStatus = 'Verified') {
   };
 }
 
+// True when the configured registration field is the registration code field while its switch is off: the caller fails closed.
+// Keyed off the code field setting, not a literal name, so a renamed field is still protected.
+function isRegistrationCodeField(field, codeField, codeEnabled) {
+  const code = String(codeField || '').trim();
+  return (
+    !codeEnabled &&
+    !!code &&
+    String(field || '')
+      .trim()
+      .toLowerCase() === code.toLowerCase()
+  );
+}
+
 function registerPublicSchoolVerification(
   app,
   {
@@ -83,6 +96,7 @@ function registerPublicSchoolVerification(
     registrationModule = 'Accounts',
     registrationField = '',
     registrationCodeEnabled = false,
+    registrationCodeField = 'Registration_Code',
     activeStatus = 'Verified',
     getCrmHeaders,
     crmApiDomain,
@@ -97,9 +111,15 @@ function registerPublicSchoolVerification(
   const unavailable = () =>
     new HttpError(503, 'VERIFICATION_UNAVAILABLE', 'School verification is temporarily unavailable.');
   router.use((req, res, next) => {
+    // The registration code is shown only once the school is Verified, which is checked on the Account. With the switch on and
+    // another module configured, every lookup would miss, so refuse with a clear code instead.
+    if (enabled && registrationCodeEnabled && registrationModule !== 'Accounts')
+      return next(
+        new HttpError(503, 'REGISTRATION_CODE_MISCONFIGURED', 'School verification is temporarily unavailable.'),
+      );
     if (
       !enabled ||
-      (registrationField === 'Registration_Code' && !registrationCodeEnabled) ||
+      isRegistrationCodeField(registrationField, registrationCodeField, registrationCodeEnabled) ||
       !['Accounts', 'Training_Centres', 'Training_Centre_Accred'].includes(registrationModule) ||
       !FIELD_RE.test(registrationField) ||
       !String(activeStatus).trim()
@@ -169,7 +189,7 @@ function registerPublicSchoolVerification(
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (matches.length !== 1) throw unavailable();
       const school = matches[0];
-      if (registrationCodeEnabled && (!accountSource || toStatus(school.Status) !== 'verified'))
+      if (registrationCodeEnabled && toStatus(school.Status) !== 'verified')
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
       if (accredSource && !ISSUED.has(toStatus(school.Accreditation_Status)))
         throw new HttpError(404, 'SCHOOL_NOT_FOUND', 'No school was found for this registration number.');
@@ -200,4 +220,4 @@ function registerPublicSchoolVerification(
   });
   app.use('/public/verify', router);
 }
-module.exports = { registerPublicSchoolVerification, assess, REGISTRATION_RE, safeDate };
+module.exports = { registerPublicSchoolVerification, assess, isRegistrationCodeField, REGISTRATION_RE, safeDate };
