@@ -41,6 +41,9 @@ const recordReq = path =>
 const registerOn = recordsOn && import.meta.env.VITE_PORTAL_REGISTER === 'true';
 const registerWritesOn = registerOn && import.meta.env.VITE_PORTAL_REGISTER_WRITES === 'true';
 const registerHttp = registerOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
+const businessOn = registerOn && import.meta.env.VITE_PORTAL_BUSINESS_LISTINGS === 'true';
+const businessWritesOn = businessOn && import.meta.env.VITE_PORTAL_BUSINESS_LISTING_WRITES === 'true';
+const businessHttp = businessOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const billingOn =
   integrationConfig.baseConfigured && integrationConfig.catalystAuth && import.meta.env.VITE_PORTAL_BILLING === 'true';
 // Signed-out visitors can price a membership (no account, no CRM access); the server also has to have PUBLIC_QUOTES_ENABLED on.
@@ -86,6 +89,8 @@ export const INTEGRATIONS = Object.freeze({
   dashboardStages: recordsOn && import.meta.env.VITE_PORTAL_DASHBOARD_STAGES === 'true',
   professionalRegister: registerOn,
   registerWrites: registerWritesOn,
+  businessListings: businessOn,
+  businessListingWrites: businessWritesOn,
   // The member's own contact preferences and phone and address (function PORTAL_PROFILE_ENABLED).
   profile: profileOn,
   crmDrafts: draftsOn,
@@ -157,6 +162,16 @@ export const portalApi = Object.freeze({
     registerWritesOn
       ? registerHttp('/portal/register/activate', { method: 'POST' })
       : unavailable('Register activation'),
+  listMyBusinesses: async () =>
+    businessHttp ? (await businessHttp('/portal/business')).listings : unavailable('Business listings'),
+  createMyBusiness: async fields =>
+    businessWritesOn
+      ? businessHttp('/portal/business', { method: 'POST', body: fields })
+      : unavailable('Business changes'),
+  updateMyBusiness: async (id, fields) =>
+    businessWritesOn
+      ? businessHttp('/portal/business/' + encodeURIComponent(id), { method: 'PUT', body: fields })
+      : unavailable('Business changes'),
   listSchools: async () => (await schoolReq('/schools')).schools,
   getSchoolSection: async (id, section) =>
     schoolReq('/schools/' + encodeURIComponent(id) + '/' + encodeURIComponent(section)),

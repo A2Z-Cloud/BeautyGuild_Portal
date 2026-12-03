@@ -49,6 +49,12 @@ function loadConfig(env = process.env) {
     recordsEnabled: env.PORTAL_RECORDS_ENABLED === 'true',
     registerEnabled: env.PORTAL_REGISTER_ENABLED === 'true',
     registerWritesEnabled: env.PORTAL_REGISTER_WRITES_ENABLED === 'true',
+    businessListingsEnabled: env.PORTAL_BUSINESS_LISTINGS_ENABLED === 'true',
+    businessListingWritesEnabled: env.PORTAL_BUSINESS_LISTING_WRITES_ENABLED === 'true',
+    businessListingModule:
+      env.PORTAL_BUSINESS_LISTING_MODULE && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_BUSINESS_LISTING_MODULE)
+        ? env.PORTAL_BUSINESS_LISTING_MODULE
+        : '',
     // Register_Entries is proposed in PR #170. Require an explicit Development CRM mapping.
     registerModule:
       env.PORTAL_REGISTER_MODULE && /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_REGISTER_MODULE)

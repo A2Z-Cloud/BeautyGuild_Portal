@@ -4,6 +4,7 @@ import { insuranceRedirect } from './combinedFlow.js';
 import PortalView from './PortalView.jsx';
 import Dashboard from './Dashboard.jsx';
 import MyRegistration from './MyRegistration.jsx';
+import MyBusiness from './MyBusiness.jsx';
 import ServiceHome from './ServiceHome.jsx';
 import { Journey } from './Journey.jsx';
 import { Records, RecordDetail } from './Records.jsx';
@@ -151,6 +152,7 @@ export default function App() {
           <Route path="/checkout-preview/:kind" element={<PaymentPreview />} />
           <Route path="/account" element={<AccountManagement />} />
           <Route path="/my-registration" element={<MyRegistration />} />
+          <Route path="/my-business" element={<MyBusiness />} />
           <Route path="/gti-courses" element={<GtiCourses />} />
           <Route path="/my-profile" element={<Navigate to="/account" replace />} />
           <Route path="/help" element={<NotReady area="Help and support" />} />

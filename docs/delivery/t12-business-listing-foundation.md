@@ -1,0 +1,7 @@
+# T12 My business listing foundation
+
+This PR adds a separately switched-off basic business listing API and screen. A listing is owned through the signed-in Contact's register entry. The member may create or edit only business name, about text, public email, Instagram, Facebook, delivery modes and areas covered. Staff unpublish, listing level and paid-only fields are read-only. An attempted API write of any extra field is rejected. No website publication or payment is performed.
+
+The proposed `Business_Listings` and `Register_Entries` modules must be mapped explicitly with `PORTAL_BUSINESS_LISTING_MODULE` and `PORTAL_REGISTER_MODULE`; the backend read needs `PORTAL_BUSINESS_LISTINGS_ENABLED`, and writes separately need `PORTAL_BUSINESS_LISTING_WRITES_ENABLED`. The client requires matching `VITE_PORTAL_BUSINESS_LISTINGS` and `VITE_PORTAL_BUSINESS_LISTING_WRITES`. All switches are off or empty by default. Confirm fields, picklists, ownership and write permissions with fake CRM tests first, then Development CRM before activation.
+
+Treatment rows and IDs, custom treatment limits, team consent and membership checks, address/map rules, images, opening hours and the website feed depend on PR #170's open questions and the Directory Specification. Enhanced listing Checkout is blocked by the Guild price, term, territory eligibility and Creator invoice contract; no SKU or price is assumed. The Dashboard Register tile and stage subgroups depend on T9 and CRM stage computation. The screen states that directory selection does not establish insurance cover.

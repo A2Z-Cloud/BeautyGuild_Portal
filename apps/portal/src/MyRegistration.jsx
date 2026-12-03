@@ -72,6 +72,11 @@ export default function MyRegistration() {
                 </div>
               </dl>
               {view.note && <p>{view.note}</p>}
+              {INTEGRATIONS.businessListings && (
+                <p>
+                  <Link to="/my-business">Manage my business listings</Link>
+                </p>
+              )}
             </>
           ) : (
             <>
