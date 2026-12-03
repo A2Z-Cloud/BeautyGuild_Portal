@@ -4,6 +4,7 @@
 // Premiums are computed, not catalogue prices, so checkout lines use inline price_data. Everything
 // the browser sends is cleaned into a fixed shape first (clean), and nothing it says about price,
 // route or eligibility is trusted: the server rates and rules on the cleaned answers only.
+const { territoryOf, offersFullJourney } = require('./territory');
 const IPT_RATE = 0.12;
 const TREATMENT_EXTENSIONS = Object.freeze([
   {
@@ -180,22 +181,9 @@ const salonMedMal = turnover => {
   const t = Number(turnover || 0);
   return t <= 100000 ? 75 : t <= 175000 ? 100 : t <= 250000 ? 150 : null;
 };
-function territory(country) {
-  const c = String(country || '')
-    .trim()
-    .toLowerCase();
-  if (
-    !c ||
-    c === 'united kingdom' ||
-    c === 'uk' ||
-    c === 'great britain' ||
-    ['england', 'scotland', 'wales', 'northern ireland'].includes(c)
-  )
-    return 'uk';
-  if (c.includes('channel island') || c === 'jersey' || c === 'guernsey') return 'ci';
-  if (c === 'isle of man') return 'iom';
-  return 'other';
-}
+// uk, ci and iom are supported for online insurance (decision D7); gi and international are not (decisions D3, D4) -
+// Gibraltar and International members join without insurance, so this function never needs to rate them.
+const territory = territoryOf;
 const personName = p => (p.firstName + ' ' + p.lastName).trim();
 const propertyRequired = ins =>
   ins.insRoute === 'salon' &&
@@ -312,7 +300,7 @@ function calculateQuote(ins) {
 function evaluateRules(ins, country, { complete = false } = {}) {
   const results = [];
   const push = (status, code, customerMessage) => results.push({ status, code, customerMessage });
-  if (territory(country) === 'other')
+  if (!offersFullJourney(territory(country)))
     push('STOP', 'UNSUPPORTED_TERRITORY', 'We cannot complete an online quotation for this territory.');
   if (namedPeople(ins).length > 4)
     push(

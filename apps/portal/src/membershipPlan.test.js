@@ -12,7 +12,6 @@ import {
   aboutYouErrors,
   answersRequest,
   fieldsOf,
-  inUkGroup,
   insuranceStepErrors,
   outcomeText,
   planFor,
@@ -23,6 +22,7 @@ import {
   toggleBranchChoice,
   ukOnce,
 } from './membershipPlan.js';
+import { hasFullJourney, offersFullJourney, territoryOf } from './territory.js';
 import { INSURANCE_STEPS } from './insuranceInputs.js';
 import { HELP_TEXTS } from './membershipText.js';
 
@@ -43,6 +43,8 @@ const COUNTRIES = [
   'Ireland',
   'France',
   'Other',
+  'Gibraltar',
+  'Channel Islands',
 ];
 
 test('the plan agrees with the server decision for every country, answer and way of working', () => {
@@ -73,9 +75,9 @@ test('the plan agrees with the server decision for every country, answer and way
         }
       }
 });
-test("the placeholder message and the UK group are the server's", () => {
+test("the placeholder message and the territory rule are the server's", () => {
   assert.equal(INTERNATIONAL_NO_INSURANCE_TEXT, server.INTERNATIONAL_NO_INSURANCE_TEXT);
-  for (const c of COUNTRIES) assert.equal(inUkGroup(c), server.inUkGroup(c), c);
+  for (const c of COUNTRIES) assert.equal(hasFullJourney(c), offersFullJourney(territoryOf(c)), c);
   assert.deepEqual(WORKING_OPTIONS.map(o => o.value).sort(), Object.keys(server.WORKING).sort());
 });
 test('steps before and after the answers', () => {
@@ -156,7 +158,7 @@ test('England, Scotland, Wales and Northern Ireland are the United Kingdom in th
   for (const c of ['England', 'scotland', 'Wales', 'Northern Ireland']) assert.equal(ukOnce(c), 'United Kingdom');
   assert.equal(ukOnce('France'), 'France');
   assert.equal(ukOnce(''), '');
-  assert.equal(inUkGroup(ukOnce('England')), true);
+  assert.equal(hasFullJourney(ukOnce('England')), true);
 });
 test('no journey has a Membership details step: the start date and the pay choice moved (Guild, UAT round 2)', () => {
   assert.equal(STEPS_SIMPLE.includes('membership_details'), false);
@@ -190,5 +192,5 @@ test('outcome text is given only once the level is known', () => {
     /Associate member, without insurance/,
   );
   assert.match(outcomeText(planFor({ country: 'England', insuranceRequired: 'yes', working: 'insSalon' })), /Salon/);
-  assert.equal(outcomeText(planFor({ country: 'Jersey' })), INTERNATIONAL_NO_INSURANCE_TEXT);
+  assert.equal(outcomeText(planFor({ country: 'France' })), INTERNATIONAL_NO_INSURANCE_TEXT);
 });

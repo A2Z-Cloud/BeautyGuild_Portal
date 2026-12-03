@@ -57,7 +57,7 @@ test('outside the UK is International: the MEM-INTL-Y price, no insurance, the m
     q.lines.some(l => l.name === 'International Member membership (annual)'),
     JSON.stringify(q.lines),
   );
-  const monthly = await quoteOf(world({ unlinked: true }), asked({ country: 'Jersey' }, { billing: 'monthly' }));
+  const monthly = await quoteOf(world({ unlinked: true }), asked({ country: 'France' }, { billing: 'monthly' }));
   assert.equal(monthly.status, 422);
   assert.equal(errorCode(monthly), 'BILLING_NOT_AVAILABLE');
 });

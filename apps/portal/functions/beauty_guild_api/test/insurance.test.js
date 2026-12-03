@@ -10,6 +10,7 @@ const {
   TREATMENT_EXTENSIONS,
   IPT_RATE,
 } = require('../src/insurance');
+const { offersFullJourney } = require('../src/territory');
 
 const DECL = ['no', 'no', 'no', 'no', 'no', 'yes', 'yes'];
 const CONFIRM = {
@@ -214,7 +215,7 @@ test('paying needs every declaration and confirmation answered; a quote does not
     'INCOMPLETE',
   );
 });
-test('UK nations and Crown dependencies are supported territories', () => {
+test('UK nations and Crown dependencies offer online insurance; Gibraltar and International do not (decisions D3, D4, D7)', () => {
   for (const c of [
     '',
     'United Kingdom',
@@ -226,8 +227,9 @@ test('UK nations and Crown dependencies are supported territories', () => {
     'Guernsey',
     'Isle of Man',
   ])
-    assert.notEqual(territory(c), 'other', c);
-  for (const c of ['France', 'Ireland', 'Other']) assert.equal(territory(c), 'other', c);
+    assert.equal(offersFullJourney(territory(c)), true, c);
+  for (const c of ['France', 'Ireland', 'Other', 'Gibraltar']) assert.equal(offersFullJourney(territory(c)), false, c);
+  assert.equal(territory('Gibraltar'), 'gi');
 });
 
 test('AL-INS-045: one salon passes, two or three refer, more than three stop', () => {

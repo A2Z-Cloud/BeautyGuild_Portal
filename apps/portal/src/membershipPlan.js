@@ -4,14 +4,7 @@
 // it against the server function for every row of the matrix so the two cannot drift.
 import { INSURANCE_STEPS, stopOf, visibleSteps } from './insuranceInputs.js';
 import { validate } from './logic.mjs';
-
-const UK_GROUP = ['united kingdom', 'uk', 'great britain', 'england', 'scotland', 'wales', 'northern ireland'];
-export const inUkGroup = country =>
-  UK_GROUP.includes(
-    String(country || '')
-      .trim()
-      .toLowerCase(),
-  );
+import { hasFullJourney } from './territory.js';
 
 // Placeholder wording until the Guild sends its own (same text as the server's INTERNATIONAL_NO_INSURANCE_TEXT).
 export const INTERNATIONAL_NO_INSURANCE_TEXT =
@@ -51,7 +44,7 @@ export const workingList = w => (Array.isArray(w) ? w : w ? [w] : []).map(String
 export function planFor({ country, insuranceRequired, working } = {}) {
   const none = { ready: false, level: null, insurance: false, steps: STEPS_SIMPLE, message: null };
   if (!String(country || '').trim()) return none;
-  if (!inUkGroup(country))
+  if (!hasFullJourney(country))
     return {
       ready: true,
       level: 'international',
@@ -76,8 +69,8 @@ export function planFor({ country, insuranceRequired, working } = {}) {
 // The `answers` the server decides from. Insurance required is sent only where it matters, and how you work only with insurance.
 export function answersRequest({ country, insuranceRequired, working }) {
   const out = { country: String(country || '').trim() };
-  if (inUkGroup(country) && insuranceRequired) out.insuranceRequired = insuranceRequired;
-  if (inUkGroup(country) && insuranceRequired === 'yes' && workingList(working).length)
+  if (hasFullJourney(country) && insuranceRequired) out.insuranceRequired = insuranceRequired;
+  if (hasFullJourney(country) && insuranceRequired === 'yes' && workingList(working).length)
     out.working = workingList(working);
   return out;
 }
@@ -111,7 +104,7 @@ export function insuranceStepErrors(key, values) {
 export function aboutYouErrors({ country, insuranceRequired, interests }, { askInsurance = true } = {}) {
   const errors = {};
   if (!String(country || '').trim()) errors.country = 'Choose where you are based.';
-  else if (askInsurance && inUkGroup(country) && !insuranceRequired)
+  else if (askInsurance && hasFullJourney(country) && !insuranceRequired)
     errors.insuranceRequired = 'Tell us whether you require insurance.';
   if (!Array.isArray(interests) || !interests.length) errors.interests = 'Choose at least one interest.';
   return errors;

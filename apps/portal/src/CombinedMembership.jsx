@@ -41,7 +41,6 @@ import {
   answersRequest,
   defaultBranch,
   extrasErrors,
-  inUkGroup,
   insuranceStepErrors,
   isInsuranceStep,
   outcomeText,
@@ -52,6 +51,7 @@ import {
   ukOnce,
   workingList,
 } from './membershipPlan.js';
+import { hasFullJourney } from './territory.js';
 
 const ADDONS = [
   ['bundle', 'Membership bundle'],
@@ -557,8 +557,10 @@ export default function CombinedMembership() {
                         </small>
                       )}
                     </fieldset>
-                    {f.country && !inUkGroup(f.country) && <Notice title="International membership">{outcome}</Notice>}
-                    {inUkGroup(f.country) && !upgrading && (
+                    {f.country && !hasFullJourney(f.country) && (
+                      <Notice title="International membership">{outcome}</Notice>
+                    )}
+                    {hasFullJourney(f.country) && !upgrading && (
                       <fieldset className="buy-fieldset">
                         <legend>Do you require insurance?</legend>
                         <p className="muted">{INSURANCE_TEXT}</p>
@@ -598,7 +600,7 @@ export default function CombinedMembership() {
                         )}
                       </fieldset>
                     )}
-                    {inUkGroup(f.country) && !upgrading && f.insuranceRequired === 'yes' && (
+                    {hasFullJourney(f.country) && !upgrading && f.insuranceRequired === 'yes' && (
                       <div className="field">
                         <label htmlFor="start">Start date</label>
                         <input
@@ -612,7 +614,7 @@ export default function CombinedMembership() {
                         <small>{startDateText(START_WINDOW_DAYS, true)}</small>
                       </div>
                     )}
-                    {inUkGroup(f.country) && outcome && plan.level === 'associate' && (
+                    {hasFullJourney(f.country) && outcome && plan.level === 'associate' && (
                       <p className="muted">{outcome}</p>
                     )}
                   </section>
