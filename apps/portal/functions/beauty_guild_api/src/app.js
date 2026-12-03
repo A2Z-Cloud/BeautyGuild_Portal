@@ -7,6 +7,7 @@ const { createRateLimiter, clientKey } = require('./rateLimit');
 const { registerRecordRoutes, createCrmClient } = require('./records');
 const { registerProfessionalRegisterRoutes } = require('./professionalRegister');
 const { registerBusinessListingRoutes } = require('./businessListings');
+const { registerRenewalAccountRoutes } = require('./renewalAccount');
 const { registerProfileRoutes } = require('./profile');
 const { registerAutoRenewRoutes } = require('./autoRenew');
 const { registerCheckoutRoutes } = require('./checkout');
@@ -227,6 +228,13 @@ function createApp({
     entryModule: config.registerModule,
     module: config.businessListingModule,
     maxListings: config.registerMaxListings,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain: config.crmApiDomain,
+    fetchImpl,
+  });
+  registerRenewalAccountRoutes(app, {
+    enabled: config.recordsEnabled && config.renewalAccountEnabled,
     getCurrentUser,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,

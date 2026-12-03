@@ -1,0 +1,9 @@
+# T11 renewal account foundation
+
+This branch provides a read-only, switched-off account section. It reads the signed-in Contact's current membership (the same `activeMembership` rule K11 uses) and first in-force insurance policy (K11's `POLICY_NOT_IN_FORCE` rule), so drafts, quotes, referred and lapsed records never show, and displays only known plan facts. It does not read `Auto_Renew` or `Renewal_Status`: the auto-renewal preference is shown from K11's `GET /portal/auto-renew` (picklist `Yes`/`No`, field name from `PORTAL_AUTO_RENEW_FIELD`) when `VITE_PORTAL_AUTO_RENEW` is on, and K11 stays the only write path. `Membership_Subscription_Type` and `Next_Payment_Date` on Deals are still proposals to verify in Development. Unknown values stay unknown. No instalment count, outstanding balance or payment history is calculated from a rolling subscription or a list price.
+
+Activation requires both `PORTAL_RECORDS_ENABLED=true` and `PORTAL_RENEWAL_ACCOUNT_ENABLED=true` in the function, plus `VITE_PORTAL_RECORDS=true` and `VITE_PORTAL_RENEWAL_ACCOUNT=true` in the client. These switches remain off.
+
+The preference toggle, masked payment method and update route, exact payment history, fixed-term balance and annual/monthly switching depend on K12 and Creator agreeing a versioned, owner-checked read/write contract. The write path must preserve monthly instalments when auto-renewal is turned off and must check recurring authority before turning it on. The portal must not estimate a balance or change Stripe subscriptions directly from this view.
+
+Before activation: verify the CRM field names and their values; agree the K12/Creator contract for subscription id, term end, next invoice, settled/failed payments, refund handling, instalment schedule, balance, payment method and preference writes; test annual and monthly plans with Stripe test clocks. Compliance must sign off the opt-out wording.

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { portalApi, INTEGRATIONS } from '../services/api.js';
 import { ContactDetails, ContactPreferences } from '../AccountProfile.jsx';
 import { signupCopy } from '../returnRoutes.js';
+import { RenewalAccount } from '../RenewalAccount.jsx';
 
 export function CatalystSignIn({ returnTo = '/' }) {
   const [status, setStatus] = useState('loading');
@@ -198,6 +199,7 @@ export function CatalystAccountOverview() {
               </span>
             </div>
           )}
+          {INTEGRATIONS.renewalAccount && <RenewalAccount />}
           <section className="account-password" aria-labelledby="password-heading">
             <h3 id="password-heading">Password</h3>
             <p>We will email a link to {result.user.email || 'your email address'} so you can choose a new password.</p>
