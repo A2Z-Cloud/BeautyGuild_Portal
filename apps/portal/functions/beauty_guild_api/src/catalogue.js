@@ -22,6 +22,15 @@ const { territoryOf } = require('./territory');
 const NO_VAT_TERRITORIES = new Set(['ci', 'gi', 'international']);
 const vatTreatmentFor = country => (NO_VAT_TERRITORIES.has(territoryOf(country)) ? 'none' : 'standard');
 
+// KNOWN GAP (flagged, not yet resolved): the `territory` metadata key this enables pushes the largest realistic
+// purchase (full membership + address + branch + add-ons + insurance with a named employee, monthly) to 51 filled
+// Stripe metadata keys, one over Stripe's 50-key limit. vat_treatment was folded into `territory` (Creator derives
+// it from the territory table) to recover one key, but one more is still needed. Closing it means dropping or
+// consolidating an existing key Creator reads, which needs the Creator developer's sign-off (their invoice-posting
+// code is not in this repo - see spec section 7, C4). See test/checkout.test.js and test/metadata-contract.test.js
+// for the exact scenario this fails on. Do not silently weaken fitToStripeLimit's zero-amount check to paper over
+// this: a dropped non-zero `_amount_net` would be read by Creator as `0.00`, a real VAT misstatement.
+
 const ID = /^\d{10,25}$/;
 // How far ahead a start date may be, per service (UAT AL-INS-001). The same limit is used by the date pickers.
 const START_WINDOW_DAYS = Object.freeze({ membership: 30, insurance: 30 });
@@ -544,7 +553,8 @@ SERVICES.insurance = {
     if (held.some(p => !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()))) throw ONE_POLICY();
     const { start, end } = resolveStart(input.start, 'insurance');
     const ins = await insuranceLines({ req, contact, input, member, risk, start, end });
-    const vatTreatment = vatTreatmentFor(input.country);
+    const territory = territoryOf(input.country),
+      vatTreatment = vatTreatmentFor(input.country);
     return {
       renews: true,
       lines: [],
@@ -564,6 +574,7 @@ SERVICES.insurance = {
         membership_deal_id: member?.id || '',
         membership_profile_id: member?.profileId || '',
         name,
+        territory,
         insurance_requested: 'true',
         ...ins.metadata(insuranceIds, fees),
         total_amount: total,
@@ -580,7 +591,8 @@ SERVICES.membership = {
   async prepare({ req, crm, contact, input, user, risk, discounts, upgradeCredit = null }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
-    const vatTreatment = vatTreatmentFor(input.country);
+    const territory = territoryOf(input.country),
+      vatTreatment = vatTreatmentFor(input.country);
     // International is never chosen: only the combined flow's decision (membershipDecision.js) produces it.
     if (level === 'international' && !input.decision)
       bad('International membership has no fixed price. Please contact the Guild to join.');
@@ -718,6 +730,7 @@ SERVICES.membership = {
           name,
           ...detailsMeta(input),
           membership_level: level,
+          territory,
           primary_branch: branch,
           secondary_branches: secondary.join(','),
           addons: JSON.stringify(addons),

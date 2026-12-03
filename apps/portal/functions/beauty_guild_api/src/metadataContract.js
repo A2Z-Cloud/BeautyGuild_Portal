@@ -29,6 +29,8 @@ const DESCRIPTIONS = {
   change_type: '`new`, `renewal` or `upgrade` for a purchase; `mta` for a change to a current membership.',
   membership_level:
     '`associate`, `full_non_salon` or `full_salon`, and from the combined flow `international` (a member based outside the UK, price `MEM-INTL-Y`, no insurance).',
+  territory:
+    '`uk`, `ci` (Channel Islands), `iom` (Isle of Man), `gi` (Gibraltar) or `international`, from the country given (territory-ipt-vat-spec.md). VAT treatment is not sent separately (Stripe key budget): it follows from territory, `standard` (as today) for `uk` and `iom`, `none` (no VAT inside the gross price) for `ci`, `gi` and `international`.',
   primary_branch: 'The main branch: `beauty`, `holistic`, `nails` or `hair`.',
   secondary_branches: 'Comma separated additional branches. Empty if none.',
   addons: 'JSON of the add-on quantities, for example `{"badge":1}`. `{}` if none.',
@@ -124,6 +126,7 @@ const MEMBERSHIP_CORE = [
   'previous_membership_id',
   'change_type',
   'membership_level',
+  'territory',
   'primary_branch',
   'secondary_branches',
   'addons',
@@ -195,6 +198,7 @@ const SESSION_TYPES = {
       'entry_point',
       'membership_deal_id',
       'membership_profile_id',
+      'territory',
       'insurance_requested',
       ...INSURANCE_CORE,
     ],

@@ -20,6 +20,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `previous_membership_id` | always | The Deal being renewed or upgraded. Empty for a new membership. |
 | `change_type` | always | `new`, `renewal` or `upgrade` for a purchase; `mta` for a change to a current membership. |
 | `membership_level` | always | `associate`, `full_non_salon` or `full_salon`, and from the combined flow `international` (a member based outside the UK, price `MEM-INTL-Y`, no insurance). |
+| `territory` | always | `uk`, `ci` (Channel Islands), `iom` (Isle of Man), `gi` (Gibraltar) or `international`, from the country given (territory-ipt-vat-spec.md). VAT treatment is not sent separately (Stripe key budget): it follows from territory, `standard` (as today) for `uk` and `iom`, `none` (no VAT inside the gross price) for `ci`, `gi` and `international`. |
 | `primary_branch` | always | The main branch: `beauty`, `holistic`, `nails` or `hair`. |
 | `secondary_branches` | always | Comma separated additional branches. Empty if none. |
 | `addons` | always | JSON of the add-on quantities, for example `{"badge":1}`. `{}` if none. |
@@ -72,6 +73,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `previous_membership_id` | always | The Deal being renewed or upgraded. Empty for a new membership. |
 | `change_type` | always | `new`, `renewal` or `upgrade` for a purchase; `mta` for a change to a current membership. |
 | `membership_level` | always | `associate`, `full_non_salon` or `full_salon`, and from the combined flow `international` (a member based outside the UK, price `MEM-INTL-Y`, no insurance). |
+| `territory` | always | `uk`, `ci` (Channel Islands), `iom` (Isle of Man), `gi` (Gibraltar) or `international`, from the country given (territory-ipt-vat-spec.md). VAT treatment is not sent separately (Stripe key budget): it follows from territory, `standard` (as today) for `uk` and `iom`, `none` (no VAT inside the gross price) for `ci`, `gi` and `international`. |
 | `primary_branch` | always | The main branch: `beauty`, `holistic`, `nails` or `hair`. |
 | `secondary_branches` | always | Comma separated additional branches. Empty if none. |
 | `addons` | always | JSON of the add-on quantities, for example `{"badge":1}`. `{}` if none. |
@@ -126,6 +128,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. |
 | `membership_deal_id` | always | The member's current membership Deal. |
 | `membership_profile_id` | always | The member profile of the customer's current membership. Empty for a new member. |
+| `territory` | always | `uk`, `ci` (Channel Islands), `iom` (Isle of Man), `gi` (Gibraltar) or `international`, from the country given (territory-ipt-vat-spec.md). VAT treatment is not sent separately (Stripe key budget): it follows from territory, `standard` (as today) for `uk` and `iom`, `none` (no VAT inside the gross price) for `ci`, `gi` and `international`. |
 | `insurance_requested` | always | `true` if insurance is part of this purchase. |
 | `insurance_start_date` | always | The policy start date (yyyy-mm-dd). |
 | `insurance_end_date` | always | The policy end date (yyyy-mm-dd). |
