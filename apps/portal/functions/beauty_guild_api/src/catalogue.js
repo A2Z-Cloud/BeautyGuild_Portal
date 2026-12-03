@@ -13,6 +13,7 @@ const insurance = require('./insurance');
 const { NOT_DUE } = require('./discounts');
 const { memberTypeOf } = require('./voucherAdapter');
 const { territoryOf } = require('./territory');
+const { CONSENT_TEXT_VERSION } = require('./autoRenewText');
 
 // No VAT inside the price for the Channel Islands, Gibraltar and International (territory-ipt-vat-spec.md, D1, D3, D4);
 // VAT as the UK for the Isle of Man (D2) and the UK itself. Used only for a new purchase, where the member's current
@@ -381,7 +382,20 @@ async function joiningFeeInfo(req, crm, contactId, start) {
 // Insurance is rated here, not read from Stripe: each cover row and the IPT become inline price_data lines.
 // Nothing is created in the CRM until the member pays (beforePay runs on checkout only, never on a quote),
 // and a quote that needs the Insurance team (REFER) or cannot be offered online (STOP) is never payable.
-async function insuranceLines({ req, contact, input, member, risk, exclusionFlags, start, end, monthly = false }) {
+async function insuranceLines({
+  req,
+  contact,
+  input,
+  member,
+  risk,
+  exclusionFlags,
+  autoRenewOptOut,
+  start,
+  end,
+  monthly = false,
+}) {
+  // Section 10 item 1: one checkbox, framed as opting out, unticked by default so auto-renewal stays on (D9) unless the member ticks it.
+  const renewOptOut = Boolean(autoRenewOptOut?.enabled && input.renewOptOut === 'yes');
   const country = String(input.country || '')
     .trim()
     .slice(0, 60);
@@ -455,6 +469,8 @@ async function insuranceLines({ req, contact, input, member, risk, exclusionFlag
         audits: screening.audits,
         frequency: monthly ? 'Monthly' : 'Annual',
         exclusionFlags,
+        autoRenewConfig: autoRenewOptOut,
+        renewOptOut,
         ...extra,
       }),
     // A REFER or STOP is recorded in the CRM for the Insurance team, never sent to Stripe (INCOMPLETE is the member's to fix).
@@ -546,7 +562,7 @@ const fullName = (contact, input) =>
 SERVICES.insurance = {
   title: 'Insurance',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, risk, exclusionFlags }) {
+  async prepare({ req, crm, contact, input, risk, exclusionFlags, autoRenewOptOut }) {
     if (!input.insurance) bad('Tell us about the cover you need.');
     if (!input.quote && input.accepted !== 'yes') bad('Please accept the Code of Ethics and terms to continue.');
     const name = fullName(contact, input);
@@ -562,7 +578,17 @@ SERVICES.insurance = {
     );
     if (held.some(p => !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()))) throw ONE_POLICY();
     const { start, end } = resolveStart(input.start, 'insurance');
-    const ins = await insuranceLines({ req, contact, input, member, risk, exclusionFlags, start, end });
+    const ins = await insuranceLines({
+      req,
+      contact,
+      input,
+      member,
+      risk,
+      exclusionFlags,
+      autoRenewOptOut,
+      start,
+      end,
+    });
     const territory = territoryOf(input.country),
       vatTreatment = vatTreatmentFor(input.country);
     return {
@@ -598,7 +624,18 @@ SERVICES.insurance = {
 SERVICES.membership = {
   title: 'Membership',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, user, risk, exclusionFlags, discounts, upgradeCredit = null }) {
+  async prepare({
+    req,
+    crm,
+    contact,
+    input,
+    user,
+    risk,
+    exclusionFlags,
+    autoRenewOptOut,
+    discounts,
+    upgradeCredit = null,
+  }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
     const territory = territoryOf(input.country),
@@ -692,6 +729,7 @@ SERVICES.membership = {
           member,
           risk,
           exclusionFlags,
+          autoRenewOptOut,
           start,
           end: expiry,
           monthly: billing === 'monthly',
@@ -750,6 +788,14 @@ SERVICES.membership = {
           name,
           ...detailsMeta(input),
           membership_level: level,
+          // Membership has no direct CRM write here (Creator's webhook writes the Deal after payment), unlike insurance,
+          // so the opt-out choice travels in metadata for Creator to apply, matching how Territory travels ahead of CRM Phase 2.
+          ...(autoRenewOptOut?.enabled
+            ? {
+                auto_renew_opt_out: input.renewOptOut === 'yes' ? 'true' : 'false',
+                auto_renew_consent_version: CONSENT_TEXT_VERSION,
+              }
+            : {}),
           territory,
           primary_branch: branch,
           secondary_branches: secondary.join(','),
@@ -1261,4 +1307,6 @@ module.exports = {
   isPayableAccreditation,
   membershipChangeOptions,
   oneMonthOn,
+  activeMembership,
+  POLICY_NOT_IN_FORCE,
 };

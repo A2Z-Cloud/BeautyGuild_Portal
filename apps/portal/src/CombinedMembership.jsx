@@ -58,6 +58,7 @@ import {
   workingList,
 } from './membershipPlan.js';
 import { hasFullJourney } from './territory.js';
+import { optOutTextFor } from './autoRenewText.js';
 
 const ADDONS = [
   ['bundle', 'Membership bundle'],
@@ -187,6 +188,7 @@ export default function CombinedMembership() {
       billing: 'annual',
       addons: {},
       accepted: false,
+      renewOptOut: false,
       start: '',
       code: '',
       preferences: BLANK_PREFS,
@@ -198,6 +200,7 @@ export default function CombinedMembership() {
       interests: Array.isArray(x.interests) ? x.interests : ['beauty'],
       branchTouched: Boolean(x.branchTouched || x.branch),
       accepted: false,
+      renewOptOut: false,
       start: x.start && x.start >= startLimits().min ? x.start : '',
       preferences: { ...BLANK_PREFS, ...(x.preferences && typeof x.preferences === 'object' ? x.preferences : {}) },
     }),
@@ -425,6 +428,7 @@ export default function CombinedMembership() {
       const r = await portalApi.startCheckout({
         ...request(),
         accepted: 'yes',
+        ...(INTEGRATIONS.autoRenewOptOut ? { renewOptOut: f.renewOptOut ? 'yes' : 'no' } : {}),
         interests: f.interests,
         preferences: f.preferences,
         ...detailsRequest(d),
@@ -963,6 +967,16 @@ export default function CombinedMembership() {
                         </ReferralPanel>
                       ) : (
                         <>
+                          {INTEGRATIONS.autoRenewOptOut && (
+                            <label className="check-choice">
+                              <input
+                                type="checkbox"
+                                checked={f.renewOptOut}
+                                onChange={e => set({ renewOptOut: e.target.checked })}
+                              />
+                              <span>{optOutTextFor('membership', international ? 'annual' : f.billing)}</span>
+                            </label>
+                          )}
                           <label className={'check-choice' + (termsMissing && !f.accepted ? ' check-missing' : '')}>
                             <input
                               type="checkbox"

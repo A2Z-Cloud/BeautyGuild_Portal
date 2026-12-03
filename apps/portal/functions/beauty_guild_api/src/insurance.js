@@ -6,6 +6,7 @@
 // route or eligibility is trusted: the server rates and rules on the cleaned answers only.
 const { territoryOf, offersFullJourney } = require('./territory');
 const floodSubsidenceRules = require('./floodSubsidenceRules');
+const { CONSENT_TEXT_VERSION } = require('./autoRenewText');
 const IPT_RATE = 0.12;
 // 12% for the UK; no IPT for the Channel Islands or the Isle of Man (territory-ipt-vat-spec.md, decisions D1, D2).
 const iptRate = country => (territoryOf(country) === 'uk' ? IPT_RATE : 0);
@@ -517,6 +518,8 @@ async function createRecords(
     feesPence = 0,
     frequency = 'Annual',
     exclusionFlags = null,
+    autoRenewConfig = null,
+    renewOptOut = false,
     now = Date.now,
   },
 ) {
@@ -555,6 +558,17 @@ async function createRecords(
     ...(exclusionFlags?.enabled && fs.floodEndorsement ? { [exclusionFlags.floodField]: 'Yes' } : {}),
     ...(exclusionFlags?.enabled && fs.subsidenceEndorsement ? { [exclusionFlags.subsidenceField]: 'Yes' } : {}),
     ...(acknowledgedOn ? { [exclusionFlags.acknowledgedField]: acknowledgedOn } : {}),
+    // Auto-renewal opt-out and consent (auto-renewals-spec.md, D9, section 10 item 1): only on a purchase that actually
+    // goes ahead (referral is never a purchase), and only once the CRM fields exist (autoRenewConfig.enabled).
+    ...(autoRenewConfig?.enabled && !referral
+      ? {
+          [autoRenewConfig.autoRenewField]: renewOptOut ? 'No' : 'Yes',
+          [autoRenewConfig.changedOnField]: new Date(now()).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+          [autoRenewConfig.changedSourceField]: 'Portal',
+          [autoRenewConfig.consentVersionField]: CONSENT_TEXT_VERSION,
+          [autoRenewConfig.consentGivenOnField]: new Date(now()).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+        }
+      : {}),
   });
   let premisesId = null;
   if (propertyRequired(ins)) {

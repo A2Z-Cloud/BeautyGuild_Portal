@@ -65,6 +65,7 @@ function registerCheckoutRoutes(
     riskChecks = null,
     exclusionFlags = null,
     foldMonthlyAdminFeeEnabled = false,
+    autoRenewOptOut = null,
     fetchImpl = fetch,
     now = Date.now,
   },
@@ -415,6 +416,7 @@ function registerCheckoutRoutes(
       user: staff ? { id: 'staff:' + staff.actor.id } : guest ? null : req.portalUser,
       risk: guest ? null : riskChecks,
       exclusionFlags,
+      autoRenewOptOut,
       discounts,
       upgradeCredit: membershipUpgradeEnabled ? upgradeCreditFor : null,
     });
@@ -776,6 +778,7 @@ function registerCheckoutRoutes(
     changeType: String(src.changeType || ''),
     start: String(src.start || ''),
     accepted: String(src.accepted || ''),
+    renewOptOut: String(src.renewOptOut || ''),
     firstName: String(src.firstName || ''),
     lastName: String(src.lastName || ''),
     country: String(src.country || ''),

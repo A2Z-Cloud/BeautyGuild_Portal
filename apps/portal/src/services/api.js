@@ -54,6 +54,11 @@ const profileOn = recordsOn && import.meta.env.VITE_PORTAL_PROFILE === 'true';
 const profileHttp = profileOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const profileReq = (path, options) =>
   profileHttp ? profileHttp('/portal/profile' + path, options) : unavailable('Your contact preferences and details');
+// Off until the function's PORTAL_AUTO_RENEW_ENABLED is on (the CRM fields do not exist yet - auto-renewals-spec.md, D9).
+const autoRenewOn = recordsOn && import.meta.env.VITE_PORTAL_AUTO_RENEW === 'true';
+const autoRenewHttp = autoRenewOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
+const autoRenewReq = (path, options) =>
+  autoRenewHttp ? autoRenewHttp('/portal/auto-renew' + path, options) : unavailable('Your auto-renewal preference');
 const clone = obj => JSON.parse(JSON.stringify(obj));
 const unavailable = name => {
   throw new IntegrationUnavailableError(name);
@@ -93,6 +98,8 @@ export const INTEGRATIONS = Object.freeze({
   // One Membership and Insurance journey in place of separate membership and insurance pages (docs/delivery/combined-membership-flow-spec.md).
   // Off until the function's PORTAL_COMBINED_FLOW_ENABLED is on: a client with it on and a function with it off still sends a level.
   combinedFlow: billingOn && import.meta.env.VITE_PORTAL_COMBINED_FLOW === 'true',
+  // The opt-out checkbox at purchase and the account toggle afterwards (docs/delivery/auto-renewals-spec.md, D9, section 10).
+  autoRenewOptOut: autoRenewOn,
   publicQuotes: publicQuotesOn,
   policyIssuance: false,
   workdrive: documentsOn,
@@ -178,6 +185,8 @@ export const portalApi = Object.freeze({
   saveContactPreferences: async preferences =>
     (await profileReq('/preferences', { method: 'PUT', body: preferences })).preferences,
   saveContactDetails: async details => await profileReq('/details', { method: 'PUT', body: details }),
+  getAutoRenew: async () => await autoRenewReq('/'),
+  saveAutoRenew: async (service, autoRenew) => await autoRenewReq('/', { method: 'PUT', body: { service, autoRenew } }),
   register: profile => auth.signUp(profile),
   signInEmbed: container => auth.signInEmbed(container),
   // Always uses the email of the verified signed-in user, never a typed address.
