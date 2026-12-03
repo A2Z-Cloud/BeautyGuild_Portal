@@ -4,6 +4,8 @@ const { HttpError } = require('./errors');
 const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
 const uri = value => encodeURIComponent(String(value));
+// CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
+const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
 const ownerId = row => String(row?.Contact?.id || '');
 const inForce = (start, end, today) =>
   /^\d{4}-\d{2}-\d{2}$/.test(String(start || '')) &&
@@ -30,7 +32,17 @@ function hasInsurance(rows, contactId, today) {
 }
 function registerProfessionalRegisterRoutes(
   app,
-  { enabled, writesEnabled, module, getCurrentUser, getCrmHeaders, crmApiDomain, fetchImpl = fetch, now = Date.now },
+  {
+    enabled,
+    writesEnabled,
+    module,
+    membershipNumberField = '',
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain,
+    fetchImpl = fetch,
+    now = Date.now,
+  },
 ) {
   const router = express.Router();
   const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
@@ -60,7 +72,10 @@ function registerProfessionalRegisterRoutes(
         'Membership/search?criteria=' +
           uri('(Contact:equals:' + contactId + ')') +
           '&fields=' +
-          uri('Contact,Current_Membership_Status,Current_Membership_Expiry'),
+          uri(
+            'Contact,Current_Membership_Status,Current_Membership_Expiry' +
+              (membershipNumberField ? ',' + membershipNumberField : ''),
+          ),
       ),
       call(
         req,
@@ -75,6 +90,10 @@ function registerProfessionalRegisterRoutes(
     return {
       canActivate: Boolean(membership && insuranceInForce),
       membershipId: membership ? String(membership.id) : null,
+      membershipNumber:
+        membership && membershipNumberField && membership[membershipNumberField] != null
+          ? String(membership[membershipNumberField])
+          : null,
       insuranceInForce,
       reason: !membership ? 'MEMBERSHIP_NOT_CURRENT' : !insuranceInForce ? 'INSURANCE_EVIDENCE_PENDING' : null,
     };
@@ -90,8 +109,9 @@ function registerProfessionalRegisterRoutes(
         '&fields=' +
         uri('Contact,Membership,Published,Staff_Unpublish,Registration_Status,Registration_End_Date'),
     );
-    const owned = rows.filter(row => ownerId(row) === contactId);
-    if (owned.length > 1) throw new HttpError(409, 'DUPLICATE_ENTRY', 'The Guild needs to check your registration.');
+    // One entry per Contact. Two concurrent activations can still create two rows until a CRM unique rule on Contact is
+    // verified (PR #170, Q9), so the oldest (lowest id) is used and the member is never trapped on a duplicate.
+    const owned = rows.filter(row => ownerId(row) === contactId).sort(byOldestId);
     const entry = owned[0];
     return entry
       ? {
@@ -120,14 +140,20 @@ function registerProfessionalRegisterRoutes(
         throw new HttpError(409, eligible.reason, 'Your registration cannot be activated yet.');
       const existing = await ownEntry(req);
       if (existing) return res.json({ entry: existing, existing: true });
-      await writer.create(req, module, {
+      // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
+      // scheduled CRM function sets it. Membership_Number is copied only when its source field is configured.
+      const createdId = await writer.create(req, module, {
         Contact: req.portalContact.id,
         Membership: eligible.membershipId,
-        Published: true,
+        ...(eligible.membershipNumber ? { Membership_Number: eligible.membershipNumber } : {}),
         Activated_On: new Date(now()).toISOString().slice(0, 10),
         Last_Edited_By: 'Portal',
       });
-      res.status(201).json({ entry: await ownEntry(req), existing: false });
+      const entry = await ownEntry(req);
+      // A concurrent activation may have won: answer with the oldest entry either way.
+      res
+        .status(entry && entry.id === createdId ? 201 : 200)
+        .json({ entry, existing: !entry || entry.id !== createdId });
     }),
   );
   app.use('/portal/register', router);

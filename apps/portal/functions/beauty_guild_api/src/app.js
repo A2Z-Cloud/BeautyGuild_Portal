@@ -212,6 +212,7 @@ function createApp({
     enabled: config.recordsEnabled && config.registerEnabled,
     writesEnabled: config.registerWritesEnabled,
     module: config.registerModule,
+    membershipNumberField: config.registerMembershipNumberField,
     getCurrentUser,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,
