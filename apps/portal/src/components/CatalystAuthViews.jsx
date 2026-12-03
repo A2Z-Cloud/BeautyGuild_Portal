@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { portalApi, INTEGRATIONS } from '../services/api.js';
 import { ContactDetails, ContactPreferences } from '../AccountProfile.jsx';
+import { signupCopy } from '../returnRoutes.js';
 
 export function CatalystSignIn({ returnTo = '/' }) {
   const [status, setStatus] = useState('loading');
@@ -45,6 +46,7 @@ export function CatalystSignIn({ returnTo = '/' }) {
   );
 }
 export function CatalystRegistration({ returnTo = '/' }) {
+  const copy = signupCopy(returnTo, INTEGRATIONS.signupRedirect);
   const [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
   const submit = async event => {
@@ -58,8 +60,9 @@ export function CatalystRegistration({ returnTo = '/' }) {
         firstName: String(form.get('firstName') || ''),
         lastName: String(form.get('lastName') || ''),
         email: String(form.get('email') || ''),
+        returnTo,
       });
-      setMessage('Thank you. Check your email for a link to finish setting up your account.');
+      setMessage(copy.done);
     } catch (e) {
       console.warn('Account request failed:', e && e.message);
       setMessage('We could not create your account. Please check your details and try again.');
@@ -70,7 +73,7 @@ export function CatalystRegistration({ returnTo = '/' }) {
   return (
     <form className="auth-card" onSubmit={submit}>
       <h2>Your account details</h2>
-      <p>We will email you a link to finish setting up your account.</p>
+      <p>{copy.intro}</p>
       <div className="auth-double">
         <div>
           <label htmlFor="live-first">First name</label>

@@ -1,4 +1,5 @@
 import { IntegrationUnavailableError } from './legacy.mjs';
+import { validReturn } from '../returnRoutes.js';
 
 let readyPromise;
 // Pinned SDK version with a Subresource Integrity hash: if the CDN file ever changes, the
@@ -51,10 +52,16 @@ async function sdk() {
     });
   return readyPromise;
 }
+// The page Catalyst's sign-up email link returns to: the validated application route (src/returnRoutes.js), or the portal home.
+export function signupRedirectUrl(returnTo = '/', origin = window.location.origin, base = import.meta.env.BASE_URL) {
+  const root = new URL(base || '/', origin).href;
+  return root + '#' + validReturn(returnTo);
+}
 function redirectUrl() {
   return window.location.origin + import.meta.env.BASE_URL;
 }
-export function createCatalystAuth(enabled) {
+// signupRedirect (VITE_PORTAL_SIGNUP_REDIRECT): send the application route as the sign-up email's redirect_url. Off: the portal home, as before.
+export function createCatalystAuth(enabled, { signupRedirect = false } = {}) {
   const requireSDK = async () => {
     if (!enabled) throw new IntegrationUnavailableError('Catalyst authentication');
     return sdk();
@@ -85,7 +92,7 @@ export function createCatalystAuth(enabled) {
         forgot_password_css_url: import.meta.env.BASE_URL + 'auth/embedded_password_reset.css',
       });
     },
-    async signUp({ firstName, lastName, email }) {
+    async signUp({ firstName, lastName, email, returnTo }) {
       if (!firstName?.trim() || !lastName?.trim() || !email?.trim()) throw new Error('Name and email are required.');
       const auth = await requireSDK();
       return auth.signUp({
@@ -93,7 +100,7 @@ export function createCatalystAuth(enabled) {
         last_name: lastName.trim(),
         email_id: email.trim(),
         platform_type: 'web',
-        redirect_url: redirectUrl(),
+        redirect_url: signupRedirect ? signupRedirectUrl(returnTo) : redirectUrl(),
       });
     },
     // Sends Catalyst's reset email. Only the address is sent (in the request body); no password
