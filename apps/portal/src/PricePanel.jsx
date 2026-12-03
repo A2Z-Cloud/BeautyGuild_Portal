@@ -144,7 +144,11 @@ export default function PricePanel({
                 </p>
               )}
               {note && <p className="price-then">{note}</p>}
-              <p className="price-vat">Prices include VAT and Insurance Premium Tax where they apply.</p>
+              {quote?.vatTreatment === 'none' ? (
+                <p className="price-vat">No VAT is included in this price.</p>
+              ) : (
+                <p className="price-vat">Prices include VAT and Insurance Premium Tax where they apply.</p>
+              )}
             </>
           )}
         </div>

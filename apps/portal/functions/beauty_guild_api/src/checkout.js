@@ -529,7 +529,12 @@ function registerCheckoutRoutes(
     const fees = {
       count: feeLines.reduce((t, l) => t + l.quantity, 0),
       grossPence: feeLines.reduce((t, l) => t + l.totalPence, 0),
-      netPence: Math.round(feeLines.reduce((t, l) => t + Number(netPounds(l.fee, l.totalPence, l.quantity)) * 100, 0)),
+      netPence: Math.round(
+        feeLines.reduce(
+          (t, l) => t + Number(netPounds(l.fee, l.totalPence, l.quantity, 1, prepared.vatTreatment)) * 100,
+          0,
+        ),
+      ),
     };
     // Membership and insurance renew by themselves. A yearly purchase's ongoing lines (the membership, extra branches, insurance premiums, IPT and
     // employee fees) are therefore yearly subscription lines too, so everything carries on together; the joining fee and add-ons are paid once.
@@ -664,6 +669,10 @@ function registerCheckoutRoutes(
           totalPence: b.totalPence,
           mode: b.mode,
           payable: !b.prepared.blocked && b.prepared.payable !== false,
+          // 'none' for the Channel Islands, Gibraltar and International (territory-ipt-vat-spec.md, D1, D3, D4): the price
+          // panel shows a "No VAT" note instead of the usual VAT/IPT disclaimer. Undefined for an existing-member change,
+          // which keeps today's VAT treatment (open question A1) and shows the usual disclaimer.
+          ...(b.prepared.vatTreatment ? { vatTreatment: b.prepared.vatTreatment } : {}),
           ...(b.prepared.decision
             ? {
                 decision: {

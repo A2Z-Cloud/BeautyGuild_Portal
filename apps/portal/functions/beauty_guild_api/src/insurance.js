@@ -6,6 +6,8 @@
 // route or eligibility is trusted: the server rates and rules on the cleaned answers only.
 const { territoryOf, offersFullJourney } = require('./territory');
 const IPT_RATE = 0.12;
+// 12% for the UK; no IPT for the Channel Islands or the Isle of Man (territory-ipt-vat-spec.md, decisions D1, D2).
+const iptRate = country => (territoryOf(country) === 'uk' ? IPT_RATE : 0);
 const TREATMENT_EXTENSIONS = Object.freeze([
   {
     id: 'advanced_electrolysis',
@@ -193,8 +195,11 @@ const namedPeople = ins => (ins.insNamedPeopleCover ? ins.insNamedPeople : []);
 const employeeCount = ins => namedPeople(ins).filter(p => p.type !== 'subcontractor').length;
 
 // Rates the cleaned answers. Rows carry premiums in pence (each rounded to the penny, as the
-// customer sees them); IPT is 12% of the net total, rounded once. Same tables and formulas as V1.
-function calculateQuote(ins) {
+// customer sees them); IPT is the net total times the country's rate (12% for the UK, 0% for the Channel
+// Islands and the Isle of Man: territory-ipt-vat-spec.md, decisions D1, D2), rounded once. Same tables
+// and formulas as V1. `country` defaults to the UK rate so existing callers that quote before a country
+// is known (e.g. insuranceChange.js's re-rating of an existing UK policy) are unaffected.
+function calculateQuote(ins, country) {
   const rows = [];
   const add = (code, label, premium, extra = {}) => {
     const pence = Math.round(Number(premium || 0) * 100);
@@ -291,8 +296,9 @@ function calculateQuote(ins) {
       add('PROPERTY_AWAY', 'Property Away', Math.max(positive(ins.insPropertyAwaySI) * 0.025, 50), { sku: 'CALC-PA' });
   }
   const netPence = rows.reduce((t, r) => t + r.premiumPence, 0),
-    iptPence = Math.round(netPence * IPT_RATE);
-  return { rows, netPence, iptPence, totalPence: netPence + iptPence };
+    rate = iptRate(country),
+    iptPence = Math.round(netPence * rate);
+  return { rows, netPence, iptPence, totalPence: netPence + iptPence, iptRate: rate };
 }
 
 // STOP and REFER findings (V1). With {complete: true} (paying, not just quoting) the confirmations
@@ -567,15 +573,18 @@ async function createRecords(
     );
   }
   const extensionIds = [];
+  // quote.iptRate is the rate calculateQuote rated this quote at (territory-ipt-vat-spec.md, D1/D2):
+  // 12% for the UK, 0% for the Channel Islands and the Isle of Man. Each row uses the same rate the quote did.
+  const rowIptRate = quote.iptRate ?? IPT_RATE;
   for (const row of quote.rows) {
-    const ipt = Math.round(row.premiumPence * IPT_RATE);
+    const ipt = Math.round(row.premiumPence * rowIptRate);
     const record = {
       Policy: policyId,
       Cover_Type: COVER_TYPE_BY_CODE[row.code] || (row.code.startsWith('TREATMENT_') ? 'Treatment' : AD_HOC_COVER_TYPE),
       Cover_Code: row.code,
       Sum_Insured: sumInsured(row.code, ins),
       Premium_Net: money2(row.premiumPence),
-      IPT_Rate: IPT_RATE,
+      IPT_Rate: rowIptRate,
       IPT_Amount: money2(ipt),
       Gross_Amount: money2(row.premiumPence + ipt),
       VAT_Rate: 0,

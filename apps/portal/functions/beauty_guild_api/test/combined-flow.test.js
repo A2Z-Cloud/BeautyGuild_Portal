@@ -131,8 +131,9 @@ test('paying as International makes a session with membership_level internationa
   assert.equal(params.get('metadata[membership_level]'), 'international');
   assert.equal(params.get('metadata[type]'), 'membership');
   assert.equal(params.get('metadata[insurance_requested]'), 'false');
-  // £55.00 with £38.00 zero-rated: £38.00 plus £17.00 / 1.2 = £52.17 net.
-  assert.equal(params.get('metadata[base_membership_amount_net]'), '52.17');
+  // International has no VAT at all inside the £55 (territory-ipt-vat-spec.md, decision D4): net equals gross, fixing
+  // the £2.83 VAT defect this used to post.
+  assert.equal(params.get('metadata[base_membership_amount_net]'), '55.00');
   const insuranceKeys = [...params.keys()].filter(
     k => k.startsWith('metadata[insurance_') && k !== 'metadata[insurance_requested]',
   );
