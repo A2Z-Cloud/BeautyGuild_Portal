@@ -49,6 +49,7 @@ function fakeCrm({
   ],
   stages = STAGES,
   rows = {},
+  lagAccreditationSearch = false,
 } = {}) {
   const calls = [],
     store = Object.fromEntries(MODULES.map(m => [m, rows[m] || []]));
@@ -96,6 +97,8 @@ function fakeCrm({
       id = m && m[2];
     if (!store[mod]) return json({ data: [] });
     if (m[3]) {
+      if (lagAccreditationSearch && mod === 'Training_Centre_Accred')
+        return { status: 204, ok: true, json: async () => null };
       const found = store[mod].filter(r => matches(r, u.split('criteria=')[1] || ''));
       return found.length ? json({ data: found.map(present) }) : { status: 204, ok: true, json: async () => null };
     }
@@ -418,6 +421,35 @@ test('resume rebuilds the answers from the CRM records and lists only my drafts'
     assert.equal(a.startDate, day(5));
     assert.equal(read.body.draft.related.centreId, crm.store.Training_Centres[0].id);
   });
+});
+
+test('a just-saved application is merged by id while CRM search is lagging', async () => {
+  const crm = fakeCrm();
+  let id;
+  await withApp(crm, async call => {
+    id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+  });
+  const lagging = fakeCrm({ rows: crm.store, lagAccreditationSearch: true });
+  await withApp(lagging, async call => {
+    const list = await call('/portal/drafts/?recentIds=' + id);
+    assert.deepEqual(
+      list.body.drafts.map(d => [d.id, d.service, d.title]),
+      [[id, 'accreditation', 'Glow Academy']],
+    );
+  });
+  const other = fakeCrm({
+    contacts: [{ id: OTHER_CONTACT, Email: 'other@example.test' }],
+    rows: crm.store,
+    lagAccreditationSearch: true,
+  });
+  await withApp(
+    other,
+    async call => {
+      const list = await call('/portal/drafts/?recentIds=' + id);
+      assert.deepEqual(list.body.drafts, []);
+    },
+    { user: { id: 'cat-2', email: 'other@example.test' } },
+  );
 });
 
 test('another contact cannot read, change, submit or discard my application', async () => {

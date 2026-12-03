@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import { Status, IconFor } from './UiParts.jsx';
 import { comingSoon, formatDate, isExpired, serviceLabel } from './format.js';
+import { recentApplicationIds } from './recentApplications.js';
 
 // Loads the member's own records for one service. Quiet when signed out, unmatched or unavailable: the page then shows the
 // ordinary introduction, so a new customer sees no error.
@@ -18,7 +19,7 @@ export function useServiceRecords(kind) {
     }
     let alive = true;
     portalApi
-      .listRecords(kind)
+      .listRecords(kind, recentApplicationIds())
       .then(x => alive && setRows(Array.isArray(x) ? x : []))
       .catch(() => alive && setRows([]));
     return () => {

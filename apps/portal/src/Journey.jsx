@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CreditCard, FileText, LockKeyhole, MapPin, Save, ShieldAlert } from 'lucide-react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { JOURNEYS, accreditationCountryOption, countryOption } from './JourneyConfig.js';
+import { rememberRecentApplication } from './recentApplications.js';
 import { Field, Notice, PageHeading, Stages } from './UiParts.jsx';
 import { isUkCentre, isUkContact, resolveFields, COPY_HOME_MAP, DECLARATIONS_WARNING } from './accreditationInputs.js';
 import { LEGAL } from './legal.js';
@@ -285,6 +286,7 @@ export function Journey({ kind }) {
         old?.id && old.service === service
           ? await portalApi.updateDraft(service, old.id, payload)
           : await portalApi.createDraft(payload);
+      if (kind === 'accreditation') rememberRecentApplication(next.id);
       setDraft(kind, {
         id: next.id,
         revision: next.revision,
@@ -363,6 +365,7 @@ export function Journey({ kind }) {
         ...(old?.id ? { id: old.id } : {}),
         ...(old?.related ? { related: old.related } : {}),
       });
+      rememberRecentApplication(result?.id);
       clearAnswers(kind);
       // Straight to payment: the application is saved, so there is nothing more to confirm first.
       if (INTEGRATIONS.stripeCheckout && result?.id) {

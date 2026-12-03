@@ -4,6 +4,7 @@ import { INTEGRATIONS, portalApi } from './services/api.js';
 import { ErrorNotice, Notice, PageHeading, Status, IconFor } from './UiParts.jsx';
 import { comingSoon, formatDate, serviceLabel } from './format.js';
 import { DocumentsPanel } from './DocumentsPanel.jsx';
+import { recentApplicationIds } from './recentApplications.js';
 export function LiveRecords() {
   const [query, setQuery] = useSearchParams(),
     kind = query.get('type') || '';
@@ -12,7 +13,7 @@ export function LiveRecords() {
     let active = true;
     setData(x => ({ ...x, busy: true, error: '' }));
     portalApi
-      .listRecords(kind)
+      .listRecords(kind, recentApplicationIds())
       .then(rows => active && setData({ busy: false, error: '', rows }))
       .catch(e => active && setData({ busy: false, error: e.message, rows: [] }));
     return () => {
