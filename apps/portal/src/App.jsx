@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { insuranceRedirect } from './combinedFlow.js';
 import PortalView from './PortalView.jsx';
 import Dashboard from './Dashboard.jsx';
+import MyRegistration from './MyRegistration.jsx';
 import ServiceHome from './ServiceHome.jsx';
 import { Journey } from './Journey.jsx';
 import { Records, RecordDetail } from './Records.jsx';
@@ -149,6 +150,7 @@ export default function App() {
           <Route path="/payment-return" element={<PaymentReturn />} />
           <Route path="/checkout-preview/:kind" element={<PaymentPreview />} />
           <Route path="/account" element={<AccountManagement />} />
+          <Route path="/my-registration" element={<MyRegistration />} />
           <Route path="/gti-courses" element={<GtiCourses />} />
           <Route path="/my-profile" element={<Navigate to="/account" replace />} />
           <Route path="/help" element={<NotReady area="Help and support" />} />
