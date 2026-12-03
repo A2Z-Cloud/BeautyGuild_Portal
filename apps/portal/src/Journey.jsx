@@ -498,7 +498,7 @@ export function Journey({ kind }) {
         <SubmittedCard result={submitted} payable={INTEGRATIONS.stripeCheckout} />
       </div>
     );
-  const mayNeedLocation = ['contact-address', 'centre', 'about', 'property', 'details'].includes(current.id);
+  const mayNeedLocation = ['contact-address', 'centre', 'about', 'contents', 'details'].includes(current.id);
   // The postcode-lookup hint only makes sense for a UK address; accreditation also takes non-UK applicants and centres.
   const stepAddressCountryIsUk =
     kind === 'accreditation' && current.id === 'contact-address'

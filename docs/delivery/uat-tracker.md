@@ -132,6 +132,7 @@ Source: `Beauty-Guild Portal UAT v1.1  - Membership journey and Dashboard Commen
 | R3-10 | Rate bug | A No to "more than 15% non-standard construction" now gets the normal business equipment rate (the higher rate applies only to Yes, which is referred). The MTA rating follows the same rule. |
 | R3-11 | Dashboard basics | Signed-out visitors go to the sign-in page. The heading is "Hi, First name". The caption and the "Guild Services" labels are removed. |
 | R3-21 | Course dates for a school with several venues | Publishing a course session asks for the venue first when the school has more than one, then lists only the courses offered at that venue. A school with one venue sees its courses as before. |
+| R3-14 | Business address for contents, and moving the premises questions to Cover options | The separate "Your premises" step is gone. The premises address and questions (occupation, construction, flat roof, flood, subsidence, basement) now live on Cover options, in the Contents step, shown only once contents cover is selected (K7, [territory-ipt-vat-spec.md](territory-ipt-vat-spec.md) section 5, decision D9) - not for buildings/money/BI/property away cover alone as before. The address doubles as the contents cover business address; no new CRM field was needed. |
 
 ### Left for now (needs the Guild or more work)
 
@@ -139,7 +140,6 @@ Source: `Beauty-Guild Portal UAT v1.1  - Membership journey and Dashboard Commen
 |---|---|---|
 | R3-12 | Isle of Man, Jersey and Guernsey offered insurance; Gibraltar added; the "Other" country | Country-list part built (K1, [territory-ipt-vat-spec.md](territory-ipt-vat-spec.md)): Gibraltar added, "Other" dropped from the membership/insurance country list only. The rest of this row (the full insurance journey for Channel Islands/Isle of Man, decision D7) is K4, not yet built. |
 | R3-13 | Employers Liability as radio buttons with Not required | The tiers do not match: the Guild says 1, up to 2 and up to 5 employees, the rating has 1, up to 3 and up to 5. Needs an answer first. |
-| R3-14 | Business address for contents, and moving the premises questions to Cover options | Needs a new question, a CRM field for the contents address, and where the flood check reads the postcode from. |
 | R3-15 | Calendar for the start date | Styling of the date picker. Not started. |
 | R3-16 | Document names when downloaded | These are the WorkDrive file names: the Guild or A2Z renames the files (the link stays the same). |
 | R3-17 | Terms of Business 3 November version | Confirmed by A2Z (5 November): the linked file is the 3 November version. Nothing to do. |

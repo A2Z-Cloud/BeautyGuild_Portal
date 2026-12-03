@@ -187,9 +187,10 @@ const salonMedMal = turnover => {
 // Gibraltar and International members join without insurance, so this function never needs to rate them.
 const territory = territoryOf;
 const personName = p => (p.firstName + ' ' + p.lastName).trim();
-const propertyRequired = ins =>
-  ins.insRoute === 'salon' &&
-  (ins.insContents || ins.insMoneyCover || ins.insBuildingsCover || ins.insBiCover || ins.insPropertyAwayCover);
+// Only contents cover asks the premises questions (territory-ipt-vat-spec.md, section 5, decision D9) - the other
+// property covers (money, buildings, business interruption, property away) are already forced off without it (clean()
+// above), so this was already equivalent to insContents alone; simplified to say that directly.
+const propertyRequired = ins => ins.insRoute === 'salon' && Boolean(ins.insContents);
 const namedPeople = ins => (ins.insNamedPeopleCover ? ins.insNamedPeople : []);
 // Every named employee, salon or not, pays a membership fee on top of any premium. Subcontractors pay none.
 const employeeCount = ins => namedPeople(ins).filter(p => p.type !== 'subcontractor').length;

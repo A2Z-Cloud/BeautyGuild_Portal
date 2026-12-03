@@ -45,12 +45,14 @@ test('UK constituent nations and international accreditation', () => {
   }
   assert.equal(accreditationType('Ireland'), 'International Accreditation');
 });
-test('insurance premises questions only for a salon with property cover, as V1', () => {
-  const property = JOURNEYS.insurance.steps.find(s => s.id === 'property');
-  assert.equal(property.when({ insWorking: ['insMobile'], insContents: 'yes' }), false);
-  assert.equal(property.when({ insWorking: ['insSalon'] }), false);
-  assert.equal(property.when({ insWorking: ['insSalon'], insContents: 'yes' }), true);
-  assert.equal(property.when({ insWorking: ['insSalon', 'insMobile'], insBuildingsCover: 'yes' }), true);
+test('insurance premises questions only for a salon with contents cover (territory-ipt-vat-spec.md, D9)', () => {
+  const premises = JOURNEYS.insurance.steps.find(s => s.id === 'contents').fields.find(f => f.name === 'insPremL1');
+  assert.equal(premises.when({ insWorking: ['insMobile'], insContents: 'yes' }), false);
+  assert.equal(premises.when({ insWorking: ['insSalon'] }), false);
+  assert.equal(premises.when({ insWorking: ['insSalon'], insContents: 'yes' }), true);
+  // Buildings cover alone, without contents, no longer asks the premises questions (D9 narrowed this from "any
+  // property cover", which used to include buildings/money/BI/property away).
+  assert.equal(premises.when({ insWorking: ['insSalon', 'insMobile'], insBuildingsCover: 'yes' }), false);
 });
 test('insurance answers become the V1 request shape and hidden answers are not sent', () => {
   const r = toRequest({
