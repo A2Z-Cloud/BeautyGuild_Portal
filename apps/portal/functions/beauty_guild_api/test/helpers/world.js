@@ -149,6 +149,7 @@ function world({
             id: IDS.acc,
             Applicant_Contact: { id: IDS.me },
             Accreditation_Level: 'Standard',
+            Application_Stage: 'Awaiting Payment',
             Payment_Status: 'Unpaid',
             ...acc,
           },

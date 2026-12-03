@@ -149,6 +149,26 @@ function registerCheckoutRoutes(
       // Nothing to do: the new payment is not held up by this.
     }
   }
+  async function assertAccreditationPayable(req, input) {
+    if (input.service !== 'accreditation') return;
+    const row = (
+      await crm(
+        req,
+        'Training_Centre_Accred/' +
+          input.recordId +
+          '?fields=' +
+          encodeURIComponent('Application_Stage,Payment_Status'),
+      )
+    )[0];
+    if (!row || String(row.id) !== String(input.recordId))
+      throw new HttpError(404, 'NOT_FOUND', 'Accreditation not found.');
+    if (
+      ['paid', 'succeeded', 'completed', 'payment received'].includes(String(row?.Payment_Status || '').toLowerCase())
+    )
+      return;
+    if (row.Application_Stage !== 'Awaiting Payment')
+      throw new HttpError(409, 'NOT_PAYABLE', 'This application must be submitted before payment.');
+  }
   // The price a catalogue item points at: the active Stripe price whose lookup key is the item's price list code. Books keeps the
   // list; a price change is a new Stripe price that takes the lookup key over. Read live and held briefly.
   async function priceFor(itemKey) {
@@ -1069,6 +1089,7 @@ function registerCheckoutRoutes(
     if (!limiter(payer.id))
       throw new HttpError(429, 'RATE_LIMIT', 'Too many requests. Please wait a moment and try again.');
     const input = inputFrom(req.body || {});
+    await assertAccreditationPayable(req, input);
     // Paying for an insurance change needs the revision records, the payment switch and Creator (the gate in docs/delivery/mta-r3-plan.md).
     if (
       input.service === 'insurance_change' &&
@@ -1116,8 +1137,10 @@ function registerCheckoutRoutes(
         typeof old.url === 'string' &&
         old.url.startsWith('https://checkout.stripe.com/') &&
         (old.metadata?.subscription_type || '') === (b.prepared.billing || '')
-      )
+      ) {
+        await assertAccreditationPayable(req, input);
         return res.json({ checkoutUrl: old.url, reused: true });
+      }
     }
     // Insurance CRM records are created now, before payment, as V1 does: Creator's webhook reads their ids from the metadata.
     const startSession = async () => {
@@ -1283,6 +1306,16 @@ function registerCheckoutRoutes(
         await crmUpdate(req, 'Insurance_Policy', insuranceIds.policyId, { Stripe_Checkout_Session_ID: session.id });
       if (b.prepared.record)
         await crmUpdate(req, b.prepared.record.module, b.prepared.record.id, b.prepared.record.update(session.id));
+      try {
+        await assertAccreditationPayable(req, input);
+      } catch (error) {
+        if (input.service === 'accreditation')
+          await stripe('POST', '/checkout/sessions/' + encodeURIComponent(session.id) + '/expire', {
+            body: new URLSearchParams(),
+            key: 'portal-v2-edit-expire-' + session.id,
+          }).catch(() => {});
+        throw error;
+      }
       // A change's revisions are marked Awaiting Payment with the session id. If that fails the session is expired, so no one can pay
       // for a change the CRM does not know is waiting.
       if (b.prepared.afterSession) {
@@ -1366,6 +1399,30 @@ function registerCheckoutRoutes(
   }
   return {
     staffContact,
+    async expireAccreditationSession(id) {
+      if (!id) return;
+      if (!/^cs_[A-Za-z0-9_]+$/.test(String(id)))
+        throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
+      if (!enabled || !stripeKey) throw new HttpError(503, 'CHECKOUT_UNAVAILABLE', 'Payment status cannot be checked.');
+      const session = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+      if (session.payment_status === 'paid')
+        throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
+      if (session.status === 'open') {
+        try {
+          await stripe('POST', '/checkout/sessions/' + encodeURIComponent(id) + '/expire', {
+            body: new URLSearchParams(),
+            key: 'portal-v2-edit-expire-' + id,
+          });
+        } catch (error) {
+          const latest = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+          if (latest.payment_status === 'paid')
+            throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
+          if (latest.status !== 'expired') throw error;
+        }
+      } else if (session.status !== 'expired') {
+        throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
+      }
+    },
     // What a customer can choose when changing a membership: each branch and whether they already hold it (read only).
     async staffMembershipOptions(req, { contactId, recordId }) {
       if (!membershipChangesEnabled)

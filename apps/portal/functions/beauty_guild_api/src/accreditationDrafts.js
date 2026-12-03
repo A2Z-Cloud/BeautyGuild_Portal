@@ -40,6 +40,7 @@ const ACC_FIELDS = [
   'Additional_Centres_Used',
   'Terms_Privacy_Accepted',
   'Payment_Status',
+  'Stripe_Checkout_Session_ID',
   'Modified_Time',
   'Created_Time',
 ].join(',');
@@ -256,6 +257,7 @@ function readAnswers(a, { final = false, now = Date.now(), otherCourseField = ''
 function createAccreditation({
   request,
   listCourses,
+  expirePaymentSession,
   otherCourseField = '',
   log = console.log,
   now = Date.now,
@@ -648,6 +650,21 @@ function createAccreditation({
   }
 
   return {
+    async reopen(req, id, person) {
+      const acc = await getOwned(req, id, person);
+      if (acc.Application_Stage !== AWAITING || PAID.has(String(acc.Payment_Status || '').toLowerCase()))
+        fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
+      await expirePaymentSession(acc.Stripe_Checkout_Session_ID);
+      const latest = await getOwned(req, id, person);
+      if (latest.Application_Stage !== AWAITING || PAID.has(String(latest.Payment_Status || '').toLowerCase()))
+        fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
+      await update(req, 'Training_Centre_Accred', id, {
+        Application_Stage: DRAFT,
+        Payment_Status: 'Not Paid',
+        Stripe_Checkout_Session_ID: null,
+      });
+      return this.read(req, id, person);
+    },
     async save(req, body, person, existingId) {
       await ensureStages(req);
       const m = readAnswers(body.answers, { now: now(), otherCourseField });

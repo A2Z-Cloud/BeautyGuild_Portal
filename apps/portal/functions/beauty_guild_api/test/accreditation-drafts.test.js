@@ -197,6 +197,58 @@ const body = (a = answers(), extra = {}) => ({
   ...extra,
 });
 const created = (crm, mod) => crm.writes().filter(c => c.method === 'POST' && c.u.includes('/crm/v3/' + mod));
+test('editing an unpaid submitted application expires checkout before returning to Draft', async () => {
+  const crm = fakeCrm();
+  const stripeCalls = [];
+  const fetchCrm = crm.fetchImpl;
+  crm.fetchImpl = async (url, opts) => {
+    if (!String(url).includes('api.stripe.com')) return fetchCrm(url, opts);
+    stripeCalls.push({ url: String(url), method: opts.method });
+    return {
+      ok: true,
+      json: async () =>
+        opts.method === 'GET'
+          ? { id: 'cs_test_open123', status: 'open', payment_status: 'unpaid' }
+          : { id: 'cs_test_open123', status: 'expired' },
+    };
+  };
+  await withApp(
+    crm,
+    async call => {
+      const saved = await call('/portal/drafts/', send('POST', body()));
+      const id = saved.body.draft.id;
+      assert.equal((await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }))).status, 200);
+      crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID = 'cs_test_open123';
+      const edited = await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' });
+      assert.equal(edited.status, 200);
+      assert.equal(edited.body.draft.answers.centre, 'Glow Academy');
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Draft');
+      assert.equal(crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID, null);
+      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/expire')));
+    },
+    { extraEnv: { PORTAL_BILLING_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_test_fake123' } },
+  );
+});
+test('a payment completed in another tab refuses editing even while CRM still says unpaid', async () => {
+  const crm = fakeCrm();
+  const fetchCrm = crm.fetchImpl;
+  crm.fetchImpl = async (url, opts) =>
+    String(url).includes('api.stripe.com')
+      ? { ok: true, json: async () => ({ id: 'cs_test_paid123', status: 'complete', payment_status: 'paid' }) }
+      : fetchCrm(url, opts);
+  await withApp(
+    crm,
+    async call => {
+      const id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+      await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }));
+      crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID = 'cs_test_paid123';
+      const result = await call('/portal/drafts/accreditation/' + id + '/edit', { method: 'POST' });
+      assert.equal(result.status, 409);
+      assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Awaiting Payment');
+    },
+    { extraEnv: { PORTAL_BILLING_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_test_fake123' } },
+  );
+});
 
 test('saving writes the V1 record set and the applicant details to the Contact', async () => {
   const crm = fakeCrm();

@@ -121,6 +121,9 @@ function registerDraftRoutes(
     config,
     fetchImpl = fetch,
     listCourses = async () => [],
+    expirePaymentSession = async () => {
+      throw new HttpError(503, 'CHECKOUT_UNAVAILABLE', 'Payment status cannot be checked.');
+    },
     sleep,
   },
 ) {
@@ -230,6 +233,7 @@ function registerDraftRoutes(
   const accreditation = createAccreditation({
     request,
     listCourses,
+    expirePaymentSession,
     otherCourseField: config.accreditationOtherCourseField || '',
     ...(sleep ? { sleep } : {}),
   });
@@ -504,6 +508,13 @@ function registerDraftRoutes(
       },
       { createFor: true, service: 'accreditation' },
     ),
+  );
+  router.post(
+    '/accreditation/:id/edit',
+    withAuth(async (req, res) => {
+      gateAccreditation();
+      res.json({ draft: await accreditation.reopen(req, req.params.id, req.draftContact) });
+    }),
   );
   router.get(
     '/:service/:id',

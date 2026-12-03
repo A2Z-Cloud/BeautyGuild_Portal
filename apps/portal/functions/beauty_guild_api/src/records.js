@@ -195,7 +195,14 @@ function mapRecord(kind, r) {
     paymentStatus: r.Payment_Status || null,
     type: r.Membership_Type || r.Accreditation_Level || r.Policy_Type || null,
     ...(kind === 'insurance' ? insuranceQuoteFields(r) : {}),
-    ...(kind === 'accreditation' ? { payableOnline: accreditationPayable(r) } : {}),
+    ...(kind === 'accreditation'
+      ? {
+          payableOnline: accreditationPayable(r),
+          editableUnpaid:
+            r.Application_Stage === 'Awaiting Payment' &&
+            !PAID_STATUSES.has(String(r.Payment_Status || '').toLowerCase()),
+        }
+      : {}),
   };
 }
 function registerRecordRoutes(

@@ -45,7 +45,13 @@ function world(opts = {}) {
     stripePosts: [],
     crmPuts: [],
     sessions: opts.sessions || {},
-    acc: { Applicant_Contact: { id: ME }, Accreditation_Level: 'Standard', Payment_Status: 'Unpaid', ...opts.acc },
+    acc: {
+      Applicant_Contact: { id: ME },
+      Accreditation_Level: 'Standard',
+      Application_Stage: 'Awaiting Payment',
+      Payment_Status: 'Unpaid',
+      ...opts.acc,
+    },
     deals: opts.deals || [],
     policies: opts.policies || [],
     priceOverride: opts.priceOverride || {},
@@ -329,6 +335,33 @@ test('an already paid accreditation creates no session', async () => {
     const r = await post({ service: 'accreditation', recordId: ACC });
     assert.equal(r.body.alreadyPaid, true);
     assert.equal(w.stripePosts.length, 0);
+  });
+});
+test('a draft accreditation cannot start checkout', async () => {
+  const w = world({ acc: { Application_Stage: 'Draft' } });
+  await withApp(w, async ({ post }) => {
+    assert.equal((await post({ service: 'accreditation', recordId: ACC })).status, 409);
+    assert.equal(w.stripePosts.length, 0);
+  });
+});
+test('editing during checkout creation expires the new session and withholds its URL', async () => {
+  const w = world();
+  let expired = false;
+  w.external = async (url, init = {}) => {
+    if (url === 'https://api.stripe.com/v1/checkout/sessions' && init.method === 'POST') {
+      w.acc.Application_Stage = 'Draft';
+    }
+    if (url.endsWith('/checkout/sessions/cs_test_1/expire')) {
+      expired = true;
+      return { ok: true, status: 200, json: async () => ({ id: 'cs_test_1', status: 'expired' }) };
+    }
+    return null;
+  };
+  await withApp(w, async ({ post }) => {
+    const result = await post({ service: 'accreditation', recordId: ACC });
+    assert.equal(result.status, 409);
+    assert.equal(result.body.checkoutUrl, undefined);
+    assert.equal(expired, true);
   });
 });
 test('an open session for the record is reused, not duplicated', async () => {

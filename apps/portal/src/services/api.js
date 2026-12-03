@@ -280,6 +280,8 @@ export const portalApi = Object.freeze({
     (await draftReq(recentIds.length ? '/?recentIds=' + encodeURIComponent(recentIds.join(',')) : '/')).drafts,
   submitAccreditation: async data =>
     (await draftReq('/accreditation/submit', { method: 'POST', body: data })).accreditation,
+  editSubmittedAccreditation: async id =>
+    (await draftReq('/accreditation/' + encodeURIComponent(id) + '/edit', { method: 'POST' })).draft,
   uploadSchoolMedia: async (type, { fileName, mimeType, dataBase64 }) =>
     mediaOn
       ? await mediaReq('/upload', {
