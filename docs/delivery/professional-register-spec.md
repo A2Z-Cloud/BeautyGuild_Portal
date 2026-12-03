@@ -25,6 +25,7 @@ The Guild's CRM was checked on 2 December (metadata only): no register, business
 | D9 | Staff can grant an enhanced listing directly in CRM by setting the listing level and end date, without a payment | Decided, 2 December |
 | D10 | Any member with an activated entry may own a business listing, because neither the Register document nor the Dashboard brief restricts it by membership type | Decided, 2 December |
 | D11 | Staff can unpublish any entry or listing in CRM by setting an unpublish override. The scheduled function never republishes something staff have unpublished | Decided, 2 December |
+| D12 | The portal function writes register entries and business listings to the Guild website (WordPress). CRM stays the source of truth and decides who is published, and the portal only pushes what CRM says. This refines D5: the website shows what the portal has pushed from CRM | Decided, 3 December |
 
 ## 3. CRM design (proposal)
 
@@ -91,11 +92,64 @@ The school Location work already holds `Public_Email`, `Public_Mobile`, `Latitud
 - **My business:** the listing form with free and paid sections, treatments picker, custom treatments, opening hours, photos and team members.
 - Reuse the existing upload route and the school map component. Photo limits are set per slot (logo 600 x 600, gallery 2MB each). The portal's general upload limit is 8MB today (Repo, tracker W05).
 
-## 10. Website feed
+## 10. Website feed (portal to WordPress)
 
-- The portal already authenticates to WordPress for school images with an application password (Repo, function README), so a feed through the same route is feasible. Inferred.
-- Whether the WordPress content types (register entry, business) accept writes by API is not evidenced. Confirm with the website developer (Q6).
-- Search, find a salon and the map read the same latitude and longitude.
+Decision D12. This section is the design for Karthik (task T15). It can be built and tested against a fake WordPress, as the function tests already do for the CRM, before the website developer answers Q6.
+
+**What exists today (Repo).** The function already talks to WordPress with an Application Password for school images (`wordpress.js`, `WORDPRESS_BASE_URL`, `WORDPRESS_USERNAME`, `WORDPRESS_APP_PASSWORD`) and looks up the school page in the `training-venue` post type. The code comment says a CRM-to-WordPress Deluge sync uses the same password. Whether the register and business types accept writes is not evidenced (Q6).
+
+**Flow.**
+
+```
+CRM (decides Published) -> portal function (maps and pushes) -> WordPress (shows) -> Website_ID saved back to CRM
+```
+
+1. **When the portal pushes.**
+   - A member saves or activates an entry or listing in the portal (D4): push at once if it is published.
+   - CRM changes `Published`, `Staff_Unpublish`, `Registration_Status` or `Enhanced_Until`, including the nightly function A9: A9 calls a signed portal route with the record id (the Staff API signing pattern in `staff-api-handoff.md`), and the portal re-reads the record from CRM and pushes. A9 never sends field values, so CRM stays the source.
+   - A nightly reconcile in the portal lists published and recently changed records and fixes any drift (for example a missed call, or a listing reverting to Simple after `Enhanced_Until`).
+2. **What it does.** One operation per record, always after reading the record from CRM:
+   - **Upsert** when it should be published: create the WordPress post if `Website_ID` is empty, otherwise update it. Save the post id to `Website_ID`.
+   - **Unpublish** when it should not be: set the post to draft. Never delete. A9 and the reconcile never republish a record with `Staff_Unpublish` set (D11).
+   - **Republish** when it is published again: set the post back to publish.
+3. **Who is published.** The portal does not decide this. It pushes a record only when CRM has `Published` set, `Staff_Unpublish` not set and `Registration_Status` Current. An ineligible member link is removed from a business page (rule 5 in section 4).
+
+**Field mapping (proposal, names to confirm with the website developer, Q6).**
+
+| CRM | WordPress | Notes |
+|---|---|---|
+| `Register_Entries`: `Name`, `Membership_Number`, `Branches`, `Photo` | Register entry post: title, meta for number and branches, featured image | Photo goes through the existing media upload, then the media id is attached |
+| `Business_Listings`: `Name`, `About`, `Logo`, `Listing_Level`, delivery modes, areas covered, social links, treatments, opening hours, team | Business post: title, content, meta and taxonomies | Free shows the first 1,000 characters of `About` |
+| Paid-only fields: `Public_Phone`, `Website_URL`, extra photos, enquiries | Sent only while `Listing_Level` is Enhanced and `Enhanced_Until` is today or later | After that the next push strips them and the level reads Simple |
+| Address, `Address_Display`, `Map_Display`, `Latitude`, `Longitude` | Address text and map position | Full, Town or Area for the address. Exact, Approximate (rounded) or Hidden for the map. Search and the map read the same coordinates |
+| Treatments (`Listing_Treatments`, `Custom_Treatments`) | Treatment terms and custom rows | Needs the Treatment IDs (Q7) |
+| `Website_ID` | The WordPress post id | Written back to CRM after the first create |
+
+**Sync state in CRM (new fields, proposal).** On `Register_Entries` and `Business_Listings`: `Website_Sync_Status` (picklist: Synced, Pending, Failed), `Website_Synced_On` (date and time) and `Website_Sync_Error` (single line). Staff can see a failed push and retrigger it. These are not in the current CRM build.
+
+**Failures.** WordPress being down must never block a member save. The CRM write comes first, then the push. A failed push retries with a growing delay (for example 1, 5 and 30 minutes), then sets `Website_Sync_Status` to Failed and creates a staff task. The nightly reconcile retries Failed records.
+
+**Security.** The Application Password stays in function settings. Use a WordPress user whose role can write only these two post types, not the school-image user, if the website developer agrees (Q6).
+
+**Switches and settings (all off or empty by default).** `PORTAL_WEBSITE_SYNC_ENABLED`, plus settings for the two post type slugs, the base URL (the existing `WORDPRESS_BASE_URL`) and the CRM field names. A client flag is not needed because members see nothing change.
+
+**Tests (against a fake WordPress).**
+
+| # | Case | Expected |
+|---|---|---|
+| W1 | Published entry with no `Website_ID` | Post created, id saved to `Website_ID`, status Synced |
+| W2 | Same entry edited | Existing post updated, no second post |
+| W3 | Staff set `Staff_Unpublish` | Post set to draft, not deleted |
+| W4 | Membership expires (Registration_Status Not current) | Post set to draft the same day, with no grace (D7) |
+| W5 | Nightly run on a record with `Staff_Unpublish` set | Never republished |
+| W6 | Enhanced listing passes `Enhanced_Until` | Paid-only fields removed, level Simple |
+| W7 | Free listing with a long About | Only the first 1,000 characters are sent |
+| W8 | `Map_Display` Hidden or Approximate | No coordinates, or rounded ones |
+| W9 | WordPress down during a member save | Save succeeds, status Pending, retried, then Failed with a staff task |
+| W10 | A9 calls the route with a bad signature | Rejected, nothing pushed |
+| W11 | Switch off | Nothing is sent to WordPress |
+
+**Build (T15, Karthik), in three small PRs.** T15a: the WordPress client and mapping, with the fake WordPress and tests W1 to W8 and W11. T15b: the signed route for A9 and the push on portal save, with W10. T15c: retries, sync state fields, nightly reconcile and W9. Depends on the Register modules (T12 foundations are merged) and the CRM sync fields. The live push waits for Q6.
 
 ## 11. Link to the Dashboard
 
@@ -134,7 +188,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 4. Portal: My registration and activation.
 5. Portal: My business, treatments, hours, photos, team members.
 6. Enhanced listing product and checkout.
-7. Website feed once the website developer confirms the write route.
+7. Website feed (section 10, T15a to T15c). Build against a fake WordPress now. Go live once the website developer confirms the write route (Q6).
 8. Dashboard subgroups for stages 2 and 5.
 
 ## 15. Open questions
@@ -144,7 +198,7 @@ The register unlocks the stage 2 and stage 5 subgroups (2a to 2c, 5a to 5c) and 
 | Q3 | Answered 2 December: `Policy_Status` is Active, Expired or Cancelled (REC) (35, 14 and 6 policies today), with Draft and Scheduled also in the picklist. Active plus dates in force is the evidence | A2Z |
 | Q3a | Enhanced listing: price, term and whether it renews automatically. Staff grants are done in CRM (D9) | Guild |
 | Q5 | Can Channel Islands, Isle of Man, Gibraltar and International members buy a listing? | Guild |
-| Q6 | Do the WordPress register and business content types accept writes by API? | Website developer |
+| Q6 | Do the WordPress register and business content types accept writes by API? What are the post type slugs and fields, and can the write user be limited to those types? | Website developer |
 | Q7 | Treatment IDs: do we assign them, or does the website supply its own? And who owns and refreshes the treatment list? | Guild |
 | Q8 | The Directory Specification has not been received | Guild |
 | Q9 | Done 2 December: no existing module or field clashes with the new names. Remaining: confirm the names with an admin before creating them | A2Z |

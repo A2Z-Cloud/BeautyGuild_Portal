@@ -104,6 +104,8 @@ Portal waits for these: the opt-out checkbox and toggle, and the whole renewals 
 
 Portal waits for these: the Register screens, activation and the listing product. Nothing before that.
 
+**Website sync fields** (for the Register to WordPress feed, `professional-register-spec.md`, section 10). On both `Register_Entries` and `Business_Listings`: `Website_Sync_Status` (picklist: `Synced`, `Pending`, `Failed`), `Website_Synced_On` (date and time) and `Website_Sync_Error` (single line, 255). `Website_ID` already exists on both and holds the WordPress post id. A9 calls a signed portal route when `Published`, `Staff_Unpublish`, `Registration_Status` or `Enhanced_Until` changes, sending only the record id. Needed before T15c, not before T15a and T15b.
+
 ### 4.4 Claims (two modules)
 
 **`Import_Batch`**: `Name`, the attached CSV, `Status`, `Imported_On`, `Imported_By`, `Rows_Read`, `Rows_Updated`, `Rows_Created`, `Rows_Awaiting_Approval`.
