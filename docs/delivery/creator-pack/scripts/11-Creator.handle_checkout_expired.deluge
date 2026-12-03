@@ -1,0 +1,117 @@
+// DRAFT, UNTESTED. New function (closure pack change 4). Namespace Creator, name handle_checkout_expired, parameter int log_id, return type map.
+// An expired unpaid checkout: an insurance change goes to the existing Creator.expire_insurance_change; anything else has its
+// staff waiver set Pending to Void and any Reserved voucher redemption released. Create it BEFORE patching Stripe.process_log_row.
+
+map Creator.handle_checkout_expired(int log_id)
+{
+	// Handles a checkout.session.expired event.
+	//   - An insurance change: handed to Creator.expire_insurance_change, which moves its revisions back to Quoted.
+	//   - Anything else: any staff waiver saved as Pending for this session becomes Void, and any voucher
+	//     redemption still Reserved for it is released (set Reversed) and the voucher's usage count recounted.
+	// Safe to run again: only a Pending waiver and a Reserved redemption are changed.
+	//
+	// @input.log_id - the Stripe_Webhook_Log row
+	try 
+	{
+		// ---- Stage 0: load the log row ----
+		log_rows = Stripe_Webhook_Log[ID == log_id];
+		if(log_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Stripe_Webhook_Log row " + log_id};
+		}
+		current_status = log_rows.Status;
+		event_type = log_rows.Event_Type;
+		if((current_status != "Received" && current_status != "Failed") || event_type != "checkout.session.expired")
+		{
+			return {"status":"skipped","message":"Row is " + current_status + " / " + event_type};
+		}
+		session_id = log_rows.Stripe_Object_ID;
+		//
+		// ---- Stage 1: read the session from Stripe (never trust the event text) ----
+		session = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/checkout/sessions/" + session_id,"GET",null);
+		if(session.get("id") != session_id)
+		{
+			thisapp.Stripe.set_log_status(log_id,"Failed","Could not read the session from Stripe: " + session.toString());
+			return {"status":"error","message":"Session lookup failed"};
+		}
+		if(session.get("status") != "expired")
+		{
+			thisapp.Stripe.set_log_status(log_id,"Skipped","The session is " + session.get("status") + ", not expired.");
+			return {"status":"skipped","message":"Session not expired"};
+		}
+		metadata = ifnull(session.get("metadata"),Map());
+		//
+		// An insurance change has its own handler. It claims and finishes the log row itself.
+		if(metadata.get("type") == "insurance_change")
+		{
+			return thisapp.Creator.expire_insurance_change(log_id);
+		}
+		//
+		// ---- Stage 2: claim the row ----
+		log_rows.Status="Processing";
+		log_rows.Attempts=ifnull(log_rows.Attempts,0) + 1;
+		failures = List();
+		voided = 0;
+		//
+		// ---- Stage 3: a staff waiver saved for this session becomes Void ----
+		waivers = zoho.crm.searchRecords("Waive_Logs","((Stripe_Checkout_Session:equals:" + session_id + ")and(Status:equals:Pending))");
+		for each  waiver in ifnull(waivers,List())
+		{
+			if(waiver.get("id") != null)
+			{
+				void_map = Map();
+				void_map.put("Status","Void");
+				void_response = zoho.crm.updateRecord("Waive_Logs",waiver.get("id").toLong(),void_map);
+				if(void_response == null || void_response.get("status") == "error")
+				{
+					failures.add("Waiver " + waiver.get("id") + ": " + ifnull(void_response,"no response").toString());
+				}
+				else
+				{
+					voided = voided + 1;
+				}
+			}
+		}
+		//
+		// ---- Stage 4: a voucher redemption still Reserved for this session is released ----
+		// Nothing writes Reserved rows yet, so this finds nothing today. It is here so that capped vouchers can be added later
+		// without changing this function.
+		touched_vouchers = List();
+		reserved_rows = Voucher_Redemptions[Stripe_Session_ID == session_id && Status == "Reserved"];
+		for each  reserved_row in reserved_rows
+		{
+			voucher_text = ifnull(reserved_row.Voucher,"").toString();
+			reserved_row.Status="Reversed";
+			reserved_row.Amount_Status="Reversed";
+			reserved_row.Reversed_At=zoho.currenttime;
+			if(voucher_text != "" && !touched_vouchers.contains(voucher_text))
+			{
+				touched_vouchers.add(voucher_text);
+			}
+		}
+		// The voucher's usage count in the CRM is recounted from the rows that still count (Used or Reserved)
+		for each  voucher_id in touched_vouchers
+		{
+			counting_rows = Voucher_Redemptions[Voucher == voucher_id && (Status == "Used" || Status == "Reserved")];
+			count_map = Map();
+			count_map.put("Current_Usage_Count",counting_rows.count());
+			count_response = zoho.crm.updateRecord("Discount_Voucher",voucher_id,count_map);
+			if(count_response.get("id") == null && count_response.get("data") == null)
+			{
+				failures.add("Voucher " + voucher_id + " count not saved: " + count_response);
+			}
+		}
+		if(failures.size() > 0)
+		{
+			thisapp.Stripe.set_log_status(log_id,"Failed","Expired checkout follow-ups failed: " + failures.toString());
+			return {"status":"error","message":failures.toString()};
+		}
+		thisapp.Stripe.set_log_status(log_id,"Processed","");
+		return {"status":"success","waivers_voided":voided,"vouchers_released":touched_vouchers.size()};
+	}	catch (e)
+	{
+		thisapp.Stripe.set_log_status(log_id,"Failed",e.toString());
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

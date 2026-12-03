@@ -1,0 +1,98 @@
+map Books.expand_combined_lines(list stripe_lines, map monthly_plan, string territory)
+{
+	// DRAFT, UNTESTED. CR8 and CR9. A pre-pass: call it BEFORE Books.build_invoice_lines, so build_invoice_lines
+	// itself changes very little (two small patches below).
+	//   CR8: on a monthly plan the £1.50 admin fee is folded into the main Stripe line (D10). monthly_plan.admin_fee
+	//        says how much. The one main line (a MEM-...-Y or ACC-... code) becomes two: the item at its monthly share
+	//        and MEM-ADMIN (£1.50 gross, £1.25 net). The total is unchanged, so it still equals Stripe's.
+	//   CR9: for a territory with no VAT (ci, gi, international) every line is marked no_vat. A membership code
+	//        is posted on its -ZERO item at the full amount, with NO 38/55 split. Other lines keep their item and
+	//        get a zero tax override in build_invoice_lines. VAT treatment is DERIVED from territory (Q2 default).
+	// FAILS CLOSED: if the monthly line cannot be split or reconciled, it returns an error, and the caller marks the
+	// log row Failed and posts nothing to Books.
+	//
+	// @input.stripe_lines - the Stripe invoice or checkout lines
+	// @input.monthly_plan - the parsed monthly_plan metadata (session metadata on a first payment, the Subscription
+	//                       snapshot on a renewal). An empty map when the purchase is not a monthly plan.
+	// @input.territory    - uk, iom, ci, gi or international. Blank is an error, never assumed.
+	// @return              - {"status":"success","lines":[..]} or {"status":"error","message":..}
+	try
+	{
+		if(territory == null || territory == "")
+		{
+			return {"status":"error","message":"No territory, so the VAT treatment cannot be decided."};
+		}
+		vat_none = territory == "ci" || territory == "gi" || territory == "international";
+		no_vat_items = Map();
+		no_vat_items.put("MEM-ASSOC-Y","MEM-ASSOC-Y-ZERO");
+		no_vat_items.put("MEM-INTL-Y","MEM-INTL-Y-ZERO");
+		no_vat_items.put("MEM-FULLNS-Y","MEM-FULLNS-Y-ZERO");
+		no_vat_items.put("MEM-FULLS-Y","MEM-FULLS-Y-ZERO");
+		main_codes = {"MEM-ASSOC-Y","MEM-INTL-Y","MEM-FULLNS-Y","MEM-FULLS-Y","ACC-STD","ACC-INTL","ACC-ASSOC","ACC-INTL-MEM"};
+		admin_pence = 0;
+		if(monthly_plan != null && monthly_plan.get("admin_fee") != null)
+		{
+			admin_pence = (monthly_plan.get("admin_fee").toString().toDecimal() * 100).round(0).toLong();
+		}
+		folded = false;
+		out = List();
+		for each  line in stripe_lines
+		{
+			sku_result = thisapp.Stripe.get_line_sku(line);
+			sku = ifnull(sku_result.get("sku"),"");
+			subtotal = ifnull(line.get("subtotal"),ifnull(line.get("amount_subtotal"),line.get("amount"))).toLong();
+			emitted = List();
+			if(admin_pence > 0 && !folded && main_codes.contains(sku))
+			{
+				// CR8: split the combined line. The main share is the line less the admin fee.
+				if(subtotal <= admin_pence)
+				{
+					return {"status":"error","message":"The line " + sku + " (" + subtotal + " pence) is not more than the admin fee (" + admin_pence + " pence). Not split."};
+				}
+				main_line = Map();
+				main_line.putAll(line);
+				main_line.put("subtotal",subtotal - admin_pence);
+				admin_line = Map();
+				admin_line.put("description","Monthly administration fee");
+				admin_line.put("quantity",1);
+				admin_line.put("subtotal",admin_pence);
+				admin_line.put("amount_discount",0);
+				admin_line.put("sku_override","MEM-ADMIN");
+				emitted.add(main_line);
+				emitted.add(admin_line);
+				folded = true;
+			}
+			else
+			{
+				emitted.add(line);
+			}
+			for each  piece in emitted
+			{
+				piece_sku = ifnull(piece.get("sku_override"),sku);
+				if(vat_none && !piece_sku.startsWith("INS-") && !piece_sku.startsWith("CALC-"))
+				{
+					piece.put("no_vat",true);
+					if(no_vat_items.get(piece_sku) != null)
+					{
+						// A membership code goes to its zero-rated item at the full amount (no 38/55 split)
+						piece.put("sku_override",no_vat_items.get(piece_sku));
+					}
+					else if(piece_sku.startsWith("MEM-") == true && thisapp.Books.split_line(piece_sku,1000).get("split") == true)
+					{
+						return {"status":"error","message":"No no-VAT Books item is defined for " + piece_sku + ". Finance must name one. Nothing was posted."};
+					}
+				}
+				out.add(piece);
+			}
+		}
+		if(admin_pence > 0 && !folded)
+		{
+			return {"status":"error","message":"monthly_plan says an admin fee of " + admin_pence + " pence but no main line was found to split. Nothing was posted."};
+		}
+		return {"status":"success","lines":out};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

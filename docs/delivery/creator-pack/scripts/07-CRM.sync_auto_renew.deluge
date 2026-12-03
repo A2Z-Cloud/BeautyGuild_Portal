@@ -1,0 +1,62 @@
+map CRM.sync_auto_renew(string subscription_record_id, map stripe_subscription, int log_id)
+{
+	// DRAFT, UNTESTED. CR4, the other direction: a CHANGE MADE IN STRIPE (the Dashboard, the customer portal) is
+	// written to the CRM with source Stripe. A change this app made through Creator.set_auto_renew is already in the
+	// Subscription record, so Creator agrees with Stripe and nothing is written back (no loop).
+	// Called from Creator.process_subscription_event, in the "updated" branch (patch P9 in creator-pack/02-patches.md).
+	// Auto-renew is OFF when Stripe holds a scheduled end (cancel_at, or cancel_at_period_end true).
+	// Safe to run again.
+	// @return {"status":"success","outcome":"in_sync|updated"} or {"status":"error","message":..}
+	try
+	{
+		subscription_rows = Subscription[ID == subscription_record_id.toLong()];
+		if(subscription_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Subscription record " + subscription_record_id};
+		}
+		stripe_off = stripe_subscription.get("cancel_at") != null || stripe_subscription.get("cancel_at_period_end").toString() == "true";
+		stripe_on = !stripe_off;
+		creator_on = ifnull(subscription_rows.Auto_Renew,true);
+		if(stripe_on == creator_on)
+		{
+			return {"status":"success","outcome":"in_sync"};
+		}
+		changed = Map();
+		changed.put("Auto_Renew",stripe_on);
+		// Date-time format: use the one the CRM accepts for this field (check in test)
+		changed.put("Auto_Renew_Changed_On",zoho.currenttime.toString("yyyy-MM-dd'T'HH:mm:ssXXX"));
+		changed.put("Auto_Renew_Changed_Source","Stripe");
+		failures = List();
+		deal_id = ifnull(subscription_rows.CRM_Membership_ID,"").toString();
+		policy_id = ifnull(subscription_rows.CRM_Insurance_Policy_ID,"").toString();
+		if(deal_id != "")
+		{
+			deal_response = zoho.crm.updateRecord("Deals",deal_id.toLong(),changed);
+			if(deal_response == null || deal_response.get("status") == "error")
+			{
+				failures.add("Deal: " + ifnull(deal_response,"no response").toString());
+			}
+		}
+		if(policy_id != "")
+		{
+			policy_response = zoho.crm.updateRecord("Insurance_Policy",policy_id.toLong(),changed);
+			if(policy_response == null || policy_response.get("status") == "error")
+			{
+				failures.add("Policy: " + ifnull(policy_response,"no response").toString());
+			}
+		}
+		if(failures.size() > 0)
+		{
+			return {"status":"error","message":failures.toString()};
+		}
+		for each  sub_rec in Subscription[ID == subscription_record_id.toLong()]
+		{
+			sub_rec.Auto_Renew=stripe_on;
+		}
+		return {"status":"success","outcome":"updated"};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

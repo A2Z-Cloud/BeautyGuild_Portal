@@ -1,0 +1,66 @@
+map Stripe.write_stripe_api(string path, map body, string idempotency_key)
+{
+	// DRAFT, UNTESTED. Development and Stripe TEST mode only.
+	// The only place Creator writes to Stripe for renewals (CR4, CR5, CR6). Stripe.call_stripe_api stays read-only.
+	// Safety rules, all enforced here:
+	//   1. A TEST key only (sk_test_ or rk_test_). A live key is refused.
+	//   2. Only these paths: update a subscription, create or update a subscription schedule, and update an invoice
+	//      (and for an invoice, ONLY auto_advance). Nothing else, so a bug cannot refund or delete.
+	//   3. Every call carries an Idempotency-Key, so a retry does not repeat the change.
+	// Use a restricted key with write access to subscriptions, subscription schedules and invoices only.
+	// App variable: Stripe.stripe_write_secret (separate from the read key).
+	//
+	// @input.path            - for example /v1/subscriptions/sub_123
+	// @input.body            - flat form fields, for example pause_collection[behavior] = keep_as_draft
+	// @input.idempotency_key - a stable key for this change
+	// @return                - Stripe's response map. A failure has an "error" key.
+	try
+	{
+		write_key = thisapp.variables.Stripe.stripe_write_secret;
+		if(write_key == null || (!write_key.startsWith("sk_test_") && !write_key.startsWith("rk_test_")))
+		{
+			return {"error":"Writes are allowed with a Stripe TEST key only."};
+		}
+		allowed = false;
+		if(path.matches("/v1/subscriptions/sub_[A-Za-z0-9]+"))
+		{
+			allowed = true;
+		}
+		if(path == "/v1/subscription_schedules" || path.matches("/v1/subscription_schedules/sub_sched_[A-Za-z0-9]+"))
+		{
+			allowed = true;
+		}
+		if(path.matches("/v1/invoices/in_[A-Za-z0-9]+") && body.keys().size() == 1 && body.containsKey("auto_advance"))
+		{
+			allowed = true;
+		}
+		if(!allowed)
+		{
+			return {"error":"This Stripe path or change is not allowed: " + path};
+		}
+		if(idempotency_key == null || idempotency_key.trim() == "")
+		{
+			return {"error":"An idempotency key is required."};
+		}
+		headers = Map();
+		headers.put("Authorization","Bearer " + write_key);
+		headers.put("Stripe-Version","2026-06-24.dahlia");
+		headers.put("Idempotency-Key",idempotency_key);
+		response = invokeurl
+		[
+			url :"https://api.stripe.com" + path
+			type :POST
+			parameters:body
+			headers:headers
+		];
+		if(response == null)
+		{
+			return {"error":"No response from Stripe."};
+		}
+		return response;
+	}	catch (e)
+	{
+		return {"error":e.toString()};
+	}
+	return {};
+}

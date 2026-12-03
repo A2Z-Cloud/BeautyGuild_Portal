@@ -1,0 +1,124 @@
+map Creator.set_renewal_price(string subscription_id, string effective_date, string lines_json, string timestamp, string signature)
+{
+	// DRAFT, UNTESTED. CR6, called by CRM automation A5 after the re-rate (about 35 days before renewal).
+	// Custom API: POST /renewals/price (creator-pack/03-renewals-spec.md section 3).
+	// Puts the NEW price on the NEXT cycle only, with no proration and without touching the current cycle, using a
+	// SUBSCRIPTION SCHEDULE: phase 0 is the current phase unchanged and ends on effective_date (the renewal date);
+	// phase 1 carries the new lines. Annual lines run 1 iteration, monthly lines 12 (D3), then the schedule is released
+	// so the subscription carries on. This is the Q7 DEFAULT and is INFERRED: prove it in test T7 (the current invoice
+	// is unchanged, the next one carries the new price). A subscription made by Checkout is converted with from_subscription.
+	// Needs Stripe products that carry metadata.sku (the price list code). A missing product is an ERROR, never created here.
+	//
+	// lines_json: [{"sku":"INS-MEDMAL-NS","name":"Medical malpractice","amount_pence":12000,"quantity":1,"interval":"year"}, ...]
+	//   one entry per recurring line of the next cycle (premium sections, INS-IPT and the main line), amount per interval.
+	// Signature: hmacsha256(secret, "price|" + subscription_id + "|" + effective_date + "|" + lines_json + "|" + timestamp)
+	// Safe to run again: Price_Request_Key (effective date plus a hash of the lines) makes a repeat return already_done.
+	// @return {"status":"ok|already_done|error","subscription_id":..,"schedule_id":..,"effective_date":..,"processed_date":..,"message":..}
+	try
+	{
+		check = thisapp.Creator.verify_crm_request("price",subscription_id,effective_date + "|" + lines_json,timestamp,signature);
+		if(!check.get("ok"))
+		{
+			return {"status":"error","message":check.get("message")};
+		}
+		if(!subscription_id.startsWith("sub_") || effective_date == null || effective_date == "" || lines_json == null || lines_json == "")
+		{
+			return {"status":"error","message":"subscription_id, effective_date and lines are required."};
+		}
+		new_lines = lines_json.toJSONList();
+		if(new_lines.size() == 0)
+		{
+			return {"status":"error","message":"lines is empty."};
+		}
+		sub_rows = Subscription[Stripe_Subscription_ID == subscription_id];
+		if(sub_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Subscription record for " + subscription_id};
+		}
+		request_key = effective_date + "|" + lines_json.md5();
+		if(ifnull(sub_rows.Price_Request_Key,"") == request_key)
+		{
+			return {"status":"already_done","subscription_id":subscription_id,"schedule_id":ifnull(sub_rows.Price_Schedule_ID,""),"effective_date":effective_date,"processed_date":zoho.currentdate.toString("yyyy-MM-dd")};
+		}
+		stripe_sub = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscriptions/" + subscription_id,"GET",null);
+		if(stripe_sub.get("id") != subscription_id)
+		{
+			return {"status":"error","message":"Could not read the subscription from Stripe."};
+		}
+		renewal_epoch = ((effective_date + " 00:00:00").toTime("yyyy-MM-dd HH:mm:ss").toLong() / 1000).toLong();
+		//
+		// ---- Step 1. The subscription's schedule: reuse it, or make one from the subscription ----
+		schedule_id = ifnull(stripe_sub.get("schedule"),"").toString();
+		if(schedule_id == "")
+		{
+			make = Map();
+			make.put("from_subscription",subscription_id);
+			schedule = thisapp.Stripe.write_stripe_api("/v1/subscription_schedules",make,"schedule-" + subscription_id);
+			if(schedule.get("error") != null)
+			{
+				return {"status":"error","message":"Could not make a schedule: " + schedule.get("error").toString()};
+			}
+			schedule_id = schedule.get("id");
+		}
+		else
+		{
+			schedule = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscription_schedules/" + schedule_id,"GET",null);
+		}
+		current_phase = schedule.get("phases").get(0);
+		//
+		// ---- Step 2. Phase 0: the current phase, unchanged, ending on the renewal date ----
+		body = Map();
+		body.put("end_behavior","release");
+		body.put("proration_behavior","none");
+		body.put("phases[0][start_date]",current_phase.get("start_date").toString());
+		body.put("phases[0][end_date]",renewal_epoch.toString());
+		item_index = 0;
+		for each  current_item in current_phase.get("items")
+		{
+			body.put("phases[0][items][" + item_index + "][price]",current_item.get("price").toString());
+			body.put("phases[0][items][" + item_index + "][quantity]",current_item.get("quantity").toString());
+			item_index = item_index + 1;
+		}
+		//
+		// ---- Step 3. Phase 1: the new lines. Each needs a Stripe product with metadata.sku = the price list code ----
+		interval = ifnull(new_lines.get(0).get("interval"),"year").toString();
+		iterations = 1;
+		if(interval == "month")
+		{
+			iterations = 12;
+		}
+		body.put("phases[1][iterations]",iterations.toString());
+		line_index = 0;
+		for each  new_line in new_lines
+		{
+			sku = ifnull(new_line.get("sku"),"").toString();
+			found = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/products/search?query=" + zoho.encryption.urlEncode("metadata['sku']:'" + sku + "' AND active:'true'"),"GET",null);
+			if(ifnull(found.get("data"),List()).size() == 0)
+			{
+				return {"status":"error","message":"No Stripe product has metadata.sku " + sku + ". Nothing was changed. The product must exist first (price list rule)."};
+			}
+			prefix = "phases[1][items][" + line_index + "]";
+			body.put(prefix + "[price_data][currency]","gbp");
+			body.put(prefix + "[price_data][product]",found.get("data").get(0).get("id"));
+			body.put(prefix + "[price_data][unit_amount]",new_line.get("amount_pence").toString());
+			body.put(prefix + "[price_data][recurring][interval]",ifnull(new_line.get("interval"),"year"));
+			body.put(prefix + "[quantity]",ifnull(new_line.get("quantity"),1).toString());
+			line_index = line_index + 1;
+		}
+		result = thisapp.Stripe.write_stripe_api("/v1/subscription_schedules/" + schedule_id,body,"price-" + subscription_id + "-" + lines_json.md5() + "-" + effective_date);
+		if(result.get("error") != null)
+		{
+			return {"status":"error","message":"Stripe did not accept the new price: " + result.get("error").toString()};
+		}
+		for each  sub_rec in Subscription[ID == sub_rows.ID]
+		{
+			sub_rec.Price_Schedule_ID=schedule_id;
+			sub_rec.Price_Request_Key=request_key;
+		}
+		return {"status":"ok","subscription_id":subscription_id,"schedule_id":schedule_id,"effective_date":effective_date,"processed_date":zoho.currentdate.toString("yyyy-MM-dd")};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}
