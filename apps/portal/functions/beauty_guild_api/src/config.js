@@ -146,6 +146,9 @@ function loadConfig(env = process.env) {
     // The map pin on additional venues (Latitude, Longitude on the venue's own Training Centre). Off: venues read and write no
     // point, as before. Pairs with the client's VITE_PORTAL_VENUE_MAP_PIN.
     venueMapPinEnabled: env.PORTAL_VENUE_MAP_PIN_ENABLED === 'true',
+    // Per-venue public email and mobile on additional venues, in the two fields above. Off: venues read and write neither, as
+    // before. Pairs with the client's VITE_PORTAL_VENUE_PUBLIC_CONTACT.
+    venuePublicContactEnabled: env.PORTAL_VENUE_PUBLIC_CONTACT_ENABLED === 'true',
     // The member's own contact preferences and phone and address (src/profile.js). Needs records on as well.
     profileEnabled: env.PORTAL_PROFILE_ENABLED === 'true',
     // School referral code online (£10 off the joining fee) and the 30 day joining fee rule. Off unless 'true'. Needs billing on as well.

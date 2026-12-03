@@ -20,6 +20,15 @@ export const VENUE_FIELDS = [
   f('town', 'Town / city'),
   f('county', 'County', 'text', false),
   f('email', 'Venue email', 'email'),
+  f('publicEmail', 'Public email (optional)', 'email', false, {
+    hint: 'Leave blank to use the main centre’s public email.',
+    maxLength: 254,
+  }),
+  f('publicMobile', 'Public mobile (optional)', 'tel', false, {
+    hint: 'Leave blank to use the main centre’s public mobile. ' + PHONE_HINT,
+    countryFrom: 'country',
+    placeholder: '7700 900123',
+  }),
   f('mobile', 'Venue mobile', 'tel', true, { hint: PHONE_HINT, countryFrom: 'country', placeholder: '7700 900123' }),
   f('phone', 'Venue telephone', 'tel', false, { hint: PHONE_HINT, countryFrom: 'country', placeholder: '1332 224830' }),
   f('contactName', 'Contact name', 'text', false),
@@ -36,6 +45,8 @@ export const emptyVenue = () => ({
   town: '',
   county: '',
   email: '',
+  publicEmail: '',
+  publicMobile: '',
   mobile: '',
   phone: '',
   contactName: '',
@@ -91,3 +102,5 @@ export const CONFIRMING_MS = 60 * 60 * 1000;
 export const confirmingKey = id => 'venue_paid_' + id;
 export const isConfirming = (paidAt, now = Date.now()) =>
   Boolean(paidAt) && now - Number(paidAt) < CONFIRMING_MS && now >= Number(paidAt);
+// The two public contact fields, the only ones a paid or verified venue can change.
+export const PUBLIC_CONTACT_FIELDS = VENUE_FIELDS.filter(f => f.name === 'publicEmail' || f.name === 'publicMobile');

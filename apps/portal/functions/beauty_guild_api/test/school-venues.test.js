@@ -126,6 +126,120 @@ const VENUE = {
   courseIds: [COURSE_A],
 };
 const extra = f => Object.values(f.db.centres).filter(c => c.id !== MAIN);
+const contactConfig = loadConfig({
+  PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+  PORTAL_SCHOOL_WRITES_ENABLED: 'true',
+  PORTAL_VENUE_PUBLIC_CONTACT_ENABLED: 'true',
+  SCHOOL_PUBLIC_EMAIL_FIELD: 'Public_Email',
+  SCHOOL_PUBLIC_MOBILE_FIELD: 'Public_Mobile',
+});
+
+test('public contact saves per venue and blank details inherit main centre', async () => {
+  const f = fake();
+  f.db.centres[MAIN].Public_Email = 'main@example.test';
+  f.db.centres[MAIN].Public_Mobile = '07700 900111';
+  await withApp(
+    f,
+    async call => {
+      const own = await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        publicEmail: 'studio@example.test',
+        publicMobile: '07700 900222',
+      });
+      assert.equal(own.status, 201);
+      let list = await call(URL_BASE + '/venues');
+      assert.equal(list.body.venues.find(v => v.id === own.body.venue.id).effectivePublicEmail, 'studio@example.test');
+      await call(URL_BASE + '/venues', 'POST', {
+        ...VENUE,
+        venueId: own.body.venue.id,
+        publicEmail: '',
+        publicMobile: '',
+      });
+      list = await call(URL_BASE + '/venues');
+      const venue = list.body.venues.find(v => v.id === own.body.venue.id);
+      assert.equal(venue.effectivePublicEmail, 'main@example.test');
+      assert.equal(venue.effectivePublicMobile, '07700 900111');
+    },
+    contactConfig,
+  );
+});
+
+test('with the venue public contact switch off, venues read and write no public contact, as before', async () => {
+  const f = fake();
+  const off = loadConfig({
+    PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+    PORTAL_SCHOOL_WRITES_ENABLED: 'true',
+    SCHOOL_PUBLIC_EMAIL_FIELD: 'Public_Email',
+    SCHOOL_PUBLIC_MOBILE_FIELD: 'Public_Mobile',
+  });
+  await withApp(
+    f,
+    async call => {
+      const made = await call(URL_BASE + '/venues', 'POST', { ...VENUE, publicEmail: 'studio@example.test' });
+      assert.equal(made.status, 201);
+      const centre = f.db.centres[made.body.venue.id];
+      assert.equal(Object.hasOwn(centre, 'Public_Email'), false);
+      const venue = (await call(URL_BASE + '/venues')).body.venues.find(v => v.id === centre.id);
+      assert.equal(Object.hasOwn(venue, 'effectivePublicEmail'), false);
+      assert.equal(Object.hasOwn(venue.details, 'publicEmail'), false);
+      centre.Centre_Status = 'Paid';
+      const r = await call(URL_BASE + '/venues/' + centre.id + '/public-contact', 'PUT', { publicEmail: 'a@b.test' });
+      assert.equal(r.status, 404);
+      assert.equal(Object.hasOwn(centre, 'Public_Email'), false);
+    },
+    off,
+  );
+});
+
+test('a paid or verified venue can have only its public email and mobile changed while the switch is on', async () => {
+  const f = fake();
+  await withApp(
+    f,
+    async call => {
+      const { body } = await call(URL_BASE + '/venues', 'POST', VENUE);
+      const id = body.venue.id;
+      for (const status of ['Paid', 'Verified']) {
+        f.db.centres[id].Centre_Status = status;
+        const r = await call(URL_BASE + '/venues/' + id + '/public-contact', 'PUT', {
+          publicEmail: 'public@example.test',
+          publicMobile: '+44 7700 900333',
+          name: 'Renamed',
+          email: 'other@example.test',
+        });
+        assert.equal(r.status, 200);
+        const centre = f.db.centres[id];
+        assert.equal(centre.Public_Email, 'public@example.test');
+        assert.equal(centre.Public_Mobile, '+44 7700 900333');
+        assert.equal(centre.Name, 'Grace Studio');
+        assert.equal(centre.Email, 'studio@example.test');
+        const listed = (await call(URL_BASE + '/venues')).body.venues.find(v => v.id === id);
+        assert.equal(listed.publicEmail, 'public@example.test');
+        assert.equal(listed.country, 'United Kingdom');
+        // Every other change is still refused.
+        assert.equal((await call(URL_BASE + '/venues', 'POST', { ...VENUE, venueId: id })).body.code, 'NOT_DRAFT');
+      }
+      const bad = await call(URL_BASE + '/venues/' + id + '/public-contact', 'PUT', { publicEmail: 'nope' });
+      assert.equal(bad.status, 422);
+      assert.equal((await call(URL_BASE + '/venues/' + id + '/public-contact', 'PUT', {})).status, 422);
+      const long = 'a'.repeat(250) + '@x.uk';
+      assert.equal(
+        (await call(URL_BASE + '/venues/' + id + '/public-contact', 'PUT', { publicEmail: long })).status,
+        422,
+      );
+      const cleared = await call(URL_BASE + '/venues/' + id + '/public-contact', 'PUT', {
+        publicEmail: '',
+        publicMobile: '',
+      });
+      assert.equal(cleared.status, 200);
+      assert.equal(f.db.centres[id].Public_Email, null);
+      assert.equal(
+        (await call(URL_BASE + '/venues/' + MAIN + '/public-contact', 'PUT', { publicEmail: 'a@b.test' })).status,
+        404,
+      );
+    },
+    contactConfig,
+  );
+});
 
 test('additional venue pin is stored on its own centre and returned for draft edits', async () => {
   const f = fake();
