@@ -58,8 +58,11 @@ export function CatalystRegistration({ returnTo = '/' }) {
         firstName: String(form.get('firstName') || ''),
         lastName: String(form.get('lastName') || ''),
         email: String(form.get('email') || ''),
+        returnTo,
       });
-      setMessage('Thank you. Check your email for a link to finish setting up your account.');
+      setMessage(
+        'Thank you. Open the Beauty Guild email, choose your password, and we will bring you back to your application.',
+      );
     } catch (e) {
       console.warn('Account request failed:', e && e.message);
       setMessage('We could not create your account. Please check your details and try again.');
@@ -70,7 +73,7 @@ export function CatalystRegistration({ returnTo = '/' }) {
   return (
     <form className="auth-card" onSubmit={submit}>
       <h2>Your account details</h2>
-      <p>We will email you a link to finish setting up your account.</p>
+      <p>Enter your details now. We will then email a secure link where you choose your password.</p>
       <div className="auth-double">
         <div>
           <label htmlFor="live-first">First name</label>

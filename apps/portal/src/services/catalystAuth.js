@@ -51,8 +51,20 @@ async function sdk() {
     });
   return readyPromise;
 }
+const RETURN_ROUTES = new Set([
+  '/membership/new',
+  '/insurance/new',
+  '/accreditation/new',
+  '/membership/buy',
+  '/insurance/buy',
+]);
+export function signupRedirectUrl(returnTo = '/', origin = window.location.origin, base = import.meta.env.BASE_URL) {
+  const route = RETURN_ROUTES.has(returnTo) ? returnTo : '/';
+  const root = new URL(base || '/', origin).href;
+  return root + '#' + route;
+}
 function redirectUrl() {
-  return window.location.origin + import.meta.env.BASE_URL;
+  return new URL(import.meta.env.BASE_URL || '/', window.location.origin).href;
 }
 export function createCatalystAuth(enabled) {
   const requireSDK = async () => {
@@ -85,7 +97,7 @@ export function createCatalystAuth(enabled) {
         forgot_password_css_url: import.meta.env.BASE_URL + 'auth/embedded_password_reset.css',
       });
     },
-    async signUp({ firstName, lastName, email }) {
+    async signUp({ firstName, lastName, email, returnTo }) {
       if (!firstName?.trim() || !lastName?.trim() || !email?.trim()) throw new Error('Name and email are required.');
       const auth = await requireSDK();
       return auth.signUp({
@@ -93,7 +105,7 @@ export function createCatalystAuth(enabled) {
         last_name: lastName.trim(),
         email_id: email.trim(),
         platform_type: 'web',
-        redirect_url: redirectUrl(),
+        redirect_url: signupRedirectUrl(returnTo),
       });
     },
     // Sends Catalyst's reset email. Only the address is sent (in the request body); no password
