@@ -1,0 +1,149 @@
+// ============================================================================
+// DRAFT, UNTESTED. CR5: hold and release a renewal. Two functions in this file, called by CRM automation A6.
+// Custom APIs: POST /renewals/pause and POST /renewals/resume (creator-renewals-build-spec.md section 7).
+// Stripe behaviour is INFERRED from Stripe's documentation (auto-renewals-spec.md 7.1) and must be proved in test mode
+// (test T6): invoices are kept as drafts while collection is paused, and exactly one is collected on release.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Function 1 of 2.  Namespace Creator, name pause_collection.  Return type: map.
+// Parameters, in order: string subscription_id, string reason, string timestamp, string signature
+// Signature: hmacsha256(secret, "pause|" + subscription_id + "|" + reason + "|" + timestamp)
+// ---------------------------------------------------------------------------
+map Creator.pause_collection(string subscription_id, string reason, string timestamp, string signature)
+{
+	// Pause payment collection on a subscription, keeping the invoices as drafts (keep_as_draft). The subscription
+	// stays active and the term clock keeps running. Safe to run again: an already paused subscription returns already_done.
+	// @return {"status":"ok|already_done|error","subscription_id":..,"policy_id":..,"processed_date":..,"renewal_status":..,"message":..}
+	try
+	{
+		check = thisapp.Creator.verify_crm_request("pause",subscription_id,reason,timestamp,signature);
+		if(!check.get("ok"))
+		{
+			return {"status":"error","message":check.get("message")};
+		}
+		reasons = {"Underwriting referral","Payment issue","Cancellation requested","Manual review"};
+		if(!reasons.contains(reason) || !subscription_id.startsWith("sub_"))
+		{
+			return {"status":"error","message":"A valid reason and a Stripe subscription id are required."};
+		}
+		sub_rows = Subscription[Stripe_Subscription_ID == subscription_id];
+		if(sub_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Subscription record for " + subscription_id};
+		}
+		stripe_sub = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscriptions/" + subscription_id,"GET",null);
+		if(stripe_sub.get("id") != subscription_id)
+		{
+			return {"status":"error","message":"Could not read the subscription from Stripe."};
+		}
+		today = zoho.currentdate.toString("yyyy-MM-dd");
+		if(stripe_sub.get("pause_collection") == null)
+		{
+			body = Map();
+			body.put("pause_collection[behavior]","keep_as_draft");
+			result = thisapp.Stripe.write_stripe_api("/v1/subscriptions/" + subscription_id,body,"pause-" + subscription_id + "-" + reason);
+			if(result.get("error") != null)
+			{
+				return {"status":"error","message":"Stripe did not accept the pause: " + result.get("error").toString()};
+			}
+		}
+		for each  sub_rec in Subscription[ID == sub_rows.ID]
+		{
+			sub_rec.Collection_Status="Paused";
+			sub_rec.Hold_Reason=reason;
+			sub_rec.Renewal_Status="On hold";
+		}
+		return {"status":"ok","subscription_id":subscription_id,"policy_id":ifnull(sub_rows.CRM_Insurance_Policy_ID,""),"processed_date":today,"renewal_status":"On hold"};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}
+
+// ---------------------------------------------------------------------------
+// Function 2 of 2.  Namespace Creator, name resume_collection.  Return type: map.
+// Parameters, in order: string subscription_id, string timestamp, string signature
+// Signature: hmacsha256(secret, "resume|" + subscription_id + "||" + timestamp)
+// ---------------------------------------------------------------------------
+map Creator.resume_collection(string subscription_id, string timestamp, string signature)
+{
+	// Release a hold: unset pause_collection, then turn auto_advance back on for each draft invoice that was held, so
+	// Stripe finalises and collects it (Stripe's documented sequence). Safe to run again: with nothing paused and no
+	// drafts it returns already_done, and an invoice that is already advancing is set to the same value.
+	// @return {"status":"ok|already_done|error","subscription_id":..,"invoices_released":n,...}
+	try
+	{
+		check = thisapp.Creator.verify_crm_request("resume",subscription_id,"",timestamp,signature);
+		if(!check.get("ok"))
+		{
+			return {"status":"error","message":check.get("message")};
+		}
+		if(!subscription_id.startsWith("sub_"))
+		{
+			return {"status":"error","message":"A Stripe subscription id is required."};
+		}
+		sub_rows = Subscription[Stripe_Subscription_ID == subscription_id];
+		if(sub_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Subscription record for " + subscription_id};
+		}
+		stripe_sub = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscriptions/" + subscription_id,"GET",null);
+		if(stripe_sub.get("id") != subscription_id)
+		{
+			return {"status":"error","message":"Could not read the subscription from Stripe."};
+		}
+		today = zoho.currentdate.toString("yyyy-MM-dd");
+		was_paused = stripe_sub.get("pause_collection") != null;
+		if(was_paused)
+		{
+			body = Map();
+			// An empty value unsets pause_collection
+			body.put("pause_collection","");
+			result = thisapp.Stripe.write_stripe_api("/v1/subscriptions/" + subscription_id,body,"resume-" + subscription_id + "-" + stripe_sub.get("pause_collection").toString().md5());
+			if(result.get("error") != null)
+			{
+				return {"status":"error","message":"Stripe did not accept the resume: " + result.get("error").toString()};
+			}
+		}
+		// The held invoices are drafts: turn auto_advance back on for each
+		released = 0;
+		failures = List();
+		drafts = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/invoices?subscription=" + subscription_id + "&status=draft&limit=20","GET",null);
+		for each  draft in ifnull(drafts.get("data"),List())
+		{
+			advance = Map();
+			advance.put("auto_advance","true");
+			advance_result = thisapp.Stripe.write_stripe_api("/v1/invoices/" + draft.get("id"),advance,"advance-" + draft.get("id"));
+			if(advance_result.get("error") != null)
+			{
+				failures.add(draft.get("id") + ": " + advance_result.get("error").toString());
+			}
+			else
+			{
+				released = released + 1;
+			}
+		}
+		if(failures.size() > 0)
+		{
+			return {"status":"error","message":"Some held invoices could not be released: " + failures.toString(),"invoices_released":released};
+		}
+		for each  sub_rec in Subscription[ID == sub_rows.ID]
+		{
+			sub_rec.Collection_Status="Active";
+			sub_rec.Hold_Reason="";
+			sub_rec.Renewal_Status="Collecting";
+		}
+		outcome = "ok";
+		if(!was_paused && released == 0)
+		{
+			outcome = "already_done";
+		}
+		return {"status":outcome,"subscription_id":subscription_id,"policy_id":ifnull(sub_rows.CRM_Insurance_Policy_ID,""),"processed_date":today,"renewal_status":"Collecting","invoices_released":released};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

@@ -1,0 +1,47 @@
+map Creator.verify_crm_request(string action, string subscription_id, string extra, string timestamp, string signature)
+{
+	// DRAFT, UNTESTED. The shared-secret check for the CRM-to-Creator endpoints (set_auto_renew, pause_collection,
+	// resume_collection, set_renewal_price). Follows the staff API pattern (staff-api-handoff.md), with a pipe-separated
+	// string because a newline can stay as two characters in Deluge.
+	//
+	// The CRM signs:  hmacsha256(secret, action + "|" + subscription_id + "|" + extra + "|" + timestamp)
+	// using the SAME Deluge call (zoho.encryption.hmacsha256), so the output format (hex or base64) matches.
+	// action: auto_renew, pause, resume or price.  extra: see creator-renewals-build-spec.md section 7.
+	// timestamp: epoch seconds, within Renewals.signature_window_seconds (default 900). The CRM clock was an hour out
+	// on 28 October: if this fails on time, the CRM function should read the time from Creator.
+	//
+	// Every failure returns the SAME message, so a caller learns nothing about which part was wrong.
+	// Never log the secret or the signature. App variable: Renewals.crm_shared_secret (separate per environment).
+	// @return {"ok":true} or {"ok":false,"message":"Request not accepted."}
+	refused = {"ok":false,"message":"Request not accepted."};
+	try
+	{
+		secret = thisapp.variables.Renewals.crm_shared_secret;
+		if(secret == null || secret == "" || signature == null || signature == "" || timestamp == null || timestamp == "")
+		{
+			return refused;
+		}
+		window = ifnull(thisapp.variables.Renewals.signature_window_seconds,900).toLong();
+		now_seconds = zoho.currenttime.toLong() / 1000;
+		difference = now_seconds - timestamp.toLong();
+		if(difference < 0)
+		{
+			difference = 0 - difference;
+		}
+		if(difference > window)
+		{
+			return refused;
+		}
+		to_sign = action + "|" + subscription_id + "|" + ifnull(extra,"") + "|" + timestamp;
+		expected = zoho.encryption.hmacsha256(secret,to_sign);
+		if(expected != signature)
+		{
+			return refused;
+		}
+		return {"ok":true};
+	}	catch (e)
+	{
+		return refused;
+	}
+	return refused;
+}

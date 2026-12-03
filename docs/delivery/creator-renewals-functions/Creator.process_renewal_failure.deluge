@@ -1,0 +1,165 @@
+map Creator.process_renewal_failure(int log_id)
+{
+	// DRAFT, UNTESTED. CR2 and CR3: a renewal payment failed (event invoice.payment_failed).
+	//   Not a renewal (first payment, or no Subscription record)  -> handed to the existing Creator.process_payment_failure.
+	//   A mid-term instalment that failed for good                -> flagged Failed (Q4 default), then the existing handler records it.
+	//   A renewal, retries still to come (CR2)                    -> Renewal_Status Retrying, attempt number, next retry. No cancellation.
+	//   A renewal, final failure (CR3)                            -> Renewal_Status Failed, cover cancelled from the renewal date,
+	//                                                                NO ledger row. Staff alerted by CRM automation A8.
+	// Stripe runs the retries (days 3, 7, 14). Creator never retries. FINAL = next_payment_attempt is empty, or
+	// Renewals.grace_days is 0 and this is the first failure (Q5 default: grace_days = 14).
+	// Safe to run again: it sets exact values.
+	//
+	// CONFIRM with the CRM owner: the exact spelling of the cancelled Policy_Status value (crm-configuration.md lists
+	// "Cancelled (REC)"), and that the policy has no other field that must record the back-dated cancellation date.
+	cancelled_policy_status = "Cancelled (REC)";
+	try
+	{
+		// ---- Stage 0: load the row, and decide whether this is ours ----
+		log_rows = Stripe_Webhook_Log[ID == log_id];
+		if(log_rows.count() == 0)
+		{
+			return {"status":"error","message":"No Stripe_Webhook_Log row " + log_id};
+		}
+		if((log_rows.Status != "Received" && log_rows.Status != "Failed") || log_rows.Event_Type != "invoice.payment_failed")
+		{
+			return {"status":"skipped","message":"Row is " + log_rows.Status + " / " + log_rows.Event_Type};
+		}
+		invoice_id = log_rows.Stripe_Object_ID;
+		invoice = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/invoices/" + invoice_id,"GET",null);
+		if(invoice.get("id") != invoice_id)
+		{
+			thisapp.Stripe.set_log_status(log_id,"Failed","Could not read the invoice from Stripe: " + invoice.toString());
+			return {"status":"error","message":"Invoice lookup failed"};
+		}
+		subscription_id = ifnull(ifnull(ifnull(invoice.get("parent"),Map()).get("subscription_details"),Map()).get("subscription"),"").toString();
+		sub_rows = Subscription[Stripe_Subscription_ID == subscription_id];
+		if(subscription_id == "" || invoice.get("billing_reason") != "subscription_cycle" || sub_rows.count() == 0)
+		{
+			return thisapp.Creator.process_payment_failure(log_id);
+		}
+		//
+		// ---- Stage 1: renewal or instalment? Compare the period this invoice covers with the current term end ----
+		membership_id = ifnull(sub_rows.CRM_Membership_ID,"").toString();
+		policy_id = ifnull(sub_rows.CRM_Insurance_Policy_ID,"").toString();
+		current_end = null;
+		if(policy_id != "")
+		{
+			policy = zoho.crm.getRecordById("Insurance_Policy",policy_id.toLong());
+			current_end = ifnull(policy.get("Policy_End_Date"),"").toString();
+		}
+		else if(membership_id != "")
+		{
+			deal = zoho.crm.getRecordById("Deals",membership_id.toLong());
+			current_end = ifnull(deal.get("Expiry_Date"),"").toString();
+		}
+		period_start_epoch = ifnull(invoice.get("lines").get("data").get(0).get("period").get("start"),0).toLong();
+		period_start = (period_start_epoch * 1000).toTime().toString("yyyy-MM-dd");
+		// Compare as DATES (Deluge cannot compare yyyy-MM-dd text with greater-than)
+		is_renewal = false;
+		if(current_end != null && current_end != "")
+		{
+			is_renewal = period_start.toDate("yyyy-MM-dd") > current_end.toDate("yyyy-MM-dd");
+		}
+		attempt = ifnull(invoice.get("attempt_count"),1).toLong();
+		next_epoch = invoice.get("next_payment_attempt");
+		grace_days = ifnull(thisapp.variables.Renewals.grace_days,14).toLong();
+		is_final = next_epoch == null || (grace_days == 0 && attempt == 1);
+		//
+		// A mid-term instalment: flag a final failure (Q4 default), then let the existing handler record it
+		if(!is_renewal)
+		{
+			if(is_final)
+			{
+				for each  inst_sub in Subscription[ID == sub_rows.ID]
+				{
+					inst_sub.Renewal_Status="Failed";
+				}
+			}
+			return thisapp.Creator.process_payment_failure(log_id);
+		}
+		//
+		// ---- Stage 2: claim the row, then record the failure on the Invoice Record ----
+		log_rows.Status="Processing";
+		log_rows.Attempts=ifnull(log_rows.Attempts,0) + 1;
+		inv_data = Map();
+		inv_data.put("invoice_id",invoice_id);
+		inv_data.put("invoice_type","Subscription renewal");
+		inv_data.put("customer_name",ifnull(sub_rows.customer_name,""));
+		inv_data.put("customer_email",ifnull(sub_rows.customer_email,""));
+		inv_data.put("contact_id",ifnull(sub_rows.CRM_Contact_ID,""));
+		inv_data.put("membership_id",membership_id);
+		inv_data.put("product_description","Renewal");
+		inv_data.put("amount",(ifnull(invoice.get("amount_due"),0).toDecimal() / 100).round(2));
+		inv_data.put("livemode",invoice.get("livemode").toString() == "true");
+		inv_result = thisapp.Creator.get_or_create_invoice_record(inv_data);
+		if(inv_result.get("status") == "success")
+		{
+			for each  inv_rec in Invoice_Records[ID == inv_result.get("id")]
+			{
+				inv_rec.invoice_status="Payment failed";
+				inv_rec.Attempt_Number=attempt;
+				inv_rec.Failure_Reason=ifnull(invoice.get("last_finalization_error"),Map()).get("message");
+				if(next_epoch != null)
+				{
+					inv_rec.Next_Payment_Attempt=(next_epoch.toLong() * 1000).toTime();
+				}
+			}
+		}
+		//
+		// ---- Stage 3: the CRM and the Subscription record ----
+		new_status = "Retrying";
+		if(is_final)
+		{
+			new_status = "Failed";
+		}
+		status_map = Map();
+		status_map.put("Renewal_Status",new_status);
+		failures = List();
+		// Sent with the workflow trigger: CRM automation A8 reacts to Retrying and Failed by alerting staff
+		if(membership_id != "")
+		{
+			deal_response = zoho.crm.updateRecord("Deals",membership_id.toLong(),status_map,{"trigger":{"workflow"}});
+			if(deal_response == null || deal_response.get("status") == "error")
+			{
+				failures.add("Deal: " + ifnull(deal_response,"no response").toString());
+			}
+		}
+		if(policy_id != "")
+		{
+			policy_map = Map();
+			policy_map.put("Renewal_Status",new_status);
+			if(is_final)
+			{
+				// CR3: cancelled with effect from the renewal date. No renewal ledger row is written for a failed renewal.
+				policy_map.put("Policy_Status",cancelled_policy_status);
+			}
+			policy_response = zoho.crm.updateRecord("Insurance_Policy",policy_id.toLong(),policy_map,{"trigger":{"workflow"}});
+			if(policy_response == null || policy_response.get("status") == "error")
+			{
+				failures.add("Policy: " + ifnull(policy_response,"no response").toString());
+			}
+		}
+		for each  sub_rec in Subscription[ID == sub_rows.ID]
+		{
+			sub_rec.Renewal_Status=new_status;
+			sub_rec.Retry_Attempt=attempt;
+			if(next_epoch != null)
+			{
+				sub_rec.Next_Retry_At=(next_epoch.toLong() * 1000).toTime();
+			}
+		}
+		if(failures.size() > 0)
+		{
+			thisapp.Stripe.set_log_status(log_id,"Failed","CRM update failed: " + failures.toString());
+			return {"status":"error","message":failures.toString()};
+		}
+		thisapp.Stripe.set_log_status(log_id,"Processed","");
+		return {"status":"success","renewal_status":new_status,"attempt":attempt,"final":is_final};
+	}	catch (e)
+	{
+		thisapp.Stripe.set_log_status(log_id,"Failed",e.toString());
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

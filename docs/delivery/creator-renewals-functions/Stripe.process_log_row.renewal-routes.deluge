@@ -1,0 +1,19 @@
+// ============================================================================
+// DRAFT, UNTESTED. PATCH for Stripe.process_log_row  (not a function on its own)
+//
+// Find the route for invoice.payment_failed. It currently sends the event to Creator.process_payment_failure.
+// Replace it with this. Creator.process_renewal_failure handles a renewal failure itself, and hands anything that
+// is NOT a renewal (a first-payment failure, a mid-term failure outside the renewal) to the existing
+// process_payment_failure, so nothing already working changes.
+// ============================================================================
+
+		// A failed payment. Renewals have their own handler; it delegates everything else to the existing one.
+		if(event_type == "invoice.payment_failed")
+		{
+			return thisapp.Creator.process_renewal_failure(log_id);
+		}
+
+// invoice.paid with billing_reason subscription_cycle already goes to Creator.process_recurring_payment. Do not
+// change that route: CR1 is added INSIDE process_recurring_payment (see CRM.complete_renewal.deluge).
+// customer.subscription.updated already goes to Creator.process_subscription_event: CR4's sync is added INSIDE it
+// (see CRM.sync_auto_renew.deluge).

@@ -1,0 +1,134 @@
+// ============================================================================
+// DRAFT, UNTESTED. CR7: the Bdx transaction ledger row for a renewal. Two functions in this file.
+// Form: Transaction Ledger (Ledger_Key unique). Dated rates: Bdx Rates. See creator-renewals-build-spec.md section 3.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Function 1 of 2.  Namespace Creator, name get_bdx_rates.  Return type: map.
+// ---------------------------------------------------------------------------
+map Creator.get_bdx_rates(string territory, string on_date)
+{
+	// The commission and IPT rates in force for a territory on a date, from the Bdx Rates form (dated configuration,
+	// never constants). The newest row whose Effective_From is on or before the date. No row means an error, so a
+	// territory nobody configured can never get a guessed rate.
+	// @input.on_date - yyyy-MM-dd
+	rows = Bdx_Rates[Territory == territory && Effective_From <= on_date.toDate("yyyy-MM-dd")] sort by Effective_From desc range from 1 to 1;
+	if(rows.count() == 0)
+	{
+		return {"status":"error","message":"No Bdx rate for territory " + territory + " on " + on_date};
+	}
+	return {"status":"success","commission_rate":rows.Commission_Rate,"ipt_rate":rows.IPT_Rate};
+}
+
+// ---------------------------------------------------------------------------
+// Function 2 of 2.  Namespace Creator, name write_renewal_ledger_row.  Return type: map.
+// Parameters, in order: string policy_id, string previous_policy_id, string invoice_id,
+//   string processed_date, string term_start, string term_end   (dates yyyy-MM-dd)
+// ---------------------------------------------------------------------------
+map Creator.write_renewal_ledger_row(string policy_id, string previous_policy_id, string invoice_id, string processed_date, string term_start, string term_end)
+{
+	// One row per renewed policy, written once, on the first successful payment of the renewal.
+	// Safe to run again: the key is "Renewal|<policy id>" and the policy record is new for each term.
+	// Records only what is known at payment. Premium, IPT and cover figures are read from the policy's ACTIVE
+	// Insurance_Extension rows, the single place the portal wrote the split and the same source Analytics reads
+	// (crm-configuration.md 4.5). Creator does not re-rate.
+	// Defaults while Q8 and Q9 are open: commission = net premium x rate; net payable to Hiscox = net premium
+	// less commission plus IPT; total payable by the client = net premium plus IPT (insurance only, no fees).
+	try
+	{
+		ledger_key = "Renewal|" + policy_id;
+		if(Transaction_Ledger[Ledger_Key == ledger_key].count() > 0)
+		{
+			return {"status":"success","outcome":"exists"};
+		}
+		policy = zoho.crm.getRecordById("Insurance_Policy",policy_id.toLong());
+		if(policy == null || policy.get("id") == null)
+		{
+			return {"status":"error","message":"Policy " + policy_id + " not found in CRM"};
+		}
+		// Territory has no default (crm-configuration.md): a blank one is an error, never assumed to be uk
+		territory = ifnull(policy.get("Territory"),"").toString();
+		if(territory == "")
+		{
+			return {"status":"error","message":"Policy " + policy_id + " has no Territory, so the rates cannot be chosen."};
+		}
+		// Broker Reference ID: the membership number, which is the Member Profile (module Membership) Name.
+		// The suffix is Q6 and is left empty until Hiscox explain it.
+		membership_number = "";
+		membership_profile_id = "";
+		profile_lookup = policy.get("Membership_Profile");
+		if(profile_lookup != null && profile_lookup.get("id") != null)
+		{
+			membership_profile_id = profile_lookup.get("id").toString();
+			profile = zoho.crm.getRecordById("Membership",membership_profile_id.toLong());
+			membership_number = ifnull(profile.get("Name"),"").toString();
+		}
+		rates = thisapp.Creator.get_bdx_rates(territory,term_start);
+		if(rates.get("status") != "success")
+		{
+			return {"status":"error","message":rates.get("message")};
+		}
+		// The active cover rows for this term
+		premium_net = 0.00;
+		ipt_amount = 0.00;
+		cover_rows = zoho.crm.searchRecords("Insurance_Extension","(Policy.id:equals:" + policy_id + ")");
+		for each  cover in ifnull(cover_rows,List())
+		{
+			if(ifnull(cover.get("Status"),"").toString() == "Active")
+			{
+				premium_net = premium_net + ifnull(cover.get("Premium_Net"),0).toString().toDecimal();
+				ipt_amount = ipt_amount + ifnull(cover.get("IPT_Amount"),0).toString().toDecimal();
+			}
+		}
+		if(premium_net <= 0)
+		{
+			return {"status":"error","message":"Policy " + policy_id + " has no active cover rows with a premium, so no ledger row was written."};
+		}
+		commission_rate = rates.get("commission_rate").toString().toDecimal();
+		ipt_rate = rates.get("ipt_rate").toString().toDecimal();
+		commission_amount = (premium_net * commission_rate / 100).round(2);
+		net_to_hiscox = (premium_net - commission_amount + ipt_amount).round(2);
+		total_by_client = (premium_net + ipt_amount).round(2);
+		// A warning, not a failure: the IPT on the rows should equal the rate in force
+		warning = "";
+		if((ipt_amount - (premium_net * ipt_rate / 100)).abs() > 0.05)
+		{
+			warning = "IPT on the cover rows (" + ipt_amount + ") differs from " + ipt_rate + "% of the premium. Check the territory and the rate.";
+		}
+		start_date = term_start.toDate("yyyy-MM-dd");
+		end_date = term_end.toDate("yyyy-MM-dd");
+		// Inclusive of both end days. CHECK the sign of daysBetween in test.
+		days_covered = start_date.daysBetween(end_date) + 1;
+		insert into Transaction_Ledger
+		[
+			Added_User = zoho.loginuser
+			Ledger_Key = ledger_key
+			Transaction_Type = "Renewal"
+			Stripe_Invoice_ID = invoice_id
+			Policy_ID = policy_id
+			Previous_Policy_ID = previous_policy_id
+			Broker_Reference_ID = membership_number
+			Primary_Membership_ID = membership_profile_id
+			Hiscox_Policy_Reference = ifnull(policy.get("Hiscox_Policy_Reference"),"")
+			Territory = territory
+			Processed_Date = processed_date.toDate("yyyy-MM-dd")
+			Effective_Date = start_date
+			Term_Start = start_date
+			Term_End = end_date
+			Days_Covered = days_covered
+			Gross_Premium = premium_net
+			IPT_Rate = ipt_rate
+			IPT_Amount = ipt_amount
+			Commission_Rate = commission_rate
+			Commission_Amount = commission_amount
+			Net_Payable_To_Hiscox = net_to_hiscox
+			Total_Payable_By_Client = total_by_client
+			Currency = "GBP"
+		];
+		return {"status":"success","outcome":"created","warning":warning};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}

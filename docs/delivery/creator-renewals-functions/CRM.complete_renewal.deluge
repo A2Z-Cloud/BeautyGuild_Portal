@@ -1,0 +1,98 @@
+map CRM.complete_renewal(string subscription_record_id, map invoice, int log_id, string purchase_type, string membership_id, string new_policy_id, string previous_policy_id, string term_start, string term_end)
+{
+	// DRAFT, UNTESTED. CR1: the renewal has been paid. Called from Creator.process_recurring_payment, INSIDE its
+	// "a new term has started" block, AFTER the term has been extended and (for insurance) the new policy record exists.
+	// An instalment inside the term does not call this.
+	//   1. Renewal_Status becomes Renewed on the Deal, the new policy and the Subscription record.
+	//   2. For insurance, one ledger row is written, once (CR7). The ledger key makes a replay safe.
+	// Safe to run again: it sets exact values, and the ledger row is keyed.
+	//
+	// Parameters, in order: Creator Subscription record id; the paid Stripe invoice (map); the log row id;
+	// purchase_type (membership, membership_insurance, insurance or accreditation); the Deal id (or "");
+	// the NEW policy id (or ""); the previous policy id (or ""); term_start and term_end (yyyy-MM-dd).
+	// Return: {"status":"success",...} or {"status":"error","message":..}
+	try
+	{
+		invoice_id = ifnull(invoice.get("id"),"").toString();
+		paid_epoch = ifnull(ifnull(invoice.get("status_transitions"),Map()).get("paid_at"),0).toLong();
+		if(invoice_id == "" || paid_epoch == 0)
+		{
+			return {"status":"error","message":"The invoice has no id or paid time."};
+		}
+		processed_date = (paid_epoch * 1000).toTime().toString("yyyy-MM-dd");
+		failures = List();
+		renewed = Map();
+		renewed.put("Renewal_Status","Renewed");
+		// 1. CRM: the Deal and the new policy. Sent with the workflow trigger so CRM automations that react to a
+		// status change run. Renewal_Status is not Payment_Status, so the policy activation workflow is not involved,
+		// but ask the CRM owner to confirm no workflow on this field does more than alert.
+		if(membership_id != "")
+		{
+			deal_response = zoho.crm.updateRecord("Deals",membership_id.toLong(),renewed,{"trigger":{"workflow"}});
+			if(deal_response == null || deal_response.get("status") == "error")
+			{
+				failures.add("Deal: " + ifnull(deal_response,"no response").toString());
+			}
+		}
+		if(new_policy_id != "")
+		{
+			policy_response = zoho.crm.updateRecord("Insurance_Policy",new_policy_id.toLong(),renewed,{"trigger":{"workflow"}});
+			if(policy_response == null || policy_response.get("status") == "error")
+			{
+				failures.add("Policy: " + ifnull(policy_response,"no response").toString());
+			}
+		}
+		// 2. Creator: the Subscription record
+		for each  sub_rec in Subscription[ID == subscription_record_id.toLong()]
+		{
+			sub_rec.Renewal_Status="Renewed";
+			sub_rec.Retry_Attempt=0;
+			sub_rec.Last_Renewal_Invoice=invoice_id;
+			sub_rec.Term_End=term_end.toDate("yyyy-MM-dd");
+		}
+		// 3. The ledger row: insurance only, once per renewed policy
+		ledger_outcome = "not applicable";
+		if((purchase_type == "membership_insurance" || purchase_type == "insurance") && new_policy_id != "")
+		{
+			ledger = thisapp.Creator.write_renewal_ledger_row(new_policy_id,previous_policy_id,invoice_id,processed_date,term_start,term_end);
+			if(ledger.get("status") != "success")
+			{
+				failures.add("Ledger: " + ledger.get("message"));
+			}
+			else
+			{
+				ledger_outcome = ledger.get("outcome");
+			}
+		}
+		if(failures.size() > 0)
+		{
+			return {"status":"error","message":failures.toString()};
+		}
+		return {"status":"success","renewal_status":"Renewed","ledger":ledger_outcome,"processed_date":processed_date};
+	}	catch (e)
+	{
+		return {"status":"error","message":e.toString()};
+	}
+	return {};
+}
+
+// ============================================================================
+// PATCH for Creator.process_recurring_payment  (the call site)
+//
+// Inside the block that runs for a NEW term (the one guarded by `if(renewals_done >= 1)`), after the membership
+// has been extended and the insurance policy renewed, add the call below. Use the variables your saved function
+// holds: the Subscription record id, the invoice map, the log id, the purchase type, the Deal id, the id of the policy
+// record made for the new term (the result of CRM.renew_insurance_policy), the id of the policy it replaced, and the
+// new term's start and end dates.
+// If the call fails, mark the log row Failed with the message and return, so the row is retried
+// (everything above is idempotent and everything in complete_renewal is keyed).
+// ============================================================================
+//
+//	renewal_done = thisapp.CRM.complete_renewal(sub_rec_id.toString(),invoice,log_id,purchase_type,membership_id,new_policy_id,current_policy_id,renewal_term_start,new_term_end);
+//	if(renewal_done.get("status") != "success")
+//	{
+//		thisapp.Stripe.set_log_status(log_id,"Failed","Renewal completion failed: " + renewal_done.get("message"));
+//		return {"status":"error","message":"Renewal completion failed"};
+//	}
+//
+// Instalments 2 to 12 of a monthly plan, and any invoice that does not start a new term, must NOT reach this call.
