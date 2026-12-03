@@ -1,6 +1,6 @@
 # Beauty Guild: portal work breakdown and task split
 
-**Status:** v1.1, 3 December 2026, final split for Karthik (portal developer) and Tega.
+**Status:** v1.2, 3 December 2026. Karthik's chain (K1 to K12) is merged into `main`. Tega's tasks are merging after review; see section 3.1 and the T table.
 
 ## 1. Purpose
 
@@ -8,7 +8,7 @@ This turns the specifications written on 2 December into 26 tasks, split between
 
 **CRM is not a blocker.** Anything that reads or writes a new CRM field is built behind a switch with the field name in a setting, and tested against the fake CRM the function tests already use (`test/helpers/world.js`). The switch stays off until the CRM work lands, and each switch is then turned on in Development with an integration check. CRM work is in [crm-configuration.md](crm-configuration.md).
 
-**Specs** (in open pull requests until merged):
+**Specs:** 169, 170, 171, 174, 175, 176 and 179 are merged into `docs/delivery/`. 168 (territory) and 173 (tracker) are still open pull requests.
 [168 territory](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/168), [169 Dashboard](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/169), [170 Register](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/170), [171 renewals](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/171), [173 tracker](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/173), [174 journey and documents](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/174), [175 flood rules](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/175), [176 school profile](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/176), [179 Creator renewals brief](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/179).
 
 ## 2. How to work
@@ -39,6 +39,23 @@ In the tables, **Parallel = Y** means the task can be started now alongside othe
 | K11 | Payments | Medium | Opt-out checkbox, consent, preference toggle | [171](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/171) | N | K10, and compliance wording |
 | K12 | Payments | High | Renewals, checkout side: billing date, fixed 12 payments, rating route, hold hand-off | [171](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/171) | N | K10, K11, T14 |
 
+### 3.1 Merged (3 December 2026)
+
+| PR | Merged as |
+|---|---|
+| K1 | [#180](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/180) |
+| K2 | [#206](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/206) |
+| K3 | [#205](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/205) |
+| K4 | [#181](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/181) |
+| K5 | [#182](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/182) |
+| K6 | [#183](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/183) |
+| K7 | [#184](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/184) |
+| K8 | [#189](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/189) |
+| K9 | [#194](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/194) |
+| K10 | [#195](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/195) |
+| K11 | [#199](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/199) |
+| K12 | [#204](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/204) |
+
 ## 4. Tega: parallel work (14 tasks)
 
 | PR | Workstream | Level | Description | Spec | Parallel | Depends on |
@@ -62,8 +79,8 @@ In the tables, **Parallel = Y** means the task can be started now alongside othe
 
 ## 5. Rules so you don't collide
 
-1. **T1 merges before K8.** Agree its inputs and outputs from [PR 175](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/175) first.
-2. **T6 touches `checkout.js`**, which Karthik owns. Merge it after K1 and before K5, and keep the change to the existing session-expiry helper (`expireOtherOpenSessions`).
+1. **T1 merges before K8.** Overtaken: K8 merged first, so T1 ships as a separate, dormant module (`floodSubsidenceRenewalRules.js`) and folding it into K8's rules is a follow-up agreed with Karthik. Agree its inputs and outputs from [PR 175](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/175) first.
+2. **T6 touches `checkout.js`**, which Karthik owns. Overtaken: K5 merged first; Karthik has confirmed T6's `checkout.js` changes do not conflict with the K chain. Merge it after K1 and before K5, and keep the change to the existing session-expiry helper (`expireOtherOpenSessions`).
 3. **One owner per file at a time.** Karthik owns `CombinedMembership.jsx`, `checkout.js`, `catalogue.js`, `insurance.js`, `insuranceInputs.js`, `JourneyConfig.js`, `plans.js` and `PricePanel.jsx`. Tega owns the journey, venue, Dashboard and Register files: `accreditationDrafts.js`, `Journey.jsx`, `records.js`, `CatalystAuthViews.jsx`, `VenuesTab.jsx`, `venueInputs.js`, `LocationConfirm.jsx`, `SchoolWorkspace.jsx`, `schoolServices.js`, `Dashboard.jsx`.
 4. **Each PR edits only its own tracker row** in `uat-tracker.md`.
 5. **The strict chain** is K1, K4, K5, K6, K7, K8, K9, K10, K11, K12. They share the big files, so they are never worked in parallel.
