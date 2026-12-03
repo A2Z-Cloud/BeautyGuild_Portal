@@ -157,6 +157,7 @@ function loadConfig(env = process.env) {
     schoolClassSizeField: String(env.SCHOOL_CLASS_SIZE_FIELD || '').trim(),
     // The member's own contact preferences and phone and address (src/profile.js). Needs records on as well.
     profileEnabled: env.PORTAL_PROFILE_ENABLED === 'true',
+    dashboardStagesEnabled: env.PORTAL_DASHBOARD_STAGES_ENABLED === 'true',
     // School referral code online (£10 off the joining fee) and the 30 day joining fee rule. Off unless 'true'. Needs billing on as well.
     discountsEnabled: env.PORTAL_DISCOUNTS_ENABLED === 'true',
     // Redeeming a bespoke voucher (reserving a use of it) has its own switch, off until the field checks and end-to-end tests pass.

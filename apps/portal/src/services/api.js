@@ -77,6 +77,7 @@ export const INTEGRATIONS = Object.freeze({
   schoolVenuePublicContact: schoolWritesOn && import.meta.env.VITE_PORTAL_VENUE_PUBLIC_CONTACT === 'true',
   schoolMedia: mediaOn,
   crmRecords: recordsOn,
+  dashboardStages: recordsOn && import.meta.env.VITE_PORTAL_DASHBOARD_STAGES === 'true',
   // The member's own contact preferences and phone and address (function PORTAL_PROFILE_ENABLED).
   profile: profileOn,
   crmDrafts: draftsOn,

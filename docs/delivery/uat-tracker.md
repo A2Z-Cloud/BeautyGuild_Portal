@@ -145,7 +145,7 @@ Source: `Beauty-Guild Portal UAT v1.1  - Membership journey and Dashboard Commen
 | R3-16 | Document names when downloaded | These are the WorkDrive file names: the Guild or A2Z renames the files (the link stays the same). |
 | R3-17 | Terms of Business 3 November version | Confirmed by A2Z (5 November): the linked file is the 3 November version. Nothing to do. |
 | R3-18 | S01 step names | Helen renamed steps on S01 (About Your Work, Register your account, Your address). Ask whether this is a new Associate order. |
-| R3-19 | Dashboard personalised panels, GTi and Registers panels, new icons | Needs the CRM records for GTi students and register and directory entries, and the icons from Awais. |
+| R3-19 | Dashboard personalised panels, GTi and Registers panels, new icons | T9 first-phase stage tiles (1, 2, 4, 5, 7, 8), subgroup 1a–1c, CRM read fallback, 30-day amber (current records only, not once renewed) and red expired messages, and the territory rules (no insurance tile for Gibraltar, International and Other; "Confirm your country" when unknown) built behind matching server/client switches (`PORTAL_DASHBOARD_STAGES_ENABLED`, `VITE_PORTAL_DASHBOARD_STAGES`), off pending the proposed `Dashboard_Stage`/`Dashboard_Subgroup` CRM fields, QA-1/QA-7 and Guild tile-copy sign-off (Q8). GTi/Register records and icons remain deferred. |
 | R3-20 | Interest icons | The Guild offered to send them. |
 
 ## Website UAT (school profile), 5 November 2026

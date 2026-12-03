@@ -9,6 +9,7 @@ import { DATA_MODE, INTEGRATIONS, portalApi } from './services/api.js';
 import { RecordsSummary } from './LiveRecords.jsx';
 import { Notice, PageHeading } from './UiParts.jsx';
 import { liveServices } from './combinedFlow.js';
+import { stageTiles } from './dashboardTiles.js';
 const LIVE_SERVICES = [
   {
     kind: 'membership',
@@ -52,31 +53,80 @@ function useSignedInName() {
 }
 function LiveDashboard() {
   const who = useSignedInName();
-  if (who.status === 'checking')
+  // undefined while the stage read is pending, so the old cards are not shown and then swapped; null when it failed.
+  const [stageData, setStageData] = useState(undefined);
+  const stagesOn = INTEGRATIONS.dashboardStages;
+  useEffect(() => {
+    if (who.status !== 'in' || !stagesOn) return undefined;
+    let active = true;
+    portalApi
+      .getDashboard()
+      .then(data => {
+        if (active) setStageData(data || null);
+      })
+      .catch(() => {
+        if (active) setStageData(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [who.status, stagesOn]);
+  if (who.status === 'checking' || (stagesOn && who.status === 'in' && stageData === undefined))
     return (
       <div className="page dashboard">
-        <p role="status">Checking your signed-in session…</p>
+        <p role="status">
+          {who.status === 'checking' ? 'Checking your signed-in session…' : 'Loading your dashboard…'}
+        </p>
       </div>
     );
   if (who.status === 'out') return <Navigate to="/login" replace />;
+  const tiles =
+    stagesOn && stageData
+      ? stageTiles(stageData.stage, stageData.subgroup, stageData.tileRecords, new Date(), stageData.country)
+      : null;
   return (
     <div className="page dashboard">
       <PageHeading title={who.firstName ? 'Hi, ' + who.firstName : 'Hi'} />
       <div className="services-grid">
-        {liveServices(LIVE_SERVICES, INTEGRATIONS.combinedFlow).map(s =>
-          s.kind === 'accreditation' && INTEGRATIONS.crmRecords ? (
-            <AccreditationDashboardCard key={s.kind} service={s} />
-          ) : (
-            <Link key={s.kind} className={'service-card ' + s.theme} to={'/' + s.kind}>
-              <span className="service-icon">
-                <IconFor kind={s.kind} />
-              </span>
-              <strong>{s.title}</strong>
-              <p>{s.description}</p>
-              <ServiceArrow>{s.action}</ServiceArrow>
-            </Link>
-          ),
-        )}
+        {tiles
+          ? tiles.map(s =>
+              // The live accreditation card keeps showing an application in progress; the stage caption is its fallback text.
+              // An amber or red renewal message takes its place.
+              s.kind === 'accreditation' && INTEGRATIONS.crmRecords && s.tone === 'green' ? (
+                <AccreditationDashboardCard key={s.kind} service={{ ...s, description: s.caption }} />
+              ) : (
+                <Link
+                  key={s.kind}
+                  className={
+                    'service-card ' +
+                    s.theme +
+                    (s.tone === 'amber' ? ' renewal-amber' : s.tone === 'red' ? ' renewal-red' : '')
+                  }
+                  to={s.to}
+                >
+                  <span className="service-icon">
+                    <IconFor kind={s.kind} />
+                  </span>
+                  <strong>{s.title}</strong>
+                  <p>{s.caption}</p>
+                  <ServiceArrow>{s.action}</ServiceArrow>
+                </Link>
+              ),
+            )
+          : liveServices(LIVE_SERVICES, INTEGRATIONS.combinedFlow).map(s =>
+              s.kind === 'accreditation' && INTEGRATIONS.crmRecords ? (
+                <AccreditationDashboardCard key={s.kind} service={s} />
+              ) : (
+                <Link key={s.kind} className={'service-card ' + s.theme} to={'/' + s.kind}>
+                  <span className="service-icon">
+                    <IconFor kind={s.kind} />
+                  </span>
+                  <strong>{s.title}</strong>
+                  <p>{s.description}</p>
+                  <ServiceArrow>{s.action}</ServiceArrow>
+                </Link>
+              ),
+            )}
       </div>
       {INTEGRATIONS.crmRecords && <RecordsSummary />}
     </div>
