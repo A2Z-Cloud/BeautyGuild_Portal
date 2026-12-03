@@ -294,7 +294,7 @@ function createApp({
     config,
     fetchImpl,
     listCourses: req => courses.listActiveGti(req),
-    expirePaymentSession: id => checkout.expireAccreditationSession(id),
+    expirePaymentSession: (recordId, sessionId) => checkout.expireAccreditationSessions(recordId, sessionId),
     sleep: accreditationSleep,
   });
   // The staff cancellation quote (read only) and confirm (ends the Stripe subscription and refunds). Confirm needs its own switch, a test key and the

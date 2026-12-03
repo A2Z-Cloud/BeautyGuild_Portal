@@ -654,7 +654,7 @@ function createAccreditation({
       const acc = await getOwned(req, id, person);
       if (acc.Application_Stage !== AWAITING || PAID.has(String(acc.Payment_Status || '').toLowerCase()))
         fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
-      await expirePaymentSession(acc.Stripe_Checkout_Session_ID);
+      await expirePaymentSession(id, acc.Stripe_Checkout_Session_ID);
       const latest = await getOwned(req, id, person);
       if (latest.Application_Stage !== AWAITING || PAID.has(String(latest.Payment_Status || '').toLowerCase()))
         fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);

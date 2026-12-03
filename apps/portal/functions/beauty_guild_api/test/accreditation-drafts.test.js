@@ -204,12 +204,26 @@ test('editing an unpaid submitted application expires checkout before returning 
   crm.fetchImpl = async (url, opts) => {
     if (!String(url).includes('api.stripe.com')) return fetchCrm(url, opts);
     stripeCalls.push({ url: String(url), method: opts.method });
+    if (String(url).includes('/checkout/sessions?'))
+      return {
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'cs_test_older123',
+              status: 'open',
+              metadata: { accreditation_id: crm.store.Training_Centre_Accred[0].id },
+            },
+          ],
+          has_more: false,
+        }),
+      };
     return {
       ok: true,
       json: async () =>
         opts.method === 'GET'
-          ? { id: 'cs_test_open123', status: 'open', payment_status: 'unpaid' }
-          : { id: 'cs_test_open123', status: 'expired' },
+          ? { id: String(url).split('/').pop(), status: 'open', payment_status: 'unpaid' }
+          : { id: String(url).split('/').at(-2), status: 'expired' },
     };
   };
   await withApp(
@@ -224,7 +238,8 @@ test('editing an unpaid submitted application expires checkout before returning 
       assert.equal(edited.body.draft.answers.centre, 'Glow Academy');
       assert.equal(crm.store.Training_Centre_Accred[0].Application_Stage, 'Draft');
       assert.equal(crm.store.Training_Centre_Accred[0].Stripe_Checkout_Session_ID, null);
-      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/expire')));
+      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/cs_test_open123/expire')));
+      assert.ok(stripeCalls.some(x => x.method === 'POST' && x.url.endsWith('/cs_test_older123/expire')));
     },
     { extraEnv: { PORTAL_BILLING_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_test_fake123' } },
   );

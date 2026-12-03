@@ -1399,29 +1399,50 @@ function registerCheckoutRoutes(
   }
   return {
     staffContact,
-    async expireAccreditationSession(id) {
-      if (!id) return;
-      if (!/^cs_[A-Za-z0-9_]+$/.test(String(id)))
-        throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
+    async expireAccreditationSessions(recordId, recordedId) {
       if (!enabled || !stripeKey) throw new HttpError(503, 'CHECKOUT_UNAVAILABLE', 'Payment status cannot be checked.');
-      const session = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
-      if (session.payment_status === 'paid')
-        throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
-      if (session.status === 'open') {
-        try {
-          await stripe('POST', '/checkout/sessions/' + encodeURIComponent(id) + '/expire', {
-            body: new URLSearchParams(),
-            key: 'portal-v2-edit-expire-' + id,
-          });
-        } catch (error) {
-          const latest = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
-          if (latest.payment_status === 'paid')
-            throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
-          if (latest.status !== 'expired') throw error;
+      async function expire(id) {
+        if (!/^cs_[A-Za-z0-9_]+$/.test(String(id)))
+          throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
+        const session = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+        if (session.payment_status === 'paid')
+          throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
+        if (session.status === 'open') {
+          try {
+            await stripe('POST', '/checkout/sessions/' + encodeURIComponent(id) + '/expire', {
+              body: new URLSearchParams(),
+              key: 'portal-v2-edit-expire-' + id,
+            });
+          } catch (error) {
+            const latest = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+            if (latest.payment_status === 'paid')
+              throw new HttpError(409, 'ALREADY_PAID', 'This application has already been paid.');
+            if (latest.status !== 'expired') throw error;
+          }
+        } else if (session.status !== 'expired') {
+          throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
         }
-      } else if (session.status !== 'expired') {
-        throw new HttpError(409, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
       }
+      if (recordedId) await expire(recordedId);
+      let after = '';
+      for (let page = 0; page < 20; page += 1) {
+        const q = new URLSearchParams({ status: 'open', limit: '100', ...(after ? { starting_after: after } : {}) });
+        const list = await stripe('GET', '/checkout/sessions?' + q.toString());
+        if (!Array.isArray(list.data))
+          throw new HttpError(502, 'PAYMENT_UNAVAILABLE', 'Payment status cannot be checked.');
+        for (const session of list.data) {
+          if (
+            session.id !== recordedId &&
+            (String(session.metadata?.accreditation_id || '') === String(recordId) ||
+              String(session.metadata?.application_id || '') === String(recordId))
+          )
+            await expire(session.id);
+        }
+        if (!list.has_more) return;
+        if (!list.data.length) break;
+        after = list.data[list.data.length - 1].id;
+      }
+      throw new HttpError(503, 'PAYMENT_UNCONFIRMED', 'Payment status needs checking before editing.');
     },
     // What a customer can choose when changing a membership: each branch and whether they already hold it (read only).
     async staffMembershipOptions(req, { contactId, recordId }) {
