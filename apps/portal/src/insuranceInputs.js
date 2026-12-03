@@ -470,18 +470,21 @@ export const INSURANCE_STEPS = [
       doc(isSalon(v) ? 'SALON_EL' : 'NON_SALON_EL'),
     ],
     fields: [
-      yn('insNonSalonEL', 'Do you require Employers Liability Cover?', { when: v => !isSalon(v) }),
       {
         name: 'insNonSalonELTier',
-        label: "How many employees do you need Employers' Liability for?",
-        type: 'select',
+        label: 'Do you require Employers Liability Cover?',
+        type: 'radio',
         required: true,
-        when: v => !isSalon(v) && v.insNonSalonEL === 'yes',
+        when: v => !isSalon(v),
         options: [
-          { value: '1', label: '1 employee' },
-          { value: '3', label: 'Up to 3 employees' },
-          { value: '5', label: 'Up to 5 employees' },
+          { value: '1', label: 'Up to 1 Employee' },
+          { value: '3', label: 'Up to 3 Employees' },
+          { value: '5', label: 'Up to 5 Employees' },
+          { value: 'none', label: 'Not Required' },
         ],
+        // Drives the same insNonSalonEL the pricing and the MTA "remove cover" action already read, so neither needed to change.
+        pairField: 'insNonSalonEL',
+        pairValue: v => (v === 'none' ? 'no' : 'yes'),
       },
       yn('insSalonEL', 'Do you require Employers Liability Cover?', { when: isSalon }),
       {
