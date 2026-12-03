@@ -9,6 +9,7 @@ const {
   propertyRequired,
   floodPostcodeNeeded,
   subsidencePostcodeNeeded,
+  createRecords,
   TREATMENT_EXTENSIONS,
   IPT_RATE,
 } = require('../src/insurance');
@@ -549,4 +550,76 @@ test('Money, Buildings, Business Interruption and Property Away need Contents co
     ['BUILDINGS', 'BUSINESS_INTERRUPTION', 'MONEY', 'PROPERTY_AWAY'],
   );
   assert.equal(propertyRequired(without), false);
+});
+
+test('createRecords saves the flood/subsidence exclusion flags only when the switch is on and an endorsement applies', async () => {
+  const fakeCreate = calls => async (module, fields) => {
+    calls.push({ module, fields });
+    return 'id-' + calls.length;
+  };
+  const baseOptions = (ins, extra = {}) => ({
+    contactId: 'contact1',
+    membershipDealId: null,
+    ins,
+    quote: calculateQuote(ins, 'United Kingdom'),
+    start: '2026-01-01',
+    end: '2026-12-31',
+    entryRoute: 'Public Prospect',
+    termsAccepted: true,
+    now: () => new Date('2026-06-01T12:00:00.000Z').getTime(),
+    ...extra,
+  });
+  const floodIns = clean({
+    insSalon: true,
+    insContents: true,
+    insComputers: 1000,
+    insFloodHistory: 'yes',
+    insBasement: 'no',
+    insFloodExclusionAccepted: 'yes',
+  });
+  const subsidenceIns = clean({
+    insSalon: true,
+    insContents: true,
+    insComputers: 1000,
+    insSubsidenceHistory: 'yes',
+    insSubsidenceExclusionAccepted: 'yes',
+  });
+  const cleanIns = clean({ insSalon: true, insContents: true, insComputers: 1000 });
+  const flags = {
+    enabled: true,
+    floodField: 'Flood_Exclusion_Applied',
+    subsidenceField: 'Subsidence_Exclusion_Applied',
+    acknowledgedField: 'Exclusion_Acknowledged_On',
+  };
+
+  // Switch off (the default): nothing new is written, even when an endorsement applies.
+  let calls = [];
+  await createRecords(fakeCreate(calls), baseOptions(floodIns, { exclusionFlags: null }));
+  let policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Flood_Exclusion_Applied, undefined);
+  assert.equal(policy.Exclusion_Acknowledged_On, undefined);
+
+  // Switch on, flood endorsement applies: the flood field and the acknowledged-on timestamp are set, subsidence is not.
+  calls = [];
+  await createRecords(fakeCreate(calls), baseOptions(floodIns, { exclusionFlags: flags }));
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Flood_Exclusion_Applied, 'Yes');
+  assert.equal(policy.Subsidence_Exclusion_Applied, undefined);
+  assert.equal(policy.Exclusion_Acknowledged_On, '2026-06-01T12:00:00+00:00');
+
+  // Switch on, subsidence endorsement applies: the subsidence field is set, flood is not.
+  calls = [];
+  await createRecords(fakeCreate(calls), baseOptions(subsidenceIns, { exclusionFlags: flags }));
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Subsidence_Exclusion_Applied, 'Yes');
+  assert.equal(policy.Flood_Exclusion_Applied, undefined);
+  assert.equal(policy.Exclusion_Acknowledged_On, '2026-06-01T12:00:00+00:00');
+
+  // Switch on, no declared history (no endorsement at all): neither field is set.
+  calls = [];
+  await createRecords(fakeCreate(calls), baseOptions(cleanIns, { exclusionFlags: flags }));
+  policy = calls.find(c => c.module === 'Insurance_Policy').fields;
+  assert.equal(policy.Flood_Exclusion_Applied, undefined);
+  assert.equal(policy.Subsidence_Exclusion_Applied, undefined);
+  assert.equal(policy.Exclusion_Acknowledged_On, undefined);
 });

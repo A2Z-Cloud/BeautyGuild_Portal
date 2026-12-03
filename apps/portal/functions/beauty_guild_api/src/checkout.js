@@ -63,6 +63,7 @@ function registerCheckoutRoutes(
     stripeKey,
     publicOrigin,
     riskChecks = null,
+    exclusionFlags = null,
     fetchImpl = fetch,
     now = Date.now,
   },
@@ -412,6 +413,7 @@ function registerCheckoutRoutes(
       input,
       user: staff ? { id: 'staff:' + staff.actor.id } : guest ? null : req.portalUser,
       risk: guest ? null : riskChecks,
+      exclusionFlags,
       discounts,
       upgradeCredit: membershipUpgradeEnabled ? upgradeCreditFor : null,
     });

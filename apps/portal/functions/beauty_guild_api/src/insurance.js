@@ -516,11 +516,20 @@ async function createRecords(
     expiresAt = null,
     feesPence = 0,
     frequency = 'Annual',
+    exclusionFlags = null,
+    now = Date.now,
   },
 ) {
   const description = Object.entries(BUSINESS_DESCRIPTION_BY_FLAG)
     .filter(([flag]) => ins[flag])
     .map(([, label]) => label);
+  // Flood/subsidence exclusion flags (flood-subsidence-rules-spec.md, section 5 item 7): off unless config.floodExclusionFlags.enabled
+  // is on, and then only set when this policy actually carries that endorsement - a policy with neither gets neither field at all.
+  const fs = floodSubsidence(ins);
+  const acknowledgedOn =
+    exclusionFlags?.enabled && (fs.floodEndorsement || fs.subsidenceEndorsement)
+      ? new Date(now()).toISOString().replace(/\.\d{3}Z$/, '+00:00')
+      : undefined;
   const policyId = await create('Insurance_Policy', {
     Contact: contactId || undefined,
     Membership: membershipDealId || undefined,
@@ -543,6 +552,9 @@ async function createRecords(
       : audits.length
         ? { Risk_Status: 'Clear' }
         : {}),
+    ...(exclusionFlags?.enabled && fs.floodEndorsement ? { [exclusionFlags.floodField]: 'Yes' } : {}),
+    ...(exclusionFlags?.enabled && fs.subsidenceEndorsement ? { [exclusionFlags.subsidenceField]: 'Yes' } : {}),
+    ...(acknowledgedOn ? { [exclusionFlags.acknowledgedField]: acknowledgedOn } : {}),
   });
   let premisesId = null;
   if (propertyRequired(ins)) {

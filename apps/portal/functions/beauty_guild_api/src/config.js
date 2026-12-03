@@ -153,6 +153,15 @@ function loadConfig(env = process.env) {
     stripeSecretKey: String(env.STRIPE_SECRET_KEY || ''),
     portalPublicOrigin: String(env.PORTAL_PUBLIC_ORIGIN || ''),
     analyticsConnectionName: String(env.ANALYTICS_CONNECTION_NAME || 'analytics'),
+    // Saving the flood/subsidence exclusion onto the policy (flood-subsidence-rules-spec.md, section 5 item 7).
+    // Off by default: none of these three fields exist on Insurance_Policy in the live CRM yet (spec section 8, Q4).
+    // Field names are the spec's own proposal, overridable once the CRM team settles on real ones.
+    floodExclusionFlags: Object.freeze({
+      enabled: env.PORTAL_FLOOD_EXCLUSION_FLAGS_ENABLED === 'true',
+      floodField: String(env.PORTAL_FLOOD_EXCLUSION_FIELD || 'Flood_Exclusion_Applied').trim(),
+      subsidenceField: String(env.PORTAL_SUBSIDENCE_EXCLUSION_FIELD || 'Subsidence_Exclusion_Applied').trim(),
+      acknowledgedField: String(env.PORTAL_EXCLUSION_ACKNOWLEDGED_FIELD || 'Exclusion_Acknowledged_On').trim(),
+    }),
     // Insurance risk checks (riskChecks.js). Each is off unless its switch is 'true', and a check that is on fails closed.
     risk: Object.freeze({
       sanctionsEnabled: env.PORTAL_RISK_SANCTIONS === 'true',
