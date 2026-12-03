@@ -143,6 +143,9 @@ function loadConfig(env = process.env) {
     // nothing is written, so the portal never writes a field the CRM does not have yet.
     schoolPublicEmailField: String(env.SCHOOL_PUBLIC_EMAIL_FIELD || '').trim(),
     schoolPublicMobileField: String(env.SCHOOL_PUBLIC_MOBILE_FIELD || '').trim(),
+    // The map pin on additional venues (Latitude, Longitude on the venue's own Training Centre). Off: venues read and write no
+    // point, as before. Pairs with the client's VITE_PORTAL_VENUE_MAP_PIN.
+    venueMapPinEnabled: env.PORTAL_VENUE_MAP_PIN_ENABLED === 'true',
     // The member's own contact preferences and phone and address (src/profile.js). Needs records on as well.
     profileEnabled: env.PORTAL_PROFILE_ENABLED === 'true',
     // School referral code online (£10 off the joining fee) and the 30 day joining fee rule. Off unless 'true'. Needs billing on as well.

@@ -13,6 +13,7 @@ import {
   isUkVenue,
   venueErrors,
   venueFromDetails,
+  venueMapValues,
   venuePayload,
 } from './venueInputs.js';
 
@@ -48,7 +49,10 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
     setBusy(true);
     setError('');
     try {
-      const saved = await portalApi.saveSchoolVenue(schoolId, venuePayload(values, venue?.id));
+      const saved = await portalApi.saveSchoolVenue(
+        schoolId,
+        venuePayload(values, venue?.id, { mapPin: INTEGRATIONS.venueMapPin }),
+      );
       onSaved(saved);
     } catch (e) {
       setError(e.message || 'We could not save the venue. Please try again.');
@@ -95,20 +99,13 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
           </React.Fragment>
         ))}
       </div>
-      <LocationConfirm
-        values={{
-          centreAddress1: values.address1,
-          centreTown: values.town,
-          centreCounty: values.county,
-          centrePostcode: values.postcode,
-          country: values.country,
-          countryOther: values.countryOther,
-          centreLatitude: values.latitude,
-          centreLongitude: values.longitude,
-        }}
-        onChange={(name, value) => update(name === 'centreLatitude' ? 'latitude' : 'longitude', value)}
-        intro="Drag the pin to this venue. It is used for the map on the Guild website. This step is optional."
-      />
+      {INTEGRATIONS.venueMapPin && (
+        <LocationConfirm
+          values={venueMapValues(values)}
+          onChange={(name, value) => update(name === 'centreLatitude' ? 'latitude' : 'longitude', value)}
+          intro="Drag the pin to this venue. It is used for the map on the Guild website. This step is optional."
+        />
+      )}
       <fieldset className={'buy-fieldset' + (errors.courseIds ? ' invalid' : '')}>
         <legend>Courses that run at this venue *</legend>
         {courses.length ? (
@@ -139,11 +136,59 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
     </form>
   );
 }
+// A paid or verified venue: only its map pin can be set here. Everything else is with the Guild.
+function VenuePinForm({ schoolId, venue, onSaved, onCancel }) {
+  const [point, setPoint] = useState({
+      latitude: venue.location.latitude || '',
+      longitude: venue.location.longitude || '',
+    }),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      await portalApi.saveSchoolVenuePin(schoolId, venue.id, point);
+      onSaved();
+    } catch (e) {
+      setError(e.message || 'We could not save the map pin. Please try again.');
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="venue-form"
+      onSubmit={e => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <h3>Map pin for {venue.name}</h3>
+      <LocationConfirm
+        values={venueMapValues({ ...venue.location, ...point })}
+        onChange={(name, value) =>
+          setPoint(p => ({ ...p, [name === 'centreLatitude' ? 'latitude' : 'longitude']: value }))
+        }
+        intro="Drag the pin to this venue. It is used for the map on the Guild website."
+      />
+      {error && <Notice title="Not saved">{error}</Notice>}
+      <div className="journey-nav">
+        <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save map pin'}
+        </button>
+      </div>
+    </form>
+  );
+}
 // The Venues tab: the school's centres with where each one has got to, and the form to add another.
 export default function VenuesTab({ schoolId, data, onChanged }) {
   const [mode, setMode] = useState(null), // null, 'new', or a venue being edited
     [message, setMessage] = useState(''),
     [confirmRemove, setConfirmRemove] = useState(''),
+    [pinFor, setPinFor] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const venues = data.venues || [];
@@ -161,6 +206,19 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
       setBusy(false);
     }
   }
+  if (pinFor)
+    return (
+      <VenuePinForm
+        schoolId={schoolId}
+        venue={pinFor}
+        onCancel={() => setPinFor(null)}
+        onSaved={() => {
+          setPinFor(null);
+          setMessage('The map pin has been saved.');
+          onChanged();
+        }}
+      />
+    );
   if (mode)
     return (
       <VenueForm
@@ -250,6 +308,11 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
                           </button>
                         )}
                       </span>
+                    )}
+                    {v.state !== 'draft' && v.location && INTEGRATIONS.venueMapPin && (
+                      <button type="button" className="text-button" onClick={() => setPinFor(v)}>
+                        {v.location.latitude ? 'Move map pin' : 'Set map pin'}
+                      </button>
                     )}
                   </td>
                 </tr>

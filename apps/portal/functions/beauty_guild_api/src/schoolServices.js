@@ -12,7 +12,26 @@ const ID = /^\d{10,25}$/;
 const VENUE_STATES = { Draft: 'draft', Paid: 'paid', Verified: 'verified' };
 const ACCREDITED = /^(verified|accredited)$/i;
 const VENUE_FIELDS =
-  'Name,Town,Address_Line_1,Address_Line_2,Address_Line_3,County,Country,Postcode,Email,Phone_Number,Mobile_Phone_Number,Contact_Name,Latitude,Longitude';
+  'Name,Town,Address_Line_1,Address_Line_2,Address_Line_3,County,Country,Postcode,Email,Phone_Number,Mobile_Phone_Number,Contact_Name';
+// A point on the map, written only when the page sends it: numbers in range, or cleared when sent blank. Returns the CRM fields to set.
+function mapPoint(body, code) {
+  const record = {};
+  for (const [key, field, max] of [
+    ['latitude', 'Latitude', 90],
+    ['longitude', 'Longitude', 180],
+  ]) {
+    if (!Object.hasOwn(body, key)) continue;
+    const raw = body[key];
+    if (raw === null || raw === '') {
+      record[field] = null;
+      continue;
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || Math.abs(n) > max) fail(field + ' is not a valid map point.', 422, code);
+    record[field] = String(Number(n.toFixed(7)));
+  }
+  return record;
+}
 const UK_COUNTRIES = new Set(['united kingdom', 'uk', 'england', 'scotland', 'wales', 'northern ireland']);
 const esc = v => encodeURIComponent(String(v));
 const fail = (message, status = 502, code = 'SERVICE_UNAVAILABLE') => {
@@ -289,6 +308,8 @@ function registerSchoolRoutes(
   const apiName = v => (/^[A-Za-z][A-Za-z0-9_]{0,49}$/.test(String(v || '')) ? String(v) : '');
   const publicEmailField = apiName(config.schoolPublicEmailField),
     publicMobileField = apiName(config.schoolPublicMobileField);
+  const venueMapPin = config.venueMapPinEnabled === true;
+  const venueFields = VENUE_FIELDS + (venueMapPin ? ',Latitude,Longitude' : '');
   const handle = fn => async (req, res, next) => {
     try {
       await fn(req, res);
@@ -540,7 +561,7 @@ function registerSchoolRoutes(
               const c = (
                 await api.crm(
                   req,
-                  'Training_Centres/' + l.Training_Centre.id + '?fields=' + esc(VENUE_FIELDS + ',Centre_Status'),
+                  'Training_Centres/' + l.Training_Centre.id + '?fields=' + esc(venueFields + ',Centre_Status'),
                 )
               )[0];
               if (!c) return null;
@@ -571,9 +592,22 @@ function registerSchoolRoutes(
                         phone: c.Phone_Number || '',
                         mobile: c.Mobile_Phone_Number || '',
                         contactName: c.Contact_Name || '',
+                        ...(venueMapPin ? { latitude: c.Latitude || '', longitude: c.Longitude || '' } : {}),
+                        courseIds: mine.map(o => String(o.Course?.id)).filter(Boolean),
+                      },
+                    }
+                  : {}),
+                // With the map pin switch on, a paid or verified venue carries its address and pin so only the pin can be set.
+                ...(venueMapPin && !isMain && c.Centre_Status !== 'Draft'
+                  ? {
+                      location: {
+                        address1: c.Address_Line_1 || '',
+                        town: c.Town || '',
+                        county: c.County || '',
+                        country: c.Country || '',
+                        postcode: c.Postcode || '',
                         latitude: c.Latitude || '',
                         longitude: c.Longitude || '',
-                        courseIds: mine.map(o => String(o.Course?.id)).filter(Boolean),
                       },
                     }
                   : {}),
@@ -918,21 +952,7 @@ function registerSchoolRoutes(
         ...Object.fromEntries(Object.entries(FACILITY_FIELDS).map(([key, field]) => [field, facilities.includes(key)])),
       };
       // The point on the map: written only when the page sends it, as numbers in range, or cleared when sent blank.
-      for (const [key, field, max, label] of [
-        ['latitude', 'Latitude', 90, 'Latitude'],
-        ['longitude', 'Longitude', 180, 'Longitude'],
-      ]) {
-        if (!Object.hasOwn(body, key)) continue;
-        const raw = body[key];
-        if (raw === null || raw === '') {
-          record[field] = null;
-          continue;
-        }
-        const n = Number(raw);
-        if (!Number.isFinite(n) || Math.abs(n) > max)
-          fail(label + ' is not a valid map point.', 422, 'INVALID_PROFILE');
-        record[field] = String(Number(n.toFixed(7)));
-      }
+      Object.assign(record, mapPoint(body, 'INVALID_PROFILE'));
       // The public email and mobile are only written when the settings name the CRM fields and the page sent them.
       if (publicEmailField && Object.hasOwn(body, 'publicEmail')) {
         const email = shortText(body.publicEmail, 254, 'Public email', 'INVALID_PROFILE');
@@ -1060,20 +1080,8 @@ function registerSchoolRoutes(
         Postcode: v.postcode || null,
         Contact_Name: v.contactName || null,
       };
-      for (const [key, field, max] of [
-        ['latitude', 'Latitude', 90],
-        ['longitude', 'Longitude', 180],
-      ]) {
-        if (!Object.hasOwn(body, key)) continue;
-        if (body[key] === '' || body[key] === null) {
-          record[field] = null;
-          continue;
-        }
-        const point = Number(body[key]);
-        if (!Number.isFinite(point) || Math.abs(point) > max)
-          fail(field + ' is not a valid map point.', 422, 'INVALID_VENUE');
-        record[field] = String(Number(point.toFixed(7)));
-      }
+      // The venue's own pin, only with the map pin switch on. Off: any point sent is ignored, as before.
+      if (venueMapPin) Object.assign(record, mapPoint(body, 'INVALID_VENUE'));
       let venueId = body.venueId ? String(body.venueId) : '',
         linkId = '';
       if (venueId) {
@@ -1138,6 +1146,22 @@ function registerSchoolRoutes(
         if (o.Course?.id && !v.courseIds.includes(String(o.Course.id)))
           await api.crmDelete(req, 'TC_Course_Offering', o.id);
       res.status(201).json({ venue: { id: venueId, name: v.name, state: 'draft' } });
+    }),
+  );
+  // The map pin alone, on any of the school's additional venues, including a paid or verified one (spec 176, section 4: the venue
+  // editor saves the pin). Nothing else about a venue that is no longer Draft can be changed here.
+  router.put(
+    '/schools/:id/venues/:venueId/pin',
+    requireWrites,
+    handle(async (req, res) => {
+      if (!venueMapPin) fail('The venue map pin is not enabled.', 404, 'NOT_FOUND');
+      const a = await api.acc(req, req.params.id, req.memberContact.id);
+      const body = req.body || {};
+      const record = mapPoint(body, 'INVALID_VENUE');
+      if (!Object.keys(record).length) fail('Send the map point to save.', 422, 'INVALID_VENUE');
+      await venueFor(req, a.id, req.params.venueId);
+      await api.crmUpdate(req, 'Training_Centres', req.params.venueId, record);
+      res.json({ ok: true });
     }),
   );
   router.delete(
