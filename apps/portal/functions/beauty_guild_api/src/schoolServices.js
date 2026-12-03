@@ -12,7 +12,7 @@ const ID = /^\d{10,25}$/;
 const VENUE_STATES = { Draft: 'draft', Paid: 'paid', Verified: 'verified' };
 const ACCREDITED = /^(verified|accredited)$/i;
 const VENUE_FIELDS =
-  'Name,Town,Address_Line_1,Address_Line_2,Address_Line_3,County,Country,Postcode,Email,Phone_Number,Mobile_Phone_Number,Contact_Name';
+  'Name,Town,Address_Line_1,Address_Line_2,Address_Line_3,County,Country,Postcode,Email,Phone_Number,Mobile_Phone_Number,Contact_Name,Latitude,Longitude';
 const UK_COUNTRIES = new Set(['united kingdom', 'uk', 'england', 'scotland', 'wales', 'northern ireland']);
 const esc = v => encodeURIComponent(String(v));
 const fail = (message, status = 502, code = 'SERVICE_UNAVAILABLE') => {
@@ -571,6 +571,8 @@ function registerSchoolRoutes(
                         phone: c.Phone_Number || '',
                         mobile: c.Mobile_Phone_Number || '',
                         contactName: c.Contact_Name || '',
+                        latitude: c.Latitude || '',
+                        longitude: c.Longitude || '',
                         courseIds: mine.map(o => String(o.Course?.id)).filter(Boolean),
                       },
                     }
@@ -1058,6 +1060,20 @@ function registerSchoolRoutes(
         Postcode: v.postcode || null,
         Contact_Name: v.contactName || null,
       };
+      for (const [key, field, max] of [
+        ['latitude', 'Latitude', 90],
+        ['longitude', 'Longitude', 180],
+      ]) {
+        if (!Object.hasOwn(body, key)) continue;
+        if (body[key] === '' || body[key] === null) {
+          record[field] = null;
+          continue;
+        }
+        const point = Number(body[key]);
+        if (!Number.isFinite(point) || Math.abs(point) > max)
+          fail(field + ' is not a valid map point.', 422, 'INVALID_VENUE');
+        record[field] = String(Number(point.toFixed(7)));
+      }
       let venueId = body.venueId ? String(body.venueId) : '',
         linkId = '';
       if (venueId) {

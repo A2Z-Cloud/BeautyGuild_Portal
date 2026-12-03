@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Field, Notice } from './UiParts.jsx';
 import AddressLookup from './components/AddressLookup.jsx';
+import LocationConfirm from './components/LocationConfirm.jsx';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import {
   VENUE_FIELDS,
@@ -94,6 +95,20 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
           </React.Fragment>
         ))}
       </div>
+      <LocationConfirm
+        values={{
+          centreAddress1: values.address1,
+          centreTown: values.town,
+          centreCounty: values.county,
+          centrePostcode: values.postcode,
+          country: values.country,
+          countryOther: values.countryOther,
+          centreLatitude: values.latitude,
+          centreLongitude: values.longitude,
+        }}
+        onChange={(name, value) => update(name === 'centreLatitude' ? 'latitude' : 'longitude', value)}
+        intro="Drag the pin to this venue. It is used for the map on the Guild website. This step is optional."
+      />
       <fieldset className={'buy-fieldset' + (errors.courseIds ? ' invalid' : '')}>
         <legend>Courses that run at this venue *</legend>
         {courses.length ? (

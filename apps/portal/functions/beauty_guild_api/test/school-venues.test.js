@@ -122,6 +122,20 @@ const VENUE = {
 };
 const extra = f => Object.values(f.db.centres).filter(c => c.id !== MAIN);
 
+test('additional venue pin is stored on its own centre and returned for draft edits', async () => {
+  const f = fake();
+  await withApp(f, async call => {
+    const made = await call(URL_BASE + '/venues', 'POST', { ...VENUE, latitude: '52.9225', longitude: '-1.475' });
+    assert.equal(made.status, 201);
+    const centre = f.db.centres[made.body.venue.id];
+    assert.equal(centre.Latitude, '52.9225');
+    assert.equal(centre.Longitude, '-1.475');
+    const list = await call(URL_BASE + '/venues');
+    assert.equal(list.body.venues.find(v => v.id === centre.id).details.latitude, '52.9225');
+    assert.equal((await call(URL_BASE + '/venues', 'POST', { ...VENUE, latitude: 'bad' })).status, 422);
+  });
+});
+
 test('saving a venue makes a Draft centre, an Additional Centre link and a pending offering per course (UAT round 1, S12)', async () => {
   const f = fake();
   await withApp(f, async call => {

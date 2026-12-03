@@ -39,6 +39,8 @@ export const emptyVenue = () => ({
   mobile: '',
   phone: '',
   contactName: '',
+  latitude: '',
+  longitude: '',
   courseIds: [],
 });
 // A venue read back from the CRM: a country the form does not list becomes Other plus its name.
