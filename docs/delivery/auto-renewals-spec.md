@@ -72,7 +72,7 @@ On the membership Deal and on `Insurance_Policy`:
 
 Existing fields to reuse (CRM checked 2 December): on Deals `Next_Payment_Date`, `Membership_Subscription_Type` (Annual, Monthly), `Stripe_Subscription_Status`, `Salon_Monthly_Admin_Fee`, `Non_Salon_Monthly_Admin_Fee` and `Purchase_Type`; on `Insurance_Policy` `Payment_Frequency`, `Business_Type`, `Reprice_Required`, `Previous_Policy`, `Next_Action` and `Next_Action_Date`.
 
-A `Renewal_Preference_Log` module has one row per change: from, to, date and time, source and user. This meets the audit requirement. Opting out by choice and being ineligible are separate values.
+A `Renewal_Preference_Log` module has one row per change: from, to, date and time, source and user. Field history is not available for these fields, so the module is required (CRM field names in `crm-configuration.md`). This meets the audit requirement. Opting out by choice and being ineligible are separate values.
 
 ## 6. The renewal cycle
 
