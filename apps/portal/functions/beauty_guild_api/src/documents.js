@@ -114,7 +114,12 @@ function registerDocumentRoutes(
     '/:kind/:id',
     safe(async (req, res) => {
       const root = await authorisedRoot(req);
-      if (!root) return res.json({ items: [], folderId: null, message: 'There is no documents folder linked yet.' });
+      if (!root)
+        return res.json({
+          items: [],
+          folderId: null,
+          message: 'Your documents will appear here once the Guild has added them.',
+        });
       const folder = await verifiedFolder(req, root);
       const items = await children(req, folder);
       res.json({ folderId: folder, items, ...(items.length ? {} : { empty: true }) });

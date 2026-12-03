@@ -100,7 +100,7 @@ Source: `Beauty-Guild Portal UAT v1.1 - Guild Comments v2 041126.xlsx` and Helen
 | ID | Item | Where it came from | Current thinking |
 |---|---|---|---|
 | QA-12 | Proper VAT invoice with a breakdown (accreditation, membership, VAT), downloadable | S12 or S13 step 4 | Creator and Books. Add to Creator 7. |
-| REV-9 | What "My documents" should show (it says "Open folder", then "no documents found") | S13 | Need the Guild's list of documents. |
+| REV-9 | What "My documents" should show (it says "Open folder", then "no documents found") | S13 | Wording improved ("Your documents will appear here once the Guild has added them" / "Nothing has been added to this folder yet"). Still open: each record having its WorkDrive folder created and linked (an ops/CRM-admin task, not portal code), and hiding draft placeholder files from members (blocked on confirming how they're recognised, by file name or by folder). |
 | REV-10 | Edit account details (phone and others) | S13 | Built on the Account page (5 November): mobile, phone and postal address. Name and email stay with the Guild (email is the sign-in), as in V1. Needs a real test with a linked Contact. |
 | REV-11 | Standalone insurance code | S08 | Not needed. Remove the standalone insurance code after UAT. The `/insurance` redirects are already in place. |
 | REV-12 | Caption changes, price panel and Review and pay page changes, accreditation monthly pricing, phone view | Orange tabs | The Guild is sending separate documents. |
