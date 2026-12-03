@@ -4,6 +4,7 @@ import { PageHeading, Notice, Status } from './UiParts.jsx';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import { usePreviewState } from './journeys/previewState.jsx';
 import { forgetDraftRef, restoreDraftToTab } from './savedDraft.js';
+import { recentApplicationIds } from './recentApplications.js';
 
 const NAMES = { membership: 'Join the Guild', insurance: 'Insurance', combined: 'Join the Guild with insurance' };
 
@@ -13,7 +14,7 @@ export default function SavedDrafts() {
   const [state, setState] = useState({ loading: true, items: [], error: '', busy: '' });
   async function reload() {
     try {
-      const items = await portalApi.listDrafts();
+      const items = await portalApi.listDrafts(recentApplicationIds());
       setState({ loading: false, items, error: '', busy: '' });
     } catch (e) {
       setState({ loading: false, items: [], error: e.message, busy: '' });

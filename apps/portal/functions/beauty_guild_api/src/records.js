@@ -3,6 +3,14 @@ const express = require('express');
 const { HttpError } = require('./errors');
 const { loadCover } = require('./cover');
 const ID = /^\d{10,25}$/;
+const recentIds = value =>
+  [
+    ...new Set(
+      String(value || '')
+        .split(',')
+        .filter(id => ID.test(id)),
+    ),
+  ].slice(0, 20);
 const DEFINITIONS = {
   membership: {
     module: 'Deals',
@@ -200,6 +208,7 @@ function registerRecordRoutes(
     fetchImpl = fetch,
     hideDrafts = false,
     draftStatus = 'Draft',
+    savedByIdEnabled = false,
   },
 ) {
   // Saved drafts live in the same CRM modules; they are never shown as real memberships, policies or accreditations.
@@ -234,10 +243,11 @@ function registerRecordRoutes(
       next(e);
     }
   });
-  async function list(req, kind) {
+  async function list(req, kind, directIds = []) {
     const d = DEFINITIONS[kind],
       items = [];
     const criteria = '(' + d.owner + ':equals:' + req.portalContact.id + ')';
+    let complete = false;
     for (let page = 1; page <= 10; page++) {
       const result = await call(
         req,
@@ -253,9 +263,31 @@ function registerRecordRoutes(
       for (const record of result)
         if (String(record[d.owner]?.id) === String(req.portalContact.id) && !isDraft(record, d))
           items.push(mapRecord(kind, record));
-      if (result.length < 200) return items;
+      if (result.length < 200) {
+        complete = true;
+        break;
+      }
     }
-    throw new HttpError(503, 'RECORDS_PAGE_LIMIT', 'This record list requires further pagination.');
+    if (!complete) throw new HttpError(503, 'RECORDS_PAGE_LIMIT', 'This record list requires further pagination.');
+    // CRM search can lag a write. For five minutes the client sends ids it just saved or submitted;
+    // direct reads are merged only after the ordinary ownership and draft checks pass.
+    // Ids the search already returned need no direct read.
+    const found = new Set(items.map(item => String(item.id)));
+    const missing = kind === 'accreditation' ? directIds.filter(id => !found.has(id)) : [];
+    if (missing.length) {
+      const rows = await Promise.all(
+        missing.map(id =>
+          call(req, d.module + '/' + id + '?fields=' + uri(fieldList(d).join(','))).then(
+            found => found[0] || null,
+            () => null,
+          ),
+        ),
+      );
+      for (const row of rows)
+        if (row && String(row[d.owner]?.id) === String(req.portalContact.id) && !isDraft(row, d))
+          items.push(mapRecord(kind, row));
+    }
+    return [...new Map(items.map(item => [item.id, item])).values()];
   }
   const safe = fn => async (req, res, next) => {
     try {
@@ -270,7 +302,8 @@ function registerRecordRoutes(
       const kind = req.query.kind;
       if (kind && !DEFINITIONS[kind]) throw new HttpError(400, 'INVALID_SERVICE', 'Unknown service.');
       const kinds = kind ? [kind] : Object.keys(DEFINITIONS);
-      const groups = await Promise.all(kinds.map(k => list(req, k)));
+      const ids = savedByIdEnabled ? recentIds(req.query.recentIds) : [];
+      const groups = await Promise.all(kinds.map(k => list(req, k, ids)));
       const records = groups.flat().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       res.json({ records });
     }),

@@ -4,9 +4,17 @@ const express = require('express');
 const crypto = require('node:crypto');
 const { HttpError } = require('./errors');
 const { resolveContact } = require('./records');
-const { createAccreditation } = require('./accreditationDrafts');
+const { createAccreditation, draftListItem } = require('./accreditationDrafts');
 const SERVICES = { membership: 'Deals', insurance: 'Insurance_Policy', accreditation: 'Training_Centre_Accred' };
 const CRMID = /^\d{10,25}$/;
+const recentIds = value =>
+  [
+    ...new Set(
+      String(value || '')
+        .split(',')
+        .filter(id => CRMID.test(id)),
+    ),
+  ].slice(0, 20);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DRAFT_TITLE = 'Beauty Guild Portal draft v1';
 const MAX_PAYLOAD = 60000;
@@ -456,8 +464,24 @@ function registerDraftRoutes(
               status: 'Draft',
             });
           }
-        if (config.accreditationEnabled) drafts.push(...(await accreditation.list(req, req.draftContact)));
-        res.json({ drafts: drafts.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) });
+        if (config.accreditationEnabled) {
+          drafts.push(...(await accreditation.list(req, req.draftContact)));
+          // Search may trail a save. With PORTAL_SAVED_BY_ID_ENABLED on, merge direct reads for ids this browser saved in the
+          // last five minutes that the search did not return, but only when the record is still a Draft owned by the
+          // signed-in Contact.
+          const listed = new Set(drafts.filter(d => d.service === 'accreditation').map(d => d.id));
+          const ids = config.savedByIdEnabled ? recentIds(req.query.recentIds).filter(id => !listed.has(id)) : [];
+          const direct = await Promise.all(ids.map(id => detail(req, SERVICES.accreditation, id).catch(() => null)));
+          for (const row of direct)
+            if (
+              row &&
+              String(row.Applicant_Contact?.id) === String(req.draftContact.id) &&
+              row.Application_Stage === 'Draft'
+            )
+              drafts.push(draftListItem(row));
+        }
+        const merged = [...new Map(drafts.map(draft => [draft.service + ':' + draft.id, draft])).values()];
+        res.json({ drafts: merged.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) });
       },
       { emptyIfUnlinked: true },
     ),

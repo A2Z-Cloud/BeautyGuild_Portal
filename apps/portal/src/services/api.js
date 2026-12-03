@@ -117,9 +117,17 @@ export const portalApi = Object.freeze({
   mode: DATA_MODE,
   integrations: INTEGRATIONS,
   getViewer: () => resolveViewer({ config: integrationConfig, auth, demoUser: DEMO_USER }),
-  listRecords: async kind =>
+  listRecords: async (kind, recentIds = []) =>
     recordsOn
-      ? (await recordReq('/' + (kind ? '?kind=' + encodeURIComponent(kind) : ''))).records
+      ? (
+          await recordReq(
+            '/?' +
+              new URLSearchParams({
+                ...(kind ? { kind } : {}),
+                ...(recentIds.length ? { recentIds: recentIds.join(',') } : {}),
+              }).toString(),
+          )
+        ).records
       : DATA_MODE === 'demo'
         ? clone(DEMO_RECORDS.filter(r => !kind || r.kind === kind))
         : unavailable('Authenticated CRM record listing'),
@@ -233,7 +241,8 @@ export const portalApi = Object.freeze({
   updateDraft: async (service, id, data) =>
     (await draftReq('/' + service + '/' + encodeURIComponent(id), { method: 'PUT', body: data })).draft,
   getDraft: async (service, id) => (await draftReq('/' + service + '/' + encodeURIComponent(id))).draft,
-  listDrafts: async () => (await draftReq('/')).drafts,
+  listDrafts: async (recentIds = []) =>
+    (await draftReq(recentIds.length ? '/?recentIds=' + encodeURIComponent(recentIds.join(',')) : '/')).drafts,
   submitAccreditation: async data =>
     (await draftReq('/accreditation/submit', { method: 'POST', body: data })).accreditation,
   uploadSchoolMedia: async (type, { fileName, mimeType, dataBase64 }) =>

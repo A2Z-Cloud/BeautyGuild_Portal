@@ -185,6 +185,7 @@ function createApp({
     fetchImpl,
     hideDrafts: config.crmDraftsEnabled,
     draftStatus: config.draftStatus,
+    savedByIdEnabled: config.savedByIdEnabled,
   });
   registerProfileRoutes(app, {
     enabled: config.recordsEnabled && config.profileEnabled,
