@@ -544,6 +544,7 @@ async function createRecords(
     Payment_Frequency: frequency === 'Monthly' ? 'Monthly' : 'Annual',
     Policy_Start_Date: start || undefined,
     Policy_End_Date: end || undefined,
+    ...(autoRenewConfig?.territoryField ? { [autoRenewConfig.territoryField]: territoryOf(ins.country) } : {}),
     Application_Status: referral ? 'Referred' : 'Ready for Payment',
     Application_Source: 'Website',
     Entry_Route: entryRoute,

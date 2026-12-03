@@ -223,6 +223,10 @@ function loadConfig(env = process.env) {
       changedSourceField: String(env.PORTAL_AUTO_RENEW_CHANGED_SOURCE_FIELD || 'Auto_Renew_Changed_Source').trim(),
       consentVersionField: String(env.PORTAL_CONSENT_TEXT_VERSION_FIELD || 'Consent_Text_Version').trim(),
       consentGivenOnField: String(env.PORTAL_CONSENT_GIVEN_ON_FIELD || 'Consent_Given_On').trim(),
+      // The CRM field that stores the territory on the policy (uk, ci, iom, gi, international). The CRM field is Territory_Code,
+      // because Zoho reserves the label Territory. Empty (the default) means the territory is not written. It sits here because
+      // it travels with the renewal fields, and is independent of the auto-renew switch above.
+      territoryField: String(env.PORTAL_TERRITORY_FIELD || '').trim(),
       preferenceLogModule: String(env.PORTAL_RENEWAL_PREFERENCE_LOG_MODULE || 'Renewal_Preference_Log').trim(),
       // The log row's own field names (spec section 5: "one row per change: from, to, date and time, source and user").
       // Placeholder API names until the CRM developer brief settles on its own (spec section 16) - overridable like every field above.

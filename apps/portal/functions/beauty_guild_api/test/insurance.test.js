@@ -652,6 +652,20 @@ test('createRecords saves the auto-renewal opt-out and consent only when the swi
     consentGivenOnField: 'Consent_Given_On',
   };
 
+  // The territory is written only when its CRM field is set, and is independent of the auto-renew switch.
+  let tcalls = [];
+  await createRecords(
+    fakeCreate(tcalls),
+    baseOptions({
+      autoRenewConfig: { territoryField: 'Territory_Code' },
+      ins: { ...baseOptions().ins, country: 'Jersey' },
+    }),
+  );
+  assert.equal(tcalls.find(c => c.module === 'Insurance_Policy').fields.Territory_Code, 'ci');
+  tcalls = [];
+  await createRecords(fakeCreate(tcalls), baseOptions({ autoRenewConfig: null }));
+  assert.equal('Territory_Code' in tcalls.find(c => c.module === 'Insurance_Policy').fields, false);
+
   // Switch off (the default): nothing is written, whatever the member chose.
   let calls = [];
   await createRecords(fakeCreate(calls), baseOptions({ autoRenewConfig: null, renewOptOut: true }));
