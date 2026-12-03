@@ -6,6 +6,7 @@ const { createCourses } = require('./courses');
 const { createRateLimiter, clientKey } = require('./rateLimit');
 const { registerRecordRoutes, createCrmClient } = require('./records');
 const { registerProfessionalRegisterRoutes } = require('./professionalRegister');
+const { registerBusinessListingRoutes } = require('./businessListings');
 const { registerProfileRoutes } = require('./profile');
 const { registerAutoRenewRoutes } = require('./autoRenew');
 const { registerCheckoutRoutes } = require('./checkout');
@@ -77,7 +78,8 @@ function createApp({
       !req.path.startsWith('/portal/media') &&
       !req.path.startsWith('/portal/profile') &&
       !req.path.startsWith('/portal/auto-renew') &&
-      !req.path.startsWith('/portal/register')
+      !req.path.startsWith('/portal/register') &&
+      !req.path.startsWith('/portal/business')
     )
       return next(new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     return next();
@@ -218,6 +220,17 @@ function createApp({
     crmApiDomain: config.crmApiDomain,
     fetchImpl,
     now,
+  });
+  registerBusinessListingRoutes(app, {
+    enabled: config.recordsEnabled && config.registerEnabled && config.businessListingsEnabled,
+    writesEnabled: config.businessListingWritesEnabled,
+    entryModule: config.registerModule,
+    module: config.businessListingModule,
+    maxListings: config.registerMaxListings,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain: config.crmApiDomain,
+    fetchImpl,
   });
   registerVoucherRoutes(app, {
     enabled: config.vouchersEnabled,
