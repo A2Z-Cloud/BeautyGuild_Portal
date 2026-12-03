@@ -1,6 +1,6 @@
 # Beauty Guild: portal work breakdown and task split
 
-**Status:** v1.2, 3 December 2026. Karthik's chain (K1 to K12) is merged into `main`. Tega's tasks are merging after review; see section 3.1 and the T table.
+**Status:** v1.2, 3 December 2026. Karthik's chain (K1 to K12) is merged into `main`. Tega's tasks T1 to T12 are merged, switched off; T13 is deferred to UAT sign-off and T14 awaits the Creator developer's review.
 
 ## 1. Purpose
 
@@ -8,7 +8,7 @@ This turns the specifications written on 2 December into 26 tasks, split between
 
 **CRM is not a blocker.** Anything that reads or writes a new CRM field is built behind a switch with the field name in a setting, and tested against the fake CRM the function tests already use (`test/helpers/world.js`). The switch stays off until the CRM work lands, and each switch is then turned on in Development with an integration check. CRM work is in [crm-configuration.md](crm-configuration.md).
 
-**Specs:** 169, 170, 171, 174, 175, 176 and 179 are merged into `docs/delivery/`. 168 (territory) and 173 (tracker) are still open pull requests.
+**Specs:** 168, 169, 170, 171, 174, 175, 176 and 179 are merged into `docs/delivery/`.
 [168 territory](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/168), [169 Dashboard](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/169), [170 Register](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/170), [171 renewals](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/171), [173 tracker](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/173), [174 journey and documents](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/174), [175 flood rules](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/175), [176 school profile](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/176), [179 Creator renewals brief](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/179).
 
 ## 2. How to work
