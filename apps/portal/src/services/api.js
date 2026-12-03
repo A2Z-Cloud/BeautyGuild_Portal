@@ -44,6 +44,8 @@ const registerHttp = registerOn ? createHttpClient({ baseUrl: integrationConfig.
 const businessOn = registerOn && import.meta.env.VITE_PORTAL_BUSINESS_LISTINGS === 'true';
 const businessWritesOn = businessOn && import.meta.env.VITE_PORTAL_BUSINESS_LISTING_WRITES === 'true';
 const businessHttp = businessOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
+const renewalOn = recordsOn && import.meta.env.VITE_PORTAL_RENEWAL_ACCOUNT === 'true';
+const renewalHttp = renewalOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const billingOn =
   integrationConfig.baseConfigured && integrationConfig.catalystAuth && import.meta.env.VITE_PORTAL_BILLING === 'true';
 // Signed-out visitors can price a membership (no account, no CRM access); the server also has to have PUBLIC_QUOTES_ENABLED on.
@@ -91,6 +93,7 @@ export const INTEGRATIONS = Object.freeze({
   registerWrites: registerWritesOn,
   businessListings: businessOn,
   businessListingWrites: businessWritesOn,
+  renewalAccount: renewalOn,
   // The member's own contact preferences and phone and address (function PORTAL_PROFILE_ENABLED).
   profile: profileOn,
   crmDrafts: draftsOn,
@@ -172,6 +175,8 @@ export const portalApi = Object.freeze({
     businessWritesOn
       ? businessHttp('/portal/business/' + encodeURIComponent(id), { method: 'PUT', body: fields })
       : unavailable('Business changes'),
+  getRenewalAccount: async () =>
+    renewalHttp ? (await renewalHttp('/portal/renewal-account')).items : unavailable('Renewal account details'),
   listSchools: async () => (await schoolReq('/schools')).schools,
   getSchoolSection: async (id, section) =>
     schoolReq('/schools/' + encodeURIComponent(id) + '/' + encodeURIComponent(section)),

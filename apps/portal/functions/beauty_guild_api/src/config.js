@@ -69,6 +69,7 @@ function loadConfig(env = process.env) {
       /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(env.PORTAL_REGISTER_MEMBERSHIP_NUMBER_FIELD)
         ? env.PORTAL_REGISTER_MEMBERSHIP_NUMBER_FIELD
         : '',
+    renewalAccountEnabled: env.PORTAL_RENEWAL_ACCOUNT_ENABLED === 'true',
     vouchersEnabled: env.PORTAL_VOUCHERS_ENABLED === 'true',
     voucherModule: safeName(env.PORTAL_VOUCHER_MODULE, 'Discount_Voucher', 'PORTAL_VOUCHER_MODULE'),
     // Staff API for the CRM Staff Workspace widget: signed requests from a CRM function, checked against the CRM user. Off unless 'true'.

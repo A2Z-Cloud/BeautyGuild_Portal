@@ -177,6 +177,12 @@ From the Creator session's review of the portal against the Guild's CRM picklist
 | The cover type for an ad hoc row was `Ad Hoc Adjustment`, but the picklist value is `Ad Hoc Adjustment (REC).` | Fixed: written exactly as spelt. Change `AD_HOC_COVER_TYPE` in `insurance.js` if the picklist value is corrected. |
 | `Cover_Option` on Insurance Extension. | A picklist with placeholder values only ("Equipment band or EL band", "Valid options by cover."). No real Employers' Liability tiers, so changes to a held Employers' Liability cover go to the office. |
 
+## Renewals work (auto-renewals-spec.md, PR #171)
+
+| ID | Item | State |
+|---|---|---|
+| T11 | Account page: Renewals and payments section (read only) | Built behind `PORTAL_RENEWAL_ACCOUNT_ENABLED` and `VITE_PORTAL_RENEWAL_ACCOUNT`, both off. Shows the current membership and in-force policy only: payment plan, next payment date and term end in UK date format. The auto-renewal preference is read from K11's `/portal/auto-renew`. Instalments, outstanding balance and payment history show "Not available yet" until the K12/Creator contract is agreed. To test once on: a member with a current membership and an in-force policy sees one card each; drafts, quotes, referred and lapsed records do not appear. |
+
 ## Switches that are on in Development
 
 | Switch | Where | State |
