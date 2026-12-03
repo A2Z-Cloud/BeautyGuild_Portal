@@ -600,6 +600,10 @@ SERVICES.insurance = {
       refer: ins.refer,
       fingerprint: ins.fingerprint,
       noContact: !contact,
+      // The policy's own start and term end (auto-renewals-spec.md, decision D2): a monthly subscription's billing anchor and its fixed
+      // 12-payment cancel date (checkout.js) read these, not today, so cover bought up to 30 days ahead bills from its real start date.
+      start,
+      expiry: end,
       // So checkout.js's own netPounds call, for the named employee membership fee, agrees with this purchase's territory.
       vatTreatment,
       metadata: ({ total, insuranceIds, fees }) => ({
@@ -741,6 +745,9 @@ SERVICES.membership = {
       renews: true,
       upgrade,
       noContact: !contact,
+      // The membership's own start and term end (auto-renewals-spec.md, decision D2), see the insurance service above for why checkout.js needs them.
+      start,
+      expiry,
       inline: ins?.inline || [],
       blocked: ins?.blocked || null,
       beforePay: ins?.beforePay,

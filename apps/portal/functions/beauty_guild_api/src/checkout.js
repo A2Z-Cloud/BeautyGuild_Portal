@@ -28,6 +28,17 @@ const { branchCouponPlan, createBranchCoupon } = require('./branchCoupon');
 const { fitToStripeLimit, filledCount, MAX_FILLED_KEYS } = require('./metadataContract');
 
 const STRIPE = 'https://api.stripe.com/v1';
+// A monthly subscription's billing date and its fixed 12 payments (auto-renewals-spec.md, decisions D2, D3). `isoDay` is the
+// UTC midnight of an ISO day (`YYYY-MM-DD`); `anchorMonthsOn` adds whole months the same way a calendar would, so a plan
+// started on the 31st still lands on a real date. Stripe refuses a billing_cycle_anchor that is not in the future, so it is
+// only set when the policy starts after today: on the (overwhelmingly usual) same-day start, Stripe's own default anchor
+// (the moment the customer pays) already is the commencement date, and the term end below is used for cancel_at instead.
+const isoDayEpoch = iso => Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 1000);
+const anchorMonthsOn = (iso, months) => {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return Math.floor(d.getTime() / 1000);
+};
 const JOINED_AS_ASSOCIATE = 'Customer joined as Associate';
 const ID = /^\d{10,25}$/;
 // Stripe will not take a charge under 30p; below 50p a pro-rated line is not worth taking online.
@@ -66,6 +77,9 @@ function registerCheckoutRoutes(
     exclusionFlags = null,
     foldMonthlyAdminFeeEnabled = false,
     autoRenewOptOut = null,
+    renewalBillingEnabled = false,
+    renewalRatingEnabled = false,
+    renewalHoldEnabled = false,
     fetchImpl = fetch,
     now = Date.now,
   },
@@ -1227,6 +1241,19 @@ function registerCheckoutRoutes(
       if (b.plan) {
         params.set('subscription_data[metadata][plan]', 'monthly');
         params.set('subscription_data[metadata][contact_id]', String(b.contact?.id || ''));
+        // Billing date and fixed 12 payments (auto-renewals-spec.md, decisions D2, D3). `start` is the policy's own
+        // commencement, chosen up to 30 days ahead for insurance; `expiry` is its term end.
+        if (renewalBillingEnabled) {
+          const start = b.prepared.start,
+            today = new Date(now()).toISOString().slice(0, 10);
+          if (start && start > today) {
+            params.set('subscription_data[billing_cycle_anchor]', String(isoDayEpoch(start)));
+            params.set('subscription_data[proration_behavior]', 'none');
+            params.set('subscription_data[cancel_at]', String(anchorMonthsOn(start, plans.PAYMENTS)));
+          } else if (b.prepared.expiry) {
+            params.set('subscription_data[cancel_at]', String(isoDayEpoch(b.prepared.expiry) + 86400));
+          }
+        }
       }
       if (couponId) params.set('discounts[0][coupon]', couponId);
       for (const [k, v] of Object.entries(meta)) params.set('metadata[' + k + ']', String(v).slice(0, 500));
@@ -1455,6 +1482,50 @@ function registerCheckoutRoutes(
         }
       }
       return { contact, revision: saved[0], revisions: saved, created: !saved.every(x => x.reused), auditNote };
+    },
+    // The renewal rating route (auto-renewals-spec.md, decisions D1, section 8): CRM's own scheduled job calls this about 35 days before a
+    // policy renews, sending the answers it already holds, and stores the returned premium itself (`Renewal_Premium`, `Renewal_Calculated_On`)
+    // - this route only rates, the same way a new quote does, so the renewal price is never calculated twice. Read only: nothing is saved here.
+    async staffRenewalRate(req, args) {
+      if (!renewalRatingEnabled) throw new HttpError(503, 'NOT_AVAILABLE', 'Renewal rating is not switched on yet.');
+      const contact = await staffContact(req, args.contactId);
+      const ins = insuranceModule.clean(args.body?.answers);
+      const territory = String(args.body?.territory || '');
+      const quote = insuranceModule.calculateQuote(ins, territory);
+      // Not {complete: true}: CRM sends the policy's full answers from an already-paid application, not a wizard in
+      // progress, so the completeness check (every declaration ticked, the premises address present) would find
+      // nothing new to flag. The STOP and REFER findings below still apply exactly as a new quote's do.
+      const decision = insuranceModule.evaluateRules(ins, territory);
+      return {
+        contact: { id: String(contact.id) },
+        calculatedOn: new Date(now()).toISOString(),
+        renewalPremiumPence: quote.totalPence,
+        quote: { rows: quote.rows, netPence: quote.netPence, iptPence: quote.iptPence, iptRate: quote.iptRate },
+        decision: { overall: decision.overall, results: decision.results },
+      };
+    },
+    // The hold hand-off (auto-renewals-spec.md, decision D8): pauses or resumes collection on an existing Stripe subscription. Staff record the
+    // hold reason and clear it in the CRM (D8); this route only carries out the Stripe side, since the Stripe key lives here, not in the CRM.
+    async staffRenewalHold(req, args) {
+      if (!renewalHoldEnabled) throw new HttpError(503, 'NOT_AVAILABLE', 'Pausing collection is not switched on yet.');
+      const contact = await staffContact(req, args.contactId);
+      const subscriptionId = String(args.body?.subscriptionId || '');
+      if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId))
+        throw new HttpError(422, 'INVALID_REQUEST', 'Choose a subscription.');
+      const hold = args.body?.hold === true;
+      const params = new URLSearchParams();
+      if (hold) params.set('pause_collection[behavior]', 'void');
+      // An empty value clears a param group Stripe would otherwise leave as it was, so resuming truly removes pause_collection.
+      else params.set('pause_collection', '');
+      const key =
+        'portal-v2-renewal-hold-' +
+        subscriptionId +
+        '-' +
+        (hold ? 'pause' : 'resume') +
+        '-' +
+        Math.floor(now() / 60000);
+      const sub = await stripe('POST', '/subscriptions/' + encodeURIComponent(subscriptionId), { body: params, key });
+      return { contact: { id: String(contact.id) }, subscriptionId, paused: Boolean(sub.pause_collection) };
     },
   };
 }

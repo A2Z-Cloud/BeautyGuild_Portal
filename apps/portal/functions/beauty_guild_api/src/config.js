@@ -166,6 +166,11 @@ function loadConfig(env = process.env) {
     // (auto-renewals-spec.md, decision D10). Off by default: Creator must first agree it can post two Books lines
     // (the item's own monthly share and MEM-ADMIN) from the monthly_plan metadata alone (spec Q13/tracker QA-5).
     foldMonthlyAdminFeeEnabled: env.PORTAL_FOLD_MONTHLY_ADMIN_FEE === 'true',
+    // Renewals, checkout side (auto-renewals-spec.md, decisions D2, D3, D8, section 8). Off by default: Stripe's behaviour here
+    // (a billing anchor, a hard-capped subscription, pausing collection) is not yet confirmed against a real Stripe account (spec Q10).
+    renewalBillingEnabled: env.PORTAL_RENEWAL_BILLING_ENABLED === 'true',
+    renewalRatingEnabled: env.PORTAL_RENEWAL_RATING_ENABLED === 'true',
+    renewalHoldEnabled: env.PORTAL_RENEWAL_HOLD_ENABLED === 'true',
     // Auto-renewal opt-out and preference toggle (auto-renewals-spec.md, decisions D9, section 5, section 10 item 1-2).
     // Off by default: none of these fields or the log module exist in the live CRM yet (spec section 16, Q1 - the
     // wording itself also needs the Guild's compliance sign-off before this can go live, not before it can be built).
