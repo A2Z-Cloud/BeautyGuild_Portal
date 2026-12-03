@@ -185,6 +185,41 @@ From the Creator session's review of the portal against the Guild's CRM picklist
 |---|---|---|
 | T11 | Account page: Renewals and payments section (read only) | Built behind `PORTAL_RENEWAL_ACCOUNT_ENABLED` and `VITE_PORTAL_RENEWAL_ACCOUNT`, both off. Shows the current membership and in-force policy only: payment plan, next payment date and term end in UK date format. The auto-renewal preference is read from K11's `/portal/auto-renew`. Instalments, outstanding balance and payment history show "Not available yet" until the K12/Creator contract is agreed. To test once on: a member with a current membership and an in-force policy sees one card each; drafts, quotes, referred and lapsed records do not appear. |
 
+## Round 4: specifications written 2 December 2026 (status 3 December)
+
+Six specifications were written on 2 December. Portal-side work from them is merged behind switches that are off by default (see each row); CRM, Creator and website work is not built. One row per spec below, and the detail, tests and open questions stay in the spec. A row is split into retest items when its build starts. Rows R3-12, R3-14 and R3-19 above are updated in the spec pull requests.
+
+Specs: [territory-ipt-vat-spec.md](territory-ipt-vat-spec.md), [dashboard-stages-spec.md](dashboard-stages-spec.md), [professional-register-spec.md](professional-register-spec.md), [auto-renewals-spec.md](auto-renewals-spec.md), [uat-journey-and-documents-spec.md](uat-journey-and-documents-spec.md), [flood-subsidence-rules-spec.md](flood-subsidence-rules-spec.md).
+
+### To build and retest
+
+| ID | Item | Spec | State |
+|---|---|---|---|
+| R4-1 | Territory, IPT and VAT: five territories in the journey, IPT by territory, premises questions only with contents, territory on the quote and in Stripe metadata, Creator and Books posting, CRM territory fields | Territory | Portal side built in K1, K4 to K6 ([#180](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/180), [#181](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/181), [#182](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/182), [#183](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/183)). Retest. Creator and Books work not built (QA when built) |
+| R4-2 | Dashboard stages 1, 2, 4, 5, 7 and 8, computed in CRM and read by the portal | Dashboard | Portal read and tiles built in T9 ([#198](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/198)), switch off. CRM stage fields and function not built. Stages 1 and 4 need Creator items QA-1 and QA-7 first |
+| R4-3 | Professional Register and business listings: CRM modules, opt-in activation with active insurance, portal screens, enhanced listing product, website feed | Register | Foundations built in T12 ([#202](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/202), [#200](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/200), [#201](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/201)), switches off. CRM modules, treatments, team members, website feed and the enhanced listing checkout not built. Checkout needs the listing price |
+| R4-4 | Automatic renewals: re-rate in CRM, charge on the policy date, fixed 12 monthly payments, retries, referral hold, opt-out and toggle, Bdx renewal row | Renewals | Portal side built in K10 to K12 ([#195](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/195), [#199](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/199), [#204](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/204)) and the T11 read-only account section ([#203](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/203)), switches off. CRM re-rate, Creator work and Hiscox agreement outstanding |
+| R4-5 | Application, account and documents: branded sign-up email and redirect back to the application, edit-to-Draft after submit, saved applications merged by id, My documents wording and folders | Journey and documents | Built in T2, T3 and T6 ([#186](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/186), [#188](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/188), [#197](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/197)) (switches off) and K3 ([#205](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/205)). Covers REV-2, REV-3, REV-4, REV-6, REV-9, QA-12 and R3-16; T3 needs a real sign-up test |
+| R4-6 | Flood and subsidence rules for contents cover: endorsements 4447 and 4448 with a tick, £50,000 thresholds, renewal re-run | Flood and subsidence | Built in K7 to K9 ([#184](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/184), [#189](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/189), [#194](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/194)) and T1 renewal rules module ([#185](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/185), not yet wired). Moves the premises questions to Cover options. Retest |
+
+### Waiting on the Guild, Hiscox, finance or others
+
+| ID | Item | Who |
+|---|---|---|
+| R4-W1 | Add Gibraltar to the CRM country list | Guild |
+| R4-W2 | Buildings cover without contents: is no subsidence question acceptable? | Guild, Hiscox |
+| R4-W3 | Wording of the postcode-check notice for the Channel Islands and Isle of Man | Guild |
+| R4-W4 | Agree how tax sits on each invoice line | Finance |
+| R4-W5 | Confirm Books accepts a per-line tax override. Land QA-1 and QA-7 before Dashboard stages 1 and 4 | Creator developer |
+| R4-W6 | Dashboard: website entry status and the 1b and 1c threshold, the four non-student membership types, the Supplier filter, Channel Islands and Isle of Man quote win-back, and tile copy for each stage | Guild |
+| R4-W7 | Register: enhanced listing price, term and renewal, whether insurance ending unpublishes an entry, treatment IDs and ownership, and the Directory Specification | Guild |
+| R4-W8 | Register: do the WordPress register and business types accept writes by API? | Website developer |
+| R4-W9 | Renewals: compliance sign-off of the wording, cover during a referral hold, notice when the price rises, V1 payment methods, documents, referral route and FCA footer | Guild |
+| R4-W10 | Renewals: accept the 14-day grace and one Bdx renewal row, the Bdx month rule, and the cancellation row for a later failed instalment | Hiscox |
+| R4-W11 | Flood and subsidence: the two £50,000 thresholds count different covers, buildings cover without contents, the Channel Islands and Isle of Man notice wording, and where endorsements sit in the Bdx | Guild, Hiscox |
+| R4-W12 | Journey and documents: accept a two-step sign-up, a file naming pattern for WorkDrive, and who creates the document folders | Guild |
+
+
 ## Switches that are on in Development
 
 | Switch | Where | State |
