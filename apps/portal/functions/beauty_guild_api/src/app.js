@@ -283,6 +283,7 @@ function createApp({
     renewalBillingEnabled: config.renewalBillingEnabled,
     renewalRatingEnabled: config.renewalRatingEnabled,
     renewalHoldEnabled: config.renewalHoldEnabled,
+    editSubmittedEnabled: config.editSubmittedEnabled,
     fetchImpl,
     now,
   });

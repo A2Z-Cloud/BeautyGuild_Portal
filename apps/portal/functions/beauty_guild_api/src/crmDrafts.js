@@ -513,6 +513,7 @@ function registerDraftRoutes(
     '/accreditation/:id/edit',
     withAuth(async (req, res) => {
       gateAccreditation();
+      if (!config.editSubmittedEnabled) fail('NOT_FOUND', 'Not found.', 404);
       res.json({ draft: await accreditation.reopen(req, req.params.id, req.draftContact) });
     }),
   );

@@ -244,7 +244,7 @@ export function LiveRecordDetail({ kindOverride }) {
                 </Link>
               </p>
             )}
-            {record.kind === 'accreditation' && record.editableUnpaid && INTEGRATIONS.crmAccreditation && (
+            {record.kind === 'accreditation' && record.editableUnpaid && INTEGRATIONS.editSubmitted && (
               <p>
                 <button type="button" className="btn btn-secondary" disabled={editing} onClick={editApplication}>
                   {editing ? 'Checking payment…' : 'Edit application'}

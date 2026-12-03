@@ -2,6 +2,7 @@
 const express = require('express');
 const { HttpError } = require('./errors');
 const { loadCover } = require('./cover');
+const { isPaidStatus } = require('./catalogue');
 const ID = /^\d{10,25}$/;
 const recentIds = value =>
   [
@@ -177,10 +178,8 @@ function insuranceQuoteFields(r) {
 }
 // An accreditation application that has been saved for payment and not paid: the person can go back and pay online.
 const PAYABLE_ACCREDITATION_STAGES = new Set(['Awaiting Payment', 'Payment Failed', 'Payment Processing']);
-const PAID_STATUSES = new Set(['paid', 'succeeded', 'completed', 'payment received']);
 const accreditationPayable = r =>
-  PAYABLE_ACCREDITATION_STAGES.has(String(r.Application_Stage || '')) &&
-  !PAID_STATUSES.has(String(r.Payment_Status || '').toLowerCase());
+  PAYABLE_ACCREDITATION_STAGES.has(String(r.Application_Stage || '')) && !isPaidStatus(r.Payment_Status);
 function mapRecord(kind, r) {
   const d = DEFINITIONS[kind];
   return {
@@ -198,9 +197,7 @@ function mapRecord(kind, r) {
     ...(kind === 'accreditation'
       ? {
           payableOnline: accreditationPayable(r),
-          editableUnpaid:
-            r.Application_Stage === 'Awaiting Payment' &&
-            !PAID_STATUSES.has(String(r.Payment_Status || '').toLowerCase()),
+          editableUnpaid: r.Application_Stage === 'Awaiting Payment' && !isPaidStatus(r.Payment_Status),
         }
       : {}),
   };

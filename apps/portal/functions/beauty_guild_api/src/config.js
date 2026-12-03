@@ -123,6 +123,8 @@ function loadConfig(env = process.env) {
     // Saved applications merged by id (T2): reads the recentIds the client sends just after a save, because CRM search can lag a
     // write. Off by default: recentIds are then ignored and the lists come from search only, as before.
     savedByIdEnabled: env.PORTAL_SAVED_BY_ID_ENABLED === 'true',
+    // Edit a submitted, unpaid accreditation: back to Draft with its payment sessions expired (T6). Off: no edit route and checkout as before.
+    editSubmittedEnabled: env.PORTAL_EDIT_SUBMITTED_ENABLED === 'true',
     dealStage: String(env.PORTAL_CRM_DRAFT_DEAL_STAGE || ''),
     // Journey_ID should be a unique CRM field so a repeated save cannot create a duplicate. Set this to 'false' only on a test system.
     draftRequireUnique: env.PORTAL_CRM_DRAFT_REQUIRE_UNIQUE !== 'false',

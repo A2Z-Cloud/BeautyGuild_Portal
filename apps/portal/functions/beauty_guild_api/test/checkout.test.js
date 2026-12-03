@@ -337,13 +337,37 @@ test('an already paid accreditation creates no session', async () => {
     assert.equal(w.stripePosts.length, 0);
   });
 });
+const EDIT_ON = { PORTAL_EDIT_SUBMITTED_ENABLED: 'true' };
 test('a draft accreditation cannot start checkout', async () => {
   const w = world({ acc: { Application_Stage: 'Draft' } });
+  await withApp(
+    w,
+    async ({ post }) => {
+      assert.equal((await post({ service: 'accreditation', recordId: ACC })).status, 409);
+      assert.equal(w.stripePosts.length, 0);
+    },
+    EDIT_ON,
+  );
+});
+test('switch off: the stage is not checked, as before edit after submit', async () => {
+  const w = world({ acc: { Application_Stage: 'Draft' } });
   await withApp(w, async ({ post }) => {
-    assert.equal((await post({ service: 'accreditation', recordId: ACC })).status, 409);
-    assert.equal(w.stripePosts.length, 0);
+    assert.equal((await post({ service: 'accreditation', recordId: ACC })).status, 201);
   });
 });
+for (const stage of ['Payment Failed', 'Payment Processing'])
+  test('an accreditation at ' + stage + ' can still be paid with the switch on', async () => {
+    const w = world({ acc: { Application_Stage: stage } });
+    await withApp(
+      w,
+      async ({ post }) => {
+        const result = await post({ service: 'accreditation', recordId: ACC });
+        assert.equal(result.status, 201);
+        assert.match(result.body.checkoutUrl, /^https:\/\/checkout\.stripe\.com\//);
+      },
+      EDIT_ON,
+    );
+  });
 test('editing during checkout creation expires the new session and withholds its URL', async () => {
   const w = world();
   let expired = false;
@@ -357,12 +381,16 @@ test('editing during checkout creation expires the new session and withholds its
     }
     return null;
   };
-  await withApp(w, async ({ post }) => {
-    const result = await post({ service: 'accreditation', recordId: ACC });
-    assert.equal(result.status, 409);
-    assert.equal(result.body.checkoutUrl, undefined);
-    assert.equal(expired, true);
-  });
+  await withApp(
+    w,
+    async ({ post }) => {
+      const result = await post({ service: 'accreditation', recordId: ACC });
+      assert.equal(result.status, 409);
+      assert.equal(result.body.checkoutUrl, undefined);
+      assert.equal(expired, true);
+    },
+    EDIT_ON,
+  );
 });
 test('an open session for the record is reused, not duplicated', async () => {
   const w = world({

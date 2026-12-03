@@ -8,7 +8,15 @@ const crypto = require('node:crypto');
 const { HttpError } = require('./errors');
 const { resolveContact, createCrmClient } = require('./records');
 const { createRateLimiter, clientKey } = require('./rateLimit');
-const { ITEMS, SERVICES, pounds, netPounds, membershipChangeOptions } = require('./catalogue');
+const {
+  ITEMS,
+  SERVICES,
+  pounds,
+  netPounds,
+  membershipChangeOptions,
+  isPaidStatus,
+  isPayableAccreditation,
+} = require('./catalogue');
 const { prorate } = require('./prorata');
 const { saveRevision } = require('./insuranceRevisions');
 const { loadCover } = require('./cover');
@@ -80,6 +88,7 @@ function registerCheckoutRoutes(
     renewalBillingEnabled = false,
     renewalRatingEnabled = false,
     renewalHoldEnabled = false,
+    editSubmittedEnabled = false,
     fetchImpl = fetch,
     now = Date.now,
   },
@@ -149,8 +158,9 @@ function registerCheckoutRoutes(
       // Nothing to do: the new payment is not held up by this.
     }
   }
+  // Edit after submit (PORTAL_EDIT_SUBMITTED_ENABLED): an accreditation returned to Draft cannot be paid. Off: no check, as before.
   async function assertAccreditationPayable(req, input) {
-    if (input.service !== 'accreditation') return;
+    if (!editSubmittedEnabled || input.service !== 'accreditation') return;
     const row = (
       await crm(
         req,
@@ -162,11 +172,7 @@ function registerCheckoutRoutes(
     )[0];
     if (!row || String(row.id) !== String(input.recordId))
       throw new HttpError(404, 'NOT_FOUND', 'Accreditation not found.');
-    if (
-      ['paid', 'succeeded', 'completed', 'payment received'].includes(String(row?.Payment_Status || '').toLowerCase())
-    )
-      return;
-    if (row.Application_Stage !== 'Awaiting Payment')
+    if (!isPaidStatus(row.Payment_Status) && !isPayableAccreditation(row))
       throw new HttpError(409, 'NOT_PAYABLE', 'This application must be submitted before payment.');
   }
   // The price a catalogue item points at: the active Stripe price whose lookup key is the item's price list code. Books keeps the
@@ -1433,6 +1439,7 @@ function registerCheckoutRoutes(
         for (const session of list.data) {
           if (
             session.id !== recordedId &&
+            session.metadata?.type === 'accreditation' &&
             (String(session.metadata?.accreditation_id || '') === String(recordId) ||
               String(session.metadata?.application_id || '') === String(recordId))
           )
