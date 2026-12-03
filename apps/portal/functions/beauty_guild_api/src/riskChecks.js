@@ -301,7 +301,7 @@ function createRiskChecks({
   // ---- Entry point ---------------------------------------------------------------------------
   // Returns {ran, results, audits, riskMessage}. results join the underwriting rules (STOP/REFER/INCOMPLETE);
   // audits are one row per check run, for the Risk_Screenings records (see insurance.js createRecords).
-  async function screen({ req, ins, country, contact, input = {}, premises }) {
+  async function screen({ req, ins, country, contact, input = {}, premises, floodCheck, subsidenceCheck }) {
     if (!enabled) return { ran: false, results: [], audits: [], riskMessage: null };
     const subjects = [],
       buyer = contact
@@ -317,10 +317,13 @@ function createRiskChecks({
     }
     const jobs = [];
     if (c.sanctionsEnabled) jobs.push(runSanctions(req, subjects));
+    // Only runs when there is no declared flood/subsidence history and no basement, and the relevant sums insured are
+    // above £50,000 (floodSubsidenceRules.js) - a declared history or a basement already has its own underwriting
+    // result, and under £50,000 needs no check at all.
     if (premises) {
-      if (c.floodEnabled)
+      if (c.floodEnabled && floodCheck)
         jobs.push(runPostcode(req, 'Flood', c.creator.floodReport, ins.insPremisesAddress.postcode, 'flood risk'));
-      if (c.subsidenceEnabled)
+      if (c.subsidenceEnabled && subsidenceCheck)
         jobs.push(
           runPostcode(
             req,

@@ -7,6 +7,8 @@ const {
   evaluateRules,
   territory,
   propertyRequired,
+  floodPostcodeNeeded,
+  subsidencePostcodeNeeded,
   TREATMENT_EXTENSIONS,
   IPT_RATE,
 } = require('../src/insurance');
@@ -197,7 +199,6 @@ test('REFER rules: people limit, multiple salons, premises history, declarations
   assert.equal(rules({ insNamedPeopleCover: true, insNamedPeople: five.slice(0, 4) }).overall, 'PASS');
   assert.ok(codes(rules({ insSalon: true, insSalonCount: 2 })).includes('MULTIPLE_SALONS'));
   assert.ok(codes(rules({ insSalon: true, insContents: true, insSoleOccupation: 'no' })).includes('SOLE_OCCUPATION'));
-  assert.ok(codes(rules({ insSalon: true, insSubsidenceHistory: 'yes' })).includes('SUBSIDENCE_HISTORY'));
   assert.ok(
     codes(rules({ insEquipmentTier: 5000, insStandardConstruction: 'no', insNonStandardOver15: 'yes' })).includes(
       'NON_STANDARD_CONSTRUCTION',
@@ -256,13 +257,92 @@ test('AL-INS-045: one salon passes, two or three refer, more than three stop', (
   assert.ok(codes(four).includes('SALON_COUNT_LIMIT'));
   assert.ok(!codes(four).includes('MULTIPLE_SALONS'));
 });
-test('AL-INS-053: flood history alone refers', () => {
-  const r = rules({ insSalon: true, insFloodHistory: 'yes', insBasement: 'no' });
-  assert.equal(r.overall, 'REFER');
-  assert.deepEqual(codes(r), ['FLOOD_HISTORY']);
+// Superseded by flood-subsidence-rules-spec.md (3 December 2026): AL-INS-053/054/057 referred flood and subsidence
+// history on their own. Now a basement alone still refers (AL-INS-054 still holds); flood or subsidence history
+// without a basement no longer refers - the client shows the 4447/4448 endorsement note instead, and the quote
+// passes once the customer ticks to accept it.
+const PREMISES_ADDRESS = { insPremisesAddress: { l1: '1 High St', postcode: 'ab10 1au' } };
+test('flood history alone (no basement) no longer refers: paying needs the endorsement ticked', () => {
+  const r = rules({ insSalon: true, insContents: true, insFloodHistory: 'yes', insBasement: 'no' });
+  assert.equal(r.overall, 'PASS');
+  assert.deepEqual(codes(r), []);
+  const unticked = rules(
+    {
+      insSalon: true,
+      insContents: true,
+      insFloodHistory: 'yes',
+      insBasement: 'no',
+      ...PREMISES_ADDRESS,
+      insDeclarations: DECL,
+      ...CONFIRM,
+    },
+    'UK',
+    { complete: true },
+  );
+  assert.equal(unticked.overall, 'INCOMPLETE');
+  assert.ok(
+    unticked.results.some(x => x.customerMessage.includes('flood/subsidence endorsement')),
+    'the endorsement tick is what is missing, not some other field',
+  );
+  const ticked = rules(
+    {
+      insSalon: true,
+      insContents: true,
+      insFloodHistory: 'yes',
+      insBasement: 'no',
+      insFloodExclusionAccepted: 'yes',
+      ...PREMISES_ADDRESS,
+      insDeclarations: DECL,
+      ...CONFIRM,
+    },
+    'UK',
+    { complete: true },
+  );
+  assert.equal(ticked.overall, 'PASS');
 });
-test('AL-INS-054: a basement alone refers', () => {
-  const r = rules({ insSalon: true, insFloodHistory: 'no', insBasement: 'yes' });
+test('subsidence history alone no longer refers: paying needs the endorsement ticked', () => {
+  const r = rules({ insSalon: true, insContents: true, insSubsidenceHistory: 'yes' });
+  assert.equal(r.overall, 'PASS');
+  assert.deepEqual(codes(r), []);
+  const unticked = rules(
+    {
+      insSalon: true,
+      insContents: true,
+      insSubsidenceHistory: 'yes',
+      ...PREMISES_ADDRESS,
+      insDeclarations: DECL,
+      ...CONFIRM,
+    },
+    'UK',
+    { complete: true },
+  );
+  assert.equal(unticked.overall, 'INCOMPLETE');
+  assert.ok(
+    unticked.results.some(x => x.customerMessage.includes('flood/subsidence endorsement')),
+    'the endorsement tick is what is missing, not some other field',
+  );
+  const ticked = rules(
+    {
+      insSalon: true,
+      insContents: true,
+      insSubsidenceHistory: 'yes',
+      insSubsidenceExclusionAccepted: 'yes',
+      ...PREMISES_ADDRESS,
+      insDeclarations: DECL,
+      ...CONFIRM,
+    },
+    'UK',
+    { complete: true },
+  );
+  assert.equal(ticked.overall, 'PASS');
+});
+test('AL-INS-054: a basement alone still refers', () => {
+  const r = rules({ insSalon: true, insContents: true, insFloodHistory: 'no', insBasement: 'yes' });
+  assert.equal(r.overall, 'REFER');
+  assert.deepEqual(codes(r), ['BASEMENT']);
+});
+test('a basement refers even with a declared flood history (flood history alone would not)', () => {
+  const r = rules({ insSalon: true, insContents: true, insFloodHistory: 'yes', insBasement: 'yes' });
   assert.equal(r.overall, 'REFER');
   assert.deepEqual(codes(r), ['BASEMENT']);
 });
@@ -272,6 +352,27 @@ test('AL-INS-057: premises that may be empty for more than 30 days refer; occupi
     rules({ insSalon: true, insUnoccupiedDeclaration: 'yes', insFloodHistory: 'no', insBasement: 'no' }).overall,
     'PASS',
   );
+});
+test('floodPostcodeNeeded/subsidencePostcodeNeeded: only above £50,000, with no declared history and no basement', () => {
+  const base = {
+    insRoute: 'salon',
+    insContents: true,
+    insFloodHistory: 'no',
+    insSubsidenceHistory: 'no',
+    insBasement: 'no',
+  };
+  assert.equal(floodPostcodeNeeded(base), false);
+  assert.equal(subsidencePostcodeNeeded(base), false);
+  const over = { ...base, insBuildingsSI: 60000 };
+  assert.equal(floodPostcodeNeeded(over), true);
+  assert.equal(subsidencePostcodeNeeded(over), true);
+  assert.equal(floodPostcodeNeeded({ ...over, insFloodHistory: 'yes' }), false);
+  assert.equal(floodPostcodeNeeded({ ...over, insBasement: 'yes' }), false);
+  assert.equal(subsidencePostcodeNeeded({ ...over, insSubsidenceHistory: 'yes' }), false);
+  const contentsOnly = { ...base, insComputers: 60000 };
+  assert.equal(floodPostcodeNeeded(contentsOnly), true);
+  assert.equal(subsidencePostcodeNeeded(contentsOnly), false);
+  assert.equal(floodPostcodeNeeded({ ...base, insRoute: 'nonSalon', insBuildingsSI: 60000 }), false);
 });
 
 // UAT AL-INS-043, 044, 049, 073, 008.

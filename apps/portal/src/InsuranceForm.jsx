@@ -4,7 +4,15 @@ import { Notice } from './UiParts.jsx';
 import { referralCopy } from './referral.js';
 import { Blocks, InsField } from './InsuranceFields.jsx';
 import { MEMBERSHIP_COUNTRY_OPTIONS } from './JourneyConfig.js';
-import { coverAction, demandsAndNeeds, visibleSteps } from './insuranceInputs.js';
+import {
+  coverAction,
+  demandsAndNeeds,
+  visibleSteps,
+  floodEndorsementApplies,
+  subsidenceEndorsementApplies,
+  FLOOD_ENDORSEMENT,
+  SUBSIDENCE_ENDORSEMENT,
+} from './insuranceInputs.js';
 import { stepsOf } from './membershipPlan.js';
 import { portalApi } from './services/api.js';
 
@@ -203,5 +211,21 @@ export function CoverSummary({ quote, values, onRemove }) {
         );
       })}
     </ul>
+  );
+}
+
+// Repeats the flood/subsidence endorsement wording on the review page (flood-subsidence-rules-spec.md, decision D1),
+// once the customer has already ticked to accept it earlier in the form - the same predicates decide the question's
+// own note and this repeat, so the two can never disagree.
+export function EndorsementNotices({ values }) {
+  if (!values) return null;
+  const flood = floodEndorsementApplies(values);
+  const subsidence = subsidenceEndorsementApplies(values);
+  if (!flood && !subsidence) return null;
+  return (
+    <div className="cover-endorsements">
+      {flood && <Blocks blocks={FLOOD_ENDORSEMENT} />}
+      {subsidence && <Blocks blocks={SUBSIDENCE_ENDORSEMENT} />}
+    </div>
   );
 }

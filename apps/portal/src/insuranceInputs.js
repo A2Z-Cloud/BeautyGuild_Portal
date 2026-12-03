@@ -92,6 +92,24 @@ const STANDARD_CONSTRUCTION = [
 ];
 const CONTENTS_WORDING =
   'This covers you for damage to your business stock and equipment from fire, flood or theft up to the value chosen. This would include your business tools and equipment which are items such as scissors, hair straighteners, make-up brushes, waxing strips, and specialist beauty therapy equipment. It would also include any computer equipment used in connection with your business and your stock, i.e. the goods you sell, and materials you use to provide your services.';
+// Flood and subsidence history (flood-subsidence-rules-spec.md, decisions D1-D3): a basement always refers. Without
+// one, prior flooding or subsidence no longer refers on its own - the policy carries this endorsement instead, the
+// customer must tick to confirm they have read it before paying, and the quote and payment then proceed as normal.
+// The same two predicates decide the note here, the required tick below, and the review page's repeat of this wording.
+export const floodEndorsementApplies = v => v.insFloodHistory === 'yes' && v.insBasement !== 'yes';
+export const subsidenceEndorsementApplies = v => v.insSubsidenceHistory === 'yes';
+export const FLOOD_ENDORSEMENT = [
+  'As you have told us the property has previously suffered from flooding, this policy will include the following endorsement:',
+  '4447 Removal of cover: flood',
+  'Notwithstanding any other provision in this section, we will not make any payment for damage caused by flood.',
+  'You can continue with your quote and payment as normal.',
+];
+export const SUBSIDENCE_ENDORSEMENT = [
+  'As you have told us the property has previously suffered from subsidence, this policy will include the following endorsement:',
+  '4448 Removal of cover: subsidence',
+  'Notwithstanding any other provision in this section, we will not make any payment for damage caused by subsidence.',
+  'You can continue with your quote and payment as normal.',
+];
 
 // Prices include IPT: the net premiums are the function's TREATMENT_EXTENSIONS and teaching rows (insurance.js).
 // What each advanced treatment covers and what the member must hold, from the Guild's own wording (UAT, 5 November 2026).
@@ -565,12 +583,34 @@ export const INSURANCE_STEPS = [
       yn('insFloodHistory', 'Are you aware that the address or property has suffered previously from flooding?', {
         when: propertyCover,
       }),
-      yn('insBasement', 'Does the property have a basement?', { when: propertyCover }),
+      yn('insBasement', 'Does the property have a basement?', {
+        when: propertyCover,
+        // The note depends on insFloodHistory too, answered just above - InsuranceFields.jsx evaluates a function
+        // note against every answer so far, not just this field's own.
+        note: v => (floodEndorsementApplies(v) ? FLOOD_ENDORSEMENT : null),
+      }),
+      {
+        name: 'insFloodExclusionAccepted',
+        label: 'I confirm I have read the flood endorsement above and wish to continue.',
+        type: 'checkbox',
+        required: true,
+        when: v => propertyCover(v) && floodEndorsementApplies(v),
+      },
       yn(
         'insSubsidenceHistory',
         'Are you aware that the address or property has suffered previously from subsidence?',
-        { when: propertyCover },
+        {
+          when: propertyCover,
+          yesNote: SUBSIDENCE_ENDORSEMENT,
+        },
       ),
+      {
+        name: 'insSubsidenceExclusionAccepted',
+        label: 'I confirm I have read the subsidence endorsement above and wish to continue.',
+        type: 'checkbox',
+        required: true,
+        when: v => propertyCover(v) && subsidenceEndorsementApplies(v),
+      },
     ],
   },
   {
@@ -767,11 +807,19 @@ const FLAGS = [
   'insSalonEL',
   'insNonSalonEL',
 ];
-export const CONFIRMATIONS = [
+// Asked of every insurance journey, regardless of which cover is chosen - unlike the flood/subsidence endorsement
+// ticks below, which only apply to the cover and declared history of a given quote (the MTA change form has no
+// property questions at all, so it only requires these).
+export const UNIVERSAL_CONFIRMATIONS = [
   'insInformationAccurate',
   'insEthicsAccepted',
   'insDemandsNeedsAccepted',
   'insNonAdvisedAccepted',
+];
+export const CONFIRMATIONS = [
+  ...UNIVERSAL_CONFIRMATIONS,
+  'insFloodExclusionAccepted',
+  'insSubsidenceExclusionAccepted',
 ];
 // "Additional" teaching cover is only offered with an additional treatment; a stale choice is treated as none.
 export const effective = v =>

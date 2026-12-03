@@ -16,7 +16,13 @@ import { countryFor } from './prefill.js';
 import { START_WINDOW_DAYS, startLimits } from './startDate.js';
 import { validate } from './logic.mjs';
 import { GUILD_PHONE, stopMessages, toRequest, visibleFields } from './insuranceInputs.js';
-import { BlockedNotice, InsuranceForm, ReferralPanel, useInsuranceQuote } from './InsuranceForm.jsx';
+import {
+  BlockedNotice,
+  EndorsementNotices,
+  InsuranceForm,
+  ReferralPanel,
+  useInsuranceQuote,
+} from './InsuranceForm.jsx';
 import AddressLookup from './components/AddressLookup.jsx';
 import { BRANCHES, branchName } from './branches.js';
 import { EMPTY_DETAILS, DETAIL_LABELS, detailsRequest, missingDetails, tradingNameOf } from './membershipDetails.js';
@@ -928,6 +934,7 @@ export default function CombinedMembership() {
                     <>
                       {plan.insurance && <BlockedNotice quote={priced} />}
                       {!referral && <p className="muted">You pay {money(dueToday(priced))} today.</p>}
+                      {plan.insurance && !referral && <EndorsementNotices values={iv} />}
                       {plan.insurance && !referral && <PolicyDocuments values={iv} />}
                       {referral ? (
                         <ReferralPanel outcome={referral}>

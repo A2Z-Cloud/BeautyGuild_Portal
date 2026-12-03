@@ -12,7 +12,14 @@ import { START_WINDOW_DAYS, isFuture, startLimits } from './startDate.js';
 import { formatDate } from './format.js';
 import { validate } from './logic.mjs';
 import { stopMessages, toRequest, visibleFields } from './insuranceInputs.js';
-import { BlockedNotice, CoverSummary, InsuranceForm, ReferralPanel, useInsuranceQuote } from './InsuranceForm.jsx';
+import {
+  BlockedNotice,
+  CoverSummary,
+  EndorsementNotices,
+  InsuranceForm,
+  ReferralPanel,
+  useInsuranceQuote,
+} from './InsuranceForm.jsx';
 import { useStoredState } from './storedState.js';
 import { referralFrom, sameAnswers } from './referral.js';
 import SaveApplication, { useSaveApplication } from './SaveApplication.jsx';
@@ -229,6 +236,7 @@ export default function BuyInsurance() {
                       {start && isFuture(start) && (
                         <p className="muted">Starts on {formatDate(start)}. It shows as Coming soon until then.</p>
                       )}
+                      <EndorsementNotices values={values} />
                       <PolicyDocuments values={values} />
                       <label className="check-choice">
                         <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />

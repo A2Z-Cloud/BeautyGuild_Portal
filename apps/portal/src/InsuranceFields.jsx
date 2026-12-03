@@ -327,6 +327,9 @@ export function InsField({ field: f, value, onChange, error, values = {} }) {
       />
     );
   const stop = stopOf(f, { ...values, [f.name]: value });
+  // note can also be a function of every answer so far, for a note that depends on a later field too
+  // (the flood endorsement note on insBasement reads insFloodHistory, answered earlier in the step).
+  const note = typeof f.note === 'function' ? f.note({ ...values, [f.name]: value }) : f.note;
   return (
     <div className={'field ins-field' + (error ? ' invalid' : '')}>
       {labelRow}
@@ -336,9 +339,9 @@ export function InsField({ field: f, value, onChange, error, values = {} }) {
         </div>
       )}
       {control}
-      {f.note && (
+      {note && (
         <div className="ins-note">
-          <Blocks blocks={f.note} />
+          <Blocks blocks={note} />
         </div>
       )}
       {f.yesNote && value === 'yes' && (
