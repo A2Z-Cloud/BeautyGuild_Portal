@@ -161,6 +161,7 @@ export function Field({ field, value, onChange, error, values = {}, locked = fal
     required: Boolean(field.required),
     'aria-invalid': Boolean(error),
     'aria-describedby': error ? id + '-error' : undefined,
+    ...(field.maxLength ? { maxLength: field.maxLength } : {}),
   };
   const update = e => onChange(field.name, field.type === 'checkbox' ? e.target.checked : e.target.value);
   const options = (field.options || []).map(o => (typeof o === 'string' ? { value: o, label: o } : o));

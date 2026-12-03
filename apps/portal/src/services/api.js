@@ -72,6 +72,9 @@ export const INTEGRATIONS = Object.freeze({
   address: isEnabled(integrationConfig, 'address'),
   schoolServices: schoolOn,
   schoolWrites: schoolWritesOn,
+  // Per-venue public email and mobile, including changing only those on a paid or verified venue. Off until the function's
+  // PORTAL_VENUE_PUBLIC_CONTACT_ENABLED is on and SCHOOL_PUBLIC_EMAIL_FIELD and SCHOOL_PUBLIC_MOBILE_FIELD are set.
+  schoolVenuePublicContact: schoolWritesOn && import.meta.env.VITE_PORTAL_VENUE_PUBLIC_CONTACT === 'true',
   schoolMedia: mediaOn,
   crmRecords: recordsOn,
   // The member's own contact preferences and phone and address (function PORTAL_PROFILE_ENABLED).
@@ -150,6 +153,13 @@ export const portalApi = Object.freeze({
           body: { latitude: point.latitude, longitude: point.longitude },
         })
       : unavailable('The venue map pin'),
+  saveSchoolVenuePublicContact: async (id, venueId, data) =>
+    INTEGRATIONS.schoolVenuePublicContact
+      ? schoolReq('/schools/' + encodeURIComponent(id) + '/venues/' + encodeURIComponent(venueId) + '/public-contact', {
+          method: 'PUT',
+          body: { publicEmail: data.publicEmail, publicMobile: data.publicMobile },
+        })
+      : unavailable('The venue public contact'),
   removeSchoolVenue: async (id, venueId) =>
     schoolWritesOn
       ? schoolReq('/schools/' + encodeURIComponent(id) + '/venues/' + encodeURIComponent(venueId), { method: 'DELETE' })

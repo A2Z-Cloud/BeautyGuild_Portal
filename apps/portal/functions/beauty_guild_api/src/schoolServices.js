@@ -310,6 +310,10 @@ function registerSchoolRoutes(
     publicMobileField = apiName(config.schoolPublicMobileField);
   const venueMapPin = config.venueMapPinEnabled === true;
   const venueFields = VENUE_FIELDS + (venueMapPin ? ',Latitude,Longitude' : '');
+  // The same two fields on each venue, only with the venue public contact switch on.
+  const venueContact = config.venuePublicContactEnabled === true;
+  const venueEmailField = venueContact ? publicEmailField : '',
+    venueMobileField = venueContact ? publicMobileField : '';
   const handle = fn => async (req, res, next) => {
     try {
       await fn(req, res);
@@ -561,7 +565,15 @@ function registerSchoolRoutes(
               const c = (
                 await api.crm(
                   req,
-                  'Training_Centres/' + l.Training_Centre.id + '?fields=' + esc(venueFields + ',Centre_Status'),
+                  'Training_Centres/' +
+                    l.Training_Centre.id +
+                    '?fields=' +
+                    esc(
+                      venueFields +
+                        ',Centre_Status' +
+                        (venueEmailField ? ',' + venueEmailField : '') +
+                        (venueMobileField ? ',' + venueMobileField : ''),
+                    ),
                 )
               )[0];
               if (!c) return null;
@@ -575,6 +587,14 @@ function registerSchoolRoutes(
                 courseCount: mine.length,
                 visible: c.Centre_Status === 'Verified',
                 status: c.Centre_Status || null,
+                ...(venueEmailField || venueMobileField
+                  ? {
+                      publicEmail: (venueEmailField && c[venueEmailField]) || null,
+                      publicMobile: (venueMobileField && c[venueMobileField]) || null,
+                      // The venue's country, so the public mobile's country code follows it on a paid or verified venue.
+                      country: c.Country || '',
+                    }
+                  : {}),
                 state: isMain ? 'main' : VENUE_STATES[c.Centre_Status] || 'other',
                 // A draft venue carries its details so the form can be reopened and finished.
                 ...(!isMain && c.Centre_Status === 'Draft'
@@ -589,6 +609,12 @@ function registerSchoolRoutes(
                         country: c.Country || '',
                         postcode: c.Postcode || '',
                         email: c.Email || '',
+                        ...(venueEmailField || venueMobileField
+                          ? {
+                              publicEmail: (venueEmailField && c[venueEmailField]) || '',
+                              publicMobile: (venueMobileField && c[venueMobileField]) || '',
+                            }
+                          : {}),
                         phone: c.Phone_Number || '',
                         mobile: c.Mobile_Phone_Number || '',
                         contactName: c.Contact_Name || '',
@@ -622,8 +648,17 @@ function registerSchoolRoutes(
               .map(o => [String(o.Course.id), { id: String(o.Course.id), name: o.Course.name || 'Course' }]),
           ).values(),
         ];
+        const venueRows = centres.filter(Boolean).sort((x, y) => Number(y.isMain) - Number(x.isMain));
+        const mainCentre = venueRows.find(x => x.isMain);
         return res.json({
-          venues: centres.filter(Boolean).sort((x, y) => Number(y.isMain) - Number(x.isMain)),
+          venues:
+            venueEmailField || venueMobileField
+              ? venueRows.map(x => ({
+                  ...x,
+                  effectivePublicEmail: x.publicEmail || mainCentre?.publicEmail || null,
+                  effectivePublicMobile: x.publicMobile || mainCentre?.publicMobile || null,
+                }))
+              : venueRows,
           canAdd: writesEnabled && ACCREDITED.test(String(a.Accreditation_Status || '')),
           courses: accredited,
         });
@@ -987,6 +1022,23 @@ function registerSchoolRoutes(
     if (t.length > max) fail(label.charAt(0).toUpperCase() + label.slice(1) + ' is too long.', 422, 'INVALID_VENUE');
     return t;
   };
+  // A venue's own public email and mobile, written only with the switch on, the fields named and the page sending them. Blank clears.
+  function venuePublicContact(body) {
+    const record = {};
+    if (venueEmailField && Object.hasOwn(body, 'publicEmail')) {
+      const email = venueText(body.publicEmail, 254, 'public email');
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        fail('Enter a valid public email address.', 422, 'INVALID_VENUE');
+      record[venueEmailField] = email || null;
+    }
+    if (venueMobileField && Object.hasOwn(body, 'publicMobile')) {
+      const mobile = venueText(body.publicMobile, 40, 'public mobile');
+      const issue = mobile && phoneIssue(mobile);
+      if (issue) fail('Public mobile: ' + issue, 422, 'INVALID_VENUE');
+      record[venueMobileField] = mobile || null;
+    }
+    return record;
+  }
   function readVenue(body, accredited) {
     const country = venueText(body.country, 80, 'the venue country', true);
     const uk = UK_COUNTRIES.has(country.toLowerCase());
@@ -1082,6 +1134,7 @@ function registerSchoolRoutes(
       };
       // The venue's own pin, only with the map pin switch on. Off: any point sent is ignored, as before.
       if (venueMapPin) Object.assign(record, mapPoint(body, 'INVALID_VENUE'));
+      Object.assign(record, venuePublicContact(body));
       let venueId = body.venueId ? String(body.venueId) : '',
         linkId = '';
       if (venueId) {
@@ -1159,6 +1212,21 @@ function registerSchoolRoutes(
       const body = req.body || {};
       const record = mapPoint(body, 'INVALID_VENUE');
       if (!Object.keys(record).length) fail('Send the map point to save.', 422, 'INVALID_VENUE');
+      await venueFor(req, a.id, req.params.venueId);
+      await api.crmUpdate(req, 'Training_Centres', req.params.venueId, record);
+      res.json({ ok: true });
+    }),
+  );
+  // The public email and mobile alone, on any of the school's additional venues, including a paid or verified one (spec 176,
+  // section 3: the venue editor gains the two fields). Nothing else about a venue that is no longer Draft can be changed here.
+  router.put(
+    '/schools/:id/venues/:venueId/public-contact',
+    requireWrites,
+    handle(async (req, res) => {
+      if (!venueEmailField && !venueMobileField) fail('Venue public contact is not enabled.', 404, 'NOT_FOUND');
+      const a = await api.acc(req, req.params.id, req.memberContact.id);
+      const record = venuePublicContact(req.body || {});
+      if (!Object.keys(record).length) fail('Send the public email or mobile to save.', 422, 'INVALID_VENUE');
       await venueFor(req, a.id, req.params.venueId);
       await api.crmUpdate(req, 'Training_Centres', req.params.venueId, record);
       res.json({ ok: true });

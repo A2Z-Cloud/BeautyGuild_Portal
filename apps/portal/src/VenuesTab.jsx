@@ -5,6 +5,7 @@ import AddressLookup from './components/AddressLookup.jsx';
 import LocationConfirm from './components/LocationConfirm.jsx';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import {
+  PUBLIC_CONTACT_FIELDS,
   VENUE_FIELDS,
   VENUE_STATE_TEXT,
   confirmingKey,
@@ -49,10 +50,12 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
     setBusy(true);
     setError('');
     try {
-      const saved = await portalApi.saveSchoolVenue(
-        schoolId,
-        venuePayload(values, venue?.id, { mapPin: INTEGRATIONS.venueMapPin }),
-      );
+      const payload = venuePayload(values, venue?.id, { mapPin: INTEGRATIONS.venueMapPin });
+      if (!INTEGRATIONS.schoolVenuePublicContact) {
+        delete payload.publicEmail;
+        delete payload.publicMobile;
+      }
+      const saved = await portalApi.saveSchoolVenue(schoolId, payload);
       onSaved(saved);
     } catch (e) {
       setError(e.message || 'We could not save the venue. Please try again.');
@@ -84,7 +87,11 @@ function VenueForm({ schoolId, courses, venue, onSaved, onCancel }) {
         The venue stays hidden until the Guild has verified it.
       </p>
       <div className="fields-grid">
-        {VENUE_FIELDS.filter(f => !f.when || f.when(values)).map(f => (
+        {VENUE_FIELDS.filter(
+          f =>
+            (!['publicEmail', 'publicMobile'].includes(f.name) || INTEGRATIONS.schoolVenuePublicContact) &&
+            (!f.when || f.when(values)),
+        ).map(f => (
           <React.Fragment key={f.name}>
             <Field
               field={typeof f.required === 'function' ? { ...f, required: Boolean(f.required(values)) } : f}
@@ -183,12 +190,60 @@ function VenuePinForm({ schoolId, venue, onSaved, onCancel }) {
     </form>
   );
 }
+// A paid or verified venue: only its public email and mobile can be changed here. Everything else is with the Guild.
+function VenueContactForm({ schoolId, venue, onSaved, onCancel }) {
+  const [values, setValues] = useState({
+      country: venue.country || '',
+      publicEmail: venue.publicEmail || '',
+      publicMobile: venue.publicMobile || '',
+    }),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const update = (name, value) => setValues(v => ({ ...v, [name]: value }));
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      await portalApi.saveSchoolVenuePublicContact(schoolId, venue.id, values);
+      onSaved();
+    } catch (e) {
+      setError(e.message || 'We could not save the public contact. Please try again.');
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="venue-form"
+      onSubmit={e => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <h3>Public contact for {venue.name}</h3>
+      <div className="fields-grid">
+        {PUBLIC_CONTACT_FIELDS.map(f => (
+          <Field key={f.name} field={f} value={values[f.name]} onChange={update} values={values} />
+        ))}
+      </div>
+      {error && <Notice title="Not saved">{error}</Notice>}
+      <div className="journey-nav">
+        <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save public contact'}
+        </button>
+      </div>
+    </form>
+  );
+}
 // The Venues tab: the school's centres with where each one has got to, and the form to add another.
 export default function VenuesTab({ schoolId, data, onChanged }) {
   const [mode, setMode] = useState(null), // null, 'new', or a venue being edited
     [message, setMessage] = useState(''),
     [confirmRemove, setConfirmRemove] = useState(''),
     [pinFor, setPinFor] = useState(null),
+    [contactFor, setContactFor] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const venues = data.venues || [];
@@ -215,6 +270,19 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
         onSaved={() => {
           setPinFor(null);
           setMessage('The map pin has been saved.');
+          onChanged();
+        }}
+      />
+    );
+  if (contactFor)
+    return (
+      <VenueContactForm
+        schoolId={schoolId}
+        venue={contactFor}
+        onCancel={() => setContactFor(null)}
+        onSaved={() => {
+          setContactFor(null);
+          setMessage('The public contact has been saved.');
           onChanged();
         }}
       />
@@ -258,6 +326,8 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
             <tr>
               <th>Venue</th>
               <th>Town</th>
+              {INTEGRATIONS.schoolVenuePublicContact && <th>Public email</th>}
+              {INTEGRATIONS.schoolVenuePublicContact && <th>Public mobile</th>}
               <th>Courses</th>
               <th>Status</th>
               <th />
@@ -270,6 +340,8 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
                 <tr key={v.id}>
                   <td>{v.name}</td>
                   <td>{v.town || '—'}</td>
+                  {INTEGRATIONS.schoolVenuePublicContact && <td>{v.effectivePublicEmail || '—'}</td>}
+                  {INTEGRATIONS.schoolVenuePublicContact && <td>{v.effectivePublicMobile || '—'}</td>}
                   <td>{v.courseCount}</td>
                   <td>
                     {confirming
@@ -312,6 +384,11 @@ export default function VenuesTab({ schoolId, data, onChanged }) {
                     {v.state !== 'draft' && v.location && INTEGRATIONS.venueMapPin && (
                       <button type="button" className="text-button" onClick={() => setPinFor(v)}>
                         {v.location.latitude ? 'Move map pin' : 'Set map pin'}
+                      </button>
+                    )}
+                    {!v.isMain && v.state !== 'draft' && INTEGRATIONS.schoolVenuePublicContact && (
+                      <button type="button" className="text-button" onClick={() => setContactFor(v)}>
+                        Edit public contact
                       </button>
                     )}
                   </td>

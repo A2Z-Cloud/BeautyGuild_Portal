@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PUBLIC_CONTACT_FIELDS,
   VENUE_FIELDS,
   emptyVenue,
   venueFromDetails,
@@ -30,7 +31,7 @@ test('a complete venue passes, and each required answer is asked for', () => {
   assert.ok(venueErrors({ ...complete(), email: 'nope' }).email);
   assert.deepEqual(
     VENUE_FIELDS.filter(f => !f.required).map(f => f.name),
-    ['address2', 'address3', 'county', 'phone', 'contactName'],
+    ['address2', 'address3', 'county', 'publicEmail', 'publicMobile', 'phone', 'contactName'],
   );
 });
 
@@ -63,6 +64,19 @@ test('the map pin is sent only with the venue map pin switch on, and blank clear
   const cleared = venuePayload({ ...complete() }, undefined, { mapPin: true });
   assert.equal(cleared.latitude, '');
   assert.equal(cleared.longitude, '');
+});
+
+test('the public mobile uses the same country code picker as the venue mobile, and the public email is capped at 254', () => {
+  const byName = Object.fromEntries(VENUE_FIELDS.map(f => [f.name, f]));
+  assert.equal(byName.publicMobile.type, 'tel');
+  assert.equal(byName.publicMobile.countryFrom, byName.mobile.countryFrom);
+  assert.equal(byName.publicEmail.maxLength, 254);
+  assert.deepEqual(
+    PUBLIC_CONTACT_FIELDS.map(f => f.name),
+    ['publicEmail', 'publicMobile'],
+  );
+  // A number from the picker is stored as "+code number", the same as the venue mobile, and passes the same check.
+  assert.deepEqual(venueErrors({ ...complete(), publicMobile: '+44 7700 900123' }), {});
 });
 
 test('a venue read from the CRM fills the form, with an unlisted country shown as Other', () => {
