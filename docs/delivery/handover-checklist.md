@@ -2,6 +2,8 @@
 
 **Status:** v2.0, 3 December 2026. Development and Stripe test mode only. All documents are in `docs/delivery/` on `main`.
 
+**One place:** section 10 links every document.
+
 **For the team:** Karthik (portal), Meghana (CRM and QA) and Dani (Creator). Tega owns the Guild and Hiscox questions (section 8), so the team does not need to chase them.
 
 ## 1. Where we are
@@ -93,3 +95,16 @@ These are not blockers for the team. Tega owns them. The team builds with the de
 - **T11 and T12:** finish the renewal account section and the Register screens (foundations only so far).
 - **Go-live runbook:** not written. The REV-1, REV-11 and REV-13 decisions are in the UAT tracker only as notes.
 - **Switches:** every new feature stays off until it is tested, then each is turned on in Development with the Guild's agreement.
+
+## 10. Everything in one place
+
+Start here. Every document the team needs is linked below, and all are on `main`.
+
+| For | Document |
+|---|---|
+| **All** | This handover; [portal-work-breakdown.md](portal-work-breakdown.md) (tasks K1 to K12, T1 to T15c); [uat-tracker.md](uat-tracker.md) |
+| **CRM (Meghana)** | [crm-configuration.md](crm-configuration.md) (fields, modules, automations A1 to A11, admin checks) |
+| **Creator (Dani, Karthik)** | [creator-renewals-brief.md](creator-renewals-brief.md); the build pack in [creator-pack/](creator-pack/README.md): [00-start-here](creator-pack/00-start-here.md), [01-setup](creator-pack/01-setup.md), [02-patches](creator-pack/02-patches.md), [03-renewals-spec](creator-pack/03-renewals-spec.md), [04-tests](creator-pack/04-tests.md), [05-not-in-this-pack](creator-pack/05-not-in-this-pack.md) and the scripts in [creator-pack/scripts/](creator-pack/scripts/); how Creator works today: [creator-payments-app.md](creator-payments-app.md), [creator-handover-price-list-v2.md](creator-handover-price-list-v2.md) |
+| **Portal specifications** | [territory-ipt-vat-spec.md](territory-ipt-vat-spec.md); [dashboard-stages-spec.md](dashboard-stages-spec.md); [professional-register-spec.md](professional-register-spec.md) (includes the WordPress feed, section 10); [auto-renewals-spec.md](auto-renewals-spec.md); [uat-journey-and-documents-spec.md](uat-journey-and-documents-spec.md); [flood-subsidence-rules-spec.md](flood-subsidence-rules-spec.md); [school-profile-and-registration-spec.md](school-profile-and-registration-spec.md) |
+| **Staff API (model for the CRM calls)** | [staff-api-handoff.md](staff-api-handoff.md) |
+| **Testing (Meghana)** | [round-4-test-cases.csv](uat-templates/round-4-test-cases.csv); [round-4-test-case-template.md](uat-templates/round-4-test-case-template.md); [round-4-internal-summary-template.md](uat-templates/round-4-internal-summary-template.md) |
