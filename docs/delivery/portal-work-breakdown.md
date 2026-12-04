@@ -75,7 +75,17 @@ In the tables, **Parallel = Y** means the task can be started now alongside othe
 | T13 | Housekeeping | Easy | Remove the standalone insurance code, keep the redirects | [173](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/173) row REV-11 | Y to prepare | UAT sign-off before merging |
 | T14 | Payments | Medium | Creator renewals brief (document) | [179](https://github.com/A2Z-Cloud/BeautyGuild_Portal/pull/179) | Y | Written. Needs the Creator developer to review. K12 needs it |
 
-**Totals:** 26 tasks, 15 can start now (Y) and 11 wait on another PR (N).
+## 4a. Karthik: Register to WordPress (3 tasks, added 3 December)
+
+Design in [professional-register-spec.md](professional-register-spec.md), section 10 (decision D12). Build against a fake WordPress first. The live push waits for the website developer (Q6).
+
+| PR | Workstream | Level | Description | Spec | Parallel | Depends on |
+|---|---|---|---|---|---|---|
+| T15a | Register | Medium | WordPress client and field mapping, with a fake WordPress and tests W1 to W8 and W11 | Register, section 10 | Y | T12 foundations (merged) |
+| T15b | Register | Medium | Signed route for CRM A9, and the push when a member saves | Register, section 10 | N | T15a |
+| T15c | Register | Medium | Retries, sync state fields, nightly reconcile, staff task on failure | Register, section 10 | N | T15b, and the CRM sync fields |
+
+**Totals:** 29 tasks (26 plus T15a to T15c), 16 can start now (Y) and 13 wait on another PR (N).
 
 ## 5. Rules so you don't collide
 
