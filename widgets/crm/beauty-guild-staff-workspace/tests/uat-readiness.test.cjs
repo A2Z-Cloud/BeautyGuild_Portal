@@ -387,7 +387,7 @@ test('one visual system: rounded squares, tinted status pills, and no decorative
   assert.match(w,/class="button primary" data-action="new-customer"/);
 });
 
-test('renewals, upgrades and new membership are open to staff; only vouchers stay gated',()=>{
+test('renewals, upgrades and new membership are open to staff, and nothing is gated now',()=>{
   const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
   assert.match(w,/const NEW_APPLICATIONS=true/);
   assert.match(w,/data-action="membership-renew"/);
@@ -397,7 +397,7 @@ test('renewals, upgrades and new membership are open to staff; only vouchers sta
   const widget=require('../app/widget.js');
   assert.equal(widget.isExcludedAction('membership-renew'),false);
   assert.equal(widget.isExcludedAction('membership-upgrade'),false);
-  assert.equal(widget.isExcludedAction('staff-voucher-redeem'),true);
+  assert.equal(widget.isExcludedAction('staff-voucher-redeem'),false);
 });
 
 test('the upgrade action itself checks UK, not only the button that shows it',()=>{
