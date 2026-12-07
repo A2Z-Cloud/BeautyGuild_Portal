@@ -16,9 +16,10 @@ const { registerDiagnosticsRoutes } = require('./diagnostics');
 const { registerPublicSchoolVerification } = require('./publicSchoolVerification');
 const { registerVoucherRoutes } = require('./vouchers');
 const { registerDraftRoutes } = require('./crmDrafts');
-const { registerSchoolRoutes } = require('./schoolServices');
+const { registerSchoolRoutes, createSchoolRouter } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
 const { createStaffAudit } = require('./staffAudit');
+const { createStaffSchools } = require('./staffSchools');
 const { createStaffProfile } = require('./staffProfile');
 const { createStaffRenewals } = require('./staffRenewals');
 const { createStaffDocuments } = require('./staffDocuments');
@@ -359,8 +360,39 @@ function createApp({
         staffRetrySync: staffRegister.staffRetrySync,
       }
     : {};
+  // The customer's school handlers for a Contact staff chose, on the customer's own writes switch (the same rules, so the same off switch).
+  const staffSchools = config.staffSchoolsEnabled
+    ? createStaffSchools({
+        call: crmRead,
+        crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+        staffContact: checkout.staffContact,
+        audit: staffAudit,
+        schoolRouter: createSchoolRouter({
+          enabled: true,
+          writesEnabled: config.schoolWritesEnabled,
+          getCurrentUser,
+          getCrmHeaders,
+          getCreatorHeaders,
+          config,
+          fetchImpl,
+        }),
+        activeStatus: config.schoolActiveStatus,
+        registrationCodeEnabled: config.schoolRegistrationCodeEnabled,
+        registrationCodeField: config.schoolRegistrationCodeField,
+        writesEnabled: config.schoolWritesEnabled,
+      })
+    : null;
+  const staffSchoolActions = staffSchools
+    ? {
+        schoolsGuard: staffSchools.guard,
+        schoolRouter: staffSchools.schoolRouter,
+        staffPendingVerification: staffSchools.staffPendingVerification,
+        staffVerifyCentre: staffSchools.staffVerifyCentre,
+      }
+    : {};
   const staffActions = {
     ...checkout,
+    ...(config.staffSchoolsEnabled ? staffSchoolActions : {}),
     ...(config.staffRegisterEnabled ? staffRegisterActions : {}),
     ...(config.staffContactEnabled
       ? createStaffProfile({

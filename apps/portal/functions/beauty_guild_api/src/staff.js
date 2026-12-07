@@ -372,6 +372,17 @@ function registerStaffRoutes(
   };
   router.get('/membership-options', authenticate, requireStaff, reads('/membership-options', 'staffMembershipOptions'));
   router.get('/cover', authenticate, requireStaff, reads('/cover', 'staffCover'));
+  // Portal parity, group G8 (spec W9 tier 3): the customer's own school routes for a Contact the staff member chose (a few paths only, see
+  // staffSchools.js), the pending-verification list and the verify action. Registered by PORTAL_STAFF_SCHOOLS_ENABLED.
+  if (actions && actions.schoolsGuard && actions.schoolRouter)
+    router.use('/management', authenticate, requireStaff, actions.schoolsGuard, actions.schoolRouter);
+  router.get(
+    '/schools/pending-verification',
+    authenticate,
+    requireStaff,
+    reads('/schools/pending-verification', 'staffPendingVerification'),
+  );
+  router.post('/schools/verify', authenticate, requireStaff, priced('/schools/verify', 'staffVerifyCentre'));
   // Whether a payment link has been paid, by the link or its session id (read only). The widget polls it after a link is sent.
   router.get('/payment-status', authenticate, requireStaff, reads('/payment-status', 'staffPaymentStatus'));
   // Portal parity, group G1 (spec W9): the customer's contact details and preferences, and their Dashboard stage for the workspace banner.

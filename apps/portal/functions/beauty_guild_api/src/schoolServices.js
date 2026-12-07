@@ -288,10 +288,17 @@ function createSchoolApi({
   }
   return { crm, creator, contact, acc, deal, invoices, invoicePdf, crmCreate, crmUpdate, crmDelete, creatorCreate };
 }
-function registerSchoolRoutes(
-  app,
-  { enabled, writesEnabled, getCurrentUser, getCrmHeaders, getCreatorHeaders, config, fetchImpl = fetch },
-) {
+// The school routes as a router, so the staff routes (staffSchools.js) can mount the customer's own handlers for a Contact the staff member chose:
+// a staff request arrives with req.staffContact set by the staff guard, which stands in for the signed-in member.
+function createSchoolRouter({
+  enabled,
+  writesEnabled,
+  getCurrentUser,
+  getCrmHeaders,
+  getCreatorHeaders,
+  config,
+  fetchImpl = fetch,
+}) {
   const router = express.Router(),
     api = createSchoolApi({
       getCrmHeaders,
@@ -327,7 +334,7 @@ function registerSchoolRoutes(
   router.use(async (req, res, next) => {
     try {
       if (!enabled) fail('School and invoice services have not been configured.', 503, 'SCHOOL_DISABLED');
-      req.memberContact = await api.contact(req, await getCurrentUser(req));
+      req.memberContact = req.staffContact || (await api.contact(req, await getCurrentUser(req)));
       next();
     } catch (e) {
       next(e);
@@ -1686,6 +1693,9 @@ function registerSchoolRoutes(
       res.status(201).json({ booking: { id, status: data.booking_status } });
     }),
   );
-  app.use('/portal/management', router);
+  return router;
 }
-module.exports = { registerSchoolRoutes, createSchoolApi, mapInvoice };
+function registerSchoolRoutes(app, options) {
+  app.use('/portal/management', createSchoolRouter(options));
+}
+module.exports = { registerSchoolRoutes, createSchoolRouter, createSchoolApi, mapInvoice };
