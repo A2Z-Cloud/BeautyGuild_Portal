@@ -432,68 +432,15 @@ test('the renewal rating route flags the same STOP and REFER findings a new quot
   );
 });
 
-// The hold hand-off needs its own fetchImpl: the world's fake Stripe has no /subscriptions/{id} update route.
-function withSubscriptionUpdates(w) {
-  const base = w.fetchImpl;
-  w.subscriptionPosts = [];
-  w.fetchImpl = async (url, init = {}) => {
-    url = String(url);
-    if (init.method === 'POST' && url.includes('/v1/subscriptions/')) {
-      const params = new URLSearchParams(init.body);
-      w.subscriptionPosts.push({ url, params });
-      return json({
-        id: url.split('/subscriptions/')[1],
-        pause_collection: params.get('pause_collection[behavior]') === 'void' ? { behavior: 'void' } : null,
-      });
-    }
-    return base(url, init);
-  };
-  return w;
-}
-
-test('the hold hand-off route is off unless PORTAL_RENEWAL_HOLD_ENABLED is true', async () => {
+test('the hold route is gone: Creator is the only thing that pauses Stripe collection (renewals spec, Q10)', async () => {
   const w = newCustomer();
-  await withStaff(w, async ({ call }) => {
-    const r = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'sub_1', hold: true });
-    assert.equal(r.status, 503);
-    assert.equal(r.body.code, 'NOT_AVAILABLE');
-  });
-});
-
-test('the hold hand-off route pauses and resumes collection on the subscription it is given, and nothing is written to the CRM', async () => {
-  const w = withSubscriptionUpdates(newCustomer());
   await withStaff(
     w,
     async ({ call }) => {
-      const paused = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'sub_abc123', hold: true });
-      assert.equal(paused.status, 200, JSON.stringify(paused.body));
-      assert.equal(paused.body.subscriptionId, 'sub_abc123');
-      assert.equal(paused.body.paused, true);
-      assert.equal(w.subscriptionPosts[0].params.get('pause_collection[behavior]'), 'void');
-
-      const resumed = await call('/staff/renewal/hold', {
-        contactId: IDS.me,
-        subscriptionId: 'sub_abc123',
-        hold: false,
-      });
-      assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
-      assert.equal(resumed.body.paused, false);
-      assert.equal(w.subscriptionPosts[1].params.get('pause_collection'), '');
+      const r = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'sub_1', hold: true });
+      assert.equal(r.status, 404);
     },
     { PORTAL_RENEWAL_HOLD_ENABLED: 'true' },
   );
-  assert.equal(w.crmPosts.length, 0);
-});
-
-test('the hold hand-off route refuses anything that is not a Stripe subscription id', async () => {
-  const w = withSubscriptionUpdates(newCustomer());
-  await withStaff(
-    w,
-    async ({ call }) => {
-      const r = await call('/staff/renewal/hold', { contactId: IDS.me, subscriptionId: 'not-a-sub-id', hold: true });
-      assert.equal(r.status, 422);
-    },
-    { PORTAL_RENEWAL_HOLD_ENABLED: 'true' },
-  );
-  assert.equal(w.subscriptionPosts.length, 0);
+  assert.equal(w.stripePosts.length, 0);
 });

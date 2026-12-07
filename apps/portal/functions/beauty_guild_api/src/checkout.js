@@ -101,7 +101,6 @@ function registerCheckoutRoutes(
     autoRenewOptOut = null,
     renewalBillingEnabled = false,
     renewalRatingEnabled = false,
-    renewalHoldEnabled = false,
     editSubmittedEnabled = false,
     fetchImpl = fetch,
     now = Date.now,
@@ -1832,29 +1831,6 @@ function registerCheckoutRoutes(
         quote: { rows: quote.rows, netPence: quote.netPence, iptPence: quote.iptPence, iptRate: quote.iptRate },
         decision: { overall: decision.overall, results: decision.results },
       };
-    },
-    // The hold hand-off (auto-renewals-spec.md, decision D8): pauses or resumes collection on an existing Stripe subscription. Staff record the
-    // hold reason and clear it in the CRM (D8); this route only carries out the Stripe side, since the Stripe key lives here, not in the CRM.
-    async staffRenewalHold(req, args) {
-      if (!renewalHoldEnabled) throw new HttpError(503, 'NOT_AVAILABLE', 'Pausing collection is not switched on yet.');
-      const contact = await staffContact(req, args.contactId);
-      const subscriptionId = String(args.body?.subscriptionId || '');
-      if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId))
-        throw new HttpError(422, 'INVALID_REQUEST', 'Choose a subscription.');
-      const hold = args.body?.hold === true;
-      const params = new URLSearchParams();
-      if (hold) params.set('pause_collection[behavior]', 'void');
-      // An empty value clears a param group Stripe would otherwise leave as it was, so resuming truly removes pause_collection.
-      else params.set('pause_collection', '');
-      const key =
-        'portal-v2-renewal-hold-' +
-        subscriptionId +
-        '-' +
-        (hold ? 'pause' : 'resume') +
-        '-' +
-        Math.floor(now() / 60000);
-      const sub = await stripe('POST', '/subscriptions/' + encodeURIComponent(subscriptionId), { body: params, key });
-      return { contact: { id: String(contact.id) }, subscriptionId, paused: Boolean(sub.pause_collection) };
     },
   };
 }
