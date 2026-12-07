@@ -215,7 +215,7 @@
     );
   }
 
-  function bannerHtml({ contact, membershipType, colour, referred = '', icon = () => '' }) {
+  function bannerHtml({ contact, membershipType, colour, referred = '', stage = '', icon = () => '' }) {
     if (!contact) return '';
     const name = text(contact.Full_Name || [contact.First_Name, contact.Last_Name].filter(Boolean).join(' ')) || 'this customer';
     const id = esc(contact.id);
@@ -223,7 +223,7 @@
     return (
       '<div class="r2-banner" style="--tab-colour:' + (colour || colourFor(contact.id)) + '" aria-label="Acting for ' + esc(name) + '">' +
       '<div class="r2-banner-id"><small>Acting for</small><strong>' + esc(name) + '</strong>' +
-      '<span>' + (membershipType ? '<b class="r2-chip">' + esc(membershipType) + '</b>' : '') + (referred ? '<b class="r2-chip r2-chip--danger" title="' + esc(referred) + '">&#9650; Referred: payment blocked</b>' : '') + esc(contact.Email || 'No email recorded') + ' &middot; ' + esc(contact.Mobile || contact.Phone || 'No phone recorded') + '</span></div>' +
+      '<span>' + (stage ? '<b class="r2-chip">' + esc(stage) + '</b>' : '') + (membershipType ? '<b class="r2-chip">' + esc(membershipType) + '</b>' : '') + (referred ? '<b class="r2-chip r2-chip--danger" title="' + esc(referred) + '">&#9650; Referred: payment blocked</b>' : '') + esc(contact.Email || 'No email recorded') + ' &middot; ' + esc(contact.Mobile || contact.Phone || 'No phone recorded') + '</span></div>' +
       '<div class="r2-banner-actions">' + btn('note', 'Add note', 'sticky-note') + btn('task', 'Create task', 'list-todo') + btn('docs-open', 'Documents', 'folder-open') +
       '<button type="button" class="button tiny primary r2-banner-btn" data-action="new-application" data-id="' + id + '">New application</button></div></div>'
     );

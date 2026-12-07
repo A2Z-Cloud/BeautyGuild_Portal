@@ -40,3 +40,53 @@ Phase C adds no action names. It uses the existing `quote` and `payment_link` ac
 The response's `quote.staff` (`construction`, `referral.reasons`, `referral.blocksPayment`, `extraPremises`) is what the review, the journey notice, the tab chip and the banner show.
 
 The widget reads the `Construction_Materials` list (`Applies_To`, `Outcome`, `Needs_Insulation_Check`, `Sort_Order`, `Active`) directly through the CRM Web Tab's own `ZOHO.CRM.API.searchRecord`, not through `staff_api_call`. The staff profile needs read access to that module.
+
+## Phase D (customer-tab sections, W9): 24 new actions
+
+All of these are routes already built and merged in G1 to G4 and G6 to G8. A GET sends the listed fields as the query string. A `:name` in a route is filled by the CRM function from the body field of the same name (it must be 10 to 25 digits; reject anything else), and the signature covers the final path. The CRM function must also return the portal's error body (`error`, `code`, `details`) unchanged.
+
+| Action | Method | Route | Query or body |
+|---|---|---|---|
+| `contact_profile` | GET | `/staff/contact/profile` | contactId |
+| `contact_profile_save` | POST | `/staff/contact/profile` | JSON body (see below) |
+| `contact_stage` | GET | `/staff/contact/stage` | contactId |
+| `renewals` | GET | `/staff/renewals` | contactId |
+| `auto_renew_set` | POST | `/staff/renewals/auto-renew` | JSON body (see below) |
+| `documents` | GET | `/staff/documents` | contactId, kind, recordId, path |
+| `document_upload` | POST | `/staff/documents/upload` | JSON body (see below) |
+| `account_status` | GET | `/staff/account` | contactId |
+| `account_signup_email` | POST | `/staff/account/signup-email` | JSON body (see below) |
+| `account_password_reset` | POST | `/staff/account/password-reset` | JSON body (see below) |
+| `register` | GET | `/staff/register` | contactId |
+| `register_listing_save` | POST | `/staff/register/listing` | JSON body (see below) |
+| `register_unpublish` | POST | `/staff/register/unpublish` | JSON body (see below) |
+| `register_republish` | POST | `/staff/register/republish` | JSON body (see below) |
+| `register_enhanced` | POST | `/staff/register/enhanced` | JSON body (see below) |
+| `register_retry_sync` | POST | `/staff/register/retry-sync` | JSON body (see below) |
+| `staff_vouchers` | GET | `/staff/vouchers` | contactId |
+| `staff_accreditation` | GET | `/staff/accreditation` | contactId |
+| `school_list` | GET | `/staff/management/schools` | contactId |
+| `school_venues` | GET | `/staff/management/schools/:schoolId/venues` | contactId |
+| `school_venue_pin` | PUT | `/staff/management/schools/:schoolId/venues/:venueId/pin` | JSON body (see below) |
+| `school_venue_contact` | PUT | `/staff/management/schools/:schoolId/venues/:venueId/public-contact` | JSON body (see below) |
+| `school_pending` | GET | `/staff/schools/pending-verification` |  |
+| `school_verify` | POST | `/staff/schools/verify` | JSON body (see below) |
+
+Bodies (POST and PUT), all with the CRM `contactId` except `school_pending` and `school_verify`:
+
+| Action | Body |
+|---|---|
+| `contact_profile_save` | `reason` (required) and any of `name { firstName, lastName }`, `email`, `details { phone, mobile, addressLine1..3, town, county, postcode, country }`, `preferences { email, sms, post, guildGazette, newsAndOffers }`. Only the groups that changed are sent. |
+| `auto_renew_set` | `service` (membership or insurance), `autoRenew` (true or false), `reason` |
+| `document_upload` | `kind`, `recordId`, optional `path`, `fileName`, `mimeType`, `dataBase64` (under 5 MB), `reason` |
+| `account_signup_email` | `reason`, optional `replacePending: true` |
+| `account_password_reset` | `reason` |
+| `register_listing_save` | optional `listingId` (omit to create), `fields { name, about, publicEmail, instagram, facebook, deliveryModes, areasCovered }`, `reason`, optional `override: true` |
+| `register_unpublish`, `register_republish` | `reason`, optional `listingId` (else the entry) |
+| `register_enhanced` | `listingId`, `until` (YYYY-MM-DD), `reason` |
+| `register_retry_sync` | `recordKind` (entry or listing), optional `listingId`, optional `reason` |
+| `school_venue_pin` | `schoolId`, `venueId` (in the route), `latitude`, `longitude`, `reason` |
+| `school_venue_contact` | `schoolId`, `venueId` (in the route), `publicEmail`, `publicMobile`, `reason` |
+| `school_verify` | `centreId`, `reason`, optional `generateCode: true` |
+
+Notes for the function: the two school PUT actions carry `contactId` and `reason` in the body (the portal reads them there and removes them before its own validation). `document_upload` carries a file as base64: the portal accepts a body up to 8 MB on that one route only, and whether the CRM function and the Deluge call can pass a body that size is not confirmed, so the upload may need a smaller limit. `payment_link` is also used for an accreditation payment link (`service: "accreditation"`, `recordId`).
