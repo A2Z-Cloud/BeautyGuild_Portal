@@ -55,3 +55,8 @@ input[type=date]{color-scheme:light;accent-color:var(--r2f-pink)}
 
 /* Calm the focus ring and spacing around a step's fields */
 .journey-step{padding:24px}
+
+/* Fields fill their column. The grid adapts to the room: one column in a narrow pane (every control the same width), more when there is space. */
+.v12-form-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.v12-form-field:has(.v12-choice-grid),.v12-form-field:has(.v12-repeat),.v12-form-field:has(.v12-warning){grid-column:1/-1}
+.v12-choice-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
