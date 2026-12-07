@@ -82,71 +82,20 @@ function loadConfig(env = process.env) {
       .filter(Boolean),
     // Staff can create a Stripe Checkout link for a customer (POST /staff/payment-link). Off unless 'true'. Test mode only, like all checkout.
     staffPaymentLinksEnabled: env.PORTAL_STAFF_PAYMENT_LINKS_ENABLED === 'true',
-    // Staff pick the wall and roof materials from the CRM list Construction_Materials (construction.js); the result and its reason are written to
-    // the premises, and a Refer or Decline is a referral (Referral_Reason Construction) that blocks payment. Staff routes only. Off unless 'true'.
-    // Names are the CRM construction fields note's own; any can be overridden once the CRM is built.
-    staffConstruction: Object.freeze({
-      enabled: env.PORTAL_STAFF_CONSTRUCTION_ENABLED === 'true',
-      module: safeName(
-        env.PORTAL_STAFF_CONSTRUCTION_MODULE,
-        'Construction_Materials',
-        'PORTAL_STAFF_CONSTRUCTION_MODULE',
-      ),
+    // A staff payment link for a policy that has a Referral Reason and no Referral Cleared On is refused (REFERRAL_NOT_CLEARED). Off unless 'true'.
+    // Field names are the CRM construction fields note's own; overridable if the CRM team renames them.
+    staffReferralBlock: Object.freeze({
+      enabled: env.PORTAL_STAFF_REFERRAL_BLOCK_ENABLED === 'true',
       reasonField: safeName(
         env.PORTAL_STAFF_REFERRAL_REASON_FIELD,
         'Referral_Reason',
         'PORTAL_STAFF_REFERRAL_REASON_FIELD',
       ),
-      // Fields of the Construction_Materials module.
-      material: Object.freeze({
-        name: safeName(env.PORTAL_STAFF_MATERIAL_NAME_FIELD, 'Name', 'PORTAL_STAFF_MATERIAL_NAME_FIELD'),
-        appliesTo: safeName(
-          env.PORTAL_STAFF_MATERIAL_APPLIES_TO_FIELD,
-          'Applies_To',
-          'PORTAL_STAFF_MATERIAL_APPLIES_TO_FIELD',
-        ),
-        outcome: safeName(env.PORTAL_STAFF_MATERIAL_OUTCOME_FIELD, 'Outcome', 'PORTAL_STAFF_MATERIAL_OUTCOME_FIELD'),
-        needsInsulation: safeName(
-          env.PORTAL_STAFF_MATERIAL_INSULATION_FIELD,
-          'Needs_Insulation_Check',
-          'PORTAL_STAFF_MATERIAL_INSULATION_FIELD',
-        ),
-        note: safeName(env.PORTAL_STAFF_MATERIAL_NOTE_FIELD, 'Underwriter_Note', 'PORTAL_STAFF_MATERIAL_NOTE_FIELD'),
-        active: safeName(env.PORTAL_STAFF_MATERIAL_ACTIVE_FIELD, 'Active', 'PORTAL_STAFF_MATERIAL_ACTIVE_FIELD'),
-      }),
-      // Fields of Insured_Premises.
-      fields: Object.freeze({
-        wallMaterial: safeName(
-          env.PORTAL_STAFF_WALL_MATERIAL_FIELD,
-          'Wall_Material',
-          'PORTAL_STAFF_WALL_MATERIAL_FIELD',
-        ),
-        roofMaterial: safeName(
-          env.PORTAL_STAFF_ROOF_MATERIAL_FIELD,
-          'Roof_Material',
-          'PORTAL_STAFF_ROOF_MATERIAL_FIELD',
-        ),
-        wallInsulation: safeName(
-          env.PORTAL_STAFF_WALL_INSULATION_FIELD,
-          'Wall_Insulation_Type',
-          'PORTAL_STAFF_WALL_INSULATION_FIELD',
-        ),
-        roofInsulation: safeName(
-          env.PORTAL_STAFF_ROOF_INSULATION_FIELD,
-          'Roof_Insulation_Type',
-          'PORTAL_STAFF_ROOF_INSULATION_FIELD',
-        ),
-        result: safeName(
-          env.PORTAL_STAFF_CONSTRUCTION_RESULT_FIELD,
-          'Construction_Result',
-          'PORTAL_STAFF_CONSTRUCTION_RESULT_FIELD',
-        ),
-        reason: safeName(
-          env.PORTAL_STAFF_CONSTRUCTION_REASON_FIELD,
-          'Construction_Result_Reason',
-          'PORTAL_STAFF_CONSTRUCTION_REASON_FIELD',
-        ),
-      }),
+      clearedOnField: safeName(
+        env.PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD,
+        'Referral_Cleared_On',
+        'PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD',
+      ),
     }),
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
@@ -330,6 +279,72 @@ function loadConfig(env = process.env) {
           env.CREATOR_RISK_SUBSIDENCE_REPORT,
           'Subsidence_Postcodes_Report',
           'CREATOR_RISK_SUBSIDENCE_REPORT',
+        ),
+      }),
+    }),
+    // Staff pick the wall and roof materials from the CRM list Construction_Materials (construction.js); the result and its reason are written to
+    // the premises, and a Refer or Decline is a referral (Referral_Reason Construction) that blocks payment. Staff routes only. Off unless 'true'.
+    // Names are the CRM construction fields note's own; any can be overridden once the CRM is built.
+    staffConstruction: Object.freeze({
+      enabled: env.PORTAL_STAFF_CONSTRUCTION_ENABLED === 'true',
+      module: safeName(
+        env.PORTAL_STAFF_CONSTRUCTION_MODULE,
+        'Construction_Materials',
+        'PORTAL_STAFF_CONSTRUCTION_MODULE',
+      ),
+      reasonField: safeName(
+        env.PORTAL_STAFF_REFERRAL_REASON_FIELD,
+        'Referral_Reason',
+        'PORTAL_STAFF_REFERRAL_REASON_FIELD',
+      ),
+      // Fields of the Construction_Materials module.
+      material: Object.freeze({
+        name: safeName(env.PORTAL_STAFF_MATERIAL_NAME_FIELD, 'Name', 'PORTAL_STAFF_MATERIAL_NAME_FIELD'),
+        appliesTo: safeName(
+          env.PORTAL_STAFF_MATERIAL_APPLIES_TO_FIELD,
+          'Applies_To',
+          'PORTAL_STAFF_MATERIAL_APPLIES_TO_FIELD',
+        ),
+        outcome: safeName(env.PORTAL_STAFF_MATERIAL_OUTCOME_FIELD, 'Outcome', 'PORTAL_STAFF_MATERIAL_OUTCOME_FIELD'),
+        needsInsulation: safeName(
+          env.PORTAL_STAFF_MATERIAL_INSULATION_FIELD,
+          'Needs_Insulation_Check',
+          'PORTAL_STAFF_MATERIAL_INSULATION_FIELD',
+        ),
+        note: safeName(env.PORTAL_STAFF_MATERIAL_NOTE_FIELD, 'Underwriter_Note', 'PORTAL_STAFF_MATERIAL_NOTE_FIELD'),
+        active: safeName(env.PORTAL_STAFF_MATERIAL_ACTIVE_FIELD, 'Active', 'PORTAL_STAFF_MATERIAL_ACTIVE_FIELD'),
+      }),
+      // Fields of Insured_Premises.
+      fields: Object.freeze({
+        wallMaterial: safeName(
+          env.PORTAL_STAFF_WALL_MATERIAL_FIELD,
+          'Wall_Material',
+          'PORTAL_STAFF_WALL_MATERIAL_FIELD',
+        ),
+        roofMaterial: safeName(
+          env.PORTAL_STAFF_ROOF_MATERIAL_FIELD,
+          'Roof_Material',
+          'PORTAL_STAFF_ROOF_MATERIAL_FIELD',
+        ),
+        wallInsulation: safeName(
+          env.PORTAL_STAFF_WALL_INSULATION_FIELD,
+          'Wall_Insulation_Type',
+          'PORTAL_STAFF_WALL_INSULATION_FIELD',
+        ),
+        roofInsulation: safeName(
+          env.PORTAL_STAFF_ROOF_INSULATION_FIELD,
+          'Roof_Insulation_Type',
+          'PORTAL_STAFF_ROOF_INSULATION_FIELD',
+        ),
+        result: safeName(
+          env.PORTAL_STAFF_CONSTRUCTION_RESULT_FIELD,
+          'Construction_Result',
+          'PORTAL_STAFF_CONSTRUCTION_RESULT_FIELD',
+        ),
+        reason: safeName(
+          env.PORTAL_STAFF_CONSTRUCTION_REASON_FIELD,
+          'Construction_Result_Reason',
+          'PORTAL_STAFF_CONSTRUCTION_REASON_FIELD',
         ),
       }),
     }),

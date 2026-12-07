@@ -1,0 +1,10 @@
+# Files the Staff Workspace widget shares with the portal. One name per line, relative to apps/portal/src.
+# They must stay free of browser, React and bundler-only imports (src/portalDefs.test.js enforces it), and every
+# relative import of a listed file must itself be listed. logic.mjs is the file called logic.js in the spec.
+accreditationInputs.js
+insuranceInputs.js
+legal.js
+logic.mjs
+phones.js
+policyLinks.js
+startDate.js
