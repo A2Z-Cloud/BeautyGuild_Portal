@@ -35,43 +35,48 @@ function mapItem(kind, row) {
     paymentHistory: null,
   };
 }
+// The current policy row for a Contact: the first in-force one, read whole. Shared with the staff route (staffRenewals.js).
+async function currentPolicy(req, call, contactId) {
+  const rows = await call(
+    req,
+    'Insurance_Policy/search?criteria=' +
+      uri('(Contact:equals:' + contactId + ')') +
+      '&fields=Contact,Application_Status',
+  );
+  const inForce = rows.filter(
+    p =>
+      String(p.Contact?.id || contactId) === String(contactId) &&
+      !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()),
+  )[0];
+  return inForce ? (await call(req, 'Insurance_Policy/' + uri(inForce.id)))[0] || null : null;
+}
+// What /portal/renewal-account returns for a Contact, with the CRM rows it was built from (so the staff route can add its own fields to them).
+async function loadRenewalAccount(req, call, contactId) {
+  const [member, policy] = await Promise.all([
+    activeMembership(req, call, contactId),
+    currentPolicy(req, call, contactId),
+  ]);
+  const deal = member ? (await call(req, 'Deals/' + uri(member.id)))[0] : null;
+  const items = [];
+  if (deal) items.push(mapItem('membership', deal));
+  if (policy) items.push(mapItem('insurance', policy));
+  return { items, deal: deal || null, policy: policy || null };
+}
 function registerRenewalAccountRoutes(
   app,
   { enabled, getCurrentUser, getCrmHeaders, crmApiDomain, fetchImpl = fetch },
 ) {
   const router = express.Router();
   const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
-  async function currentPolicy(req, contactId) {
-    const rows = await call(
-      req,
-      'Insurance_Policy/search?criteria=' +
-        uri('(Contact:equals:' + contactId + ')') +
-        '&fields=Contact,Application_Status',
-    );
-    const inForce = rows.filter(
-      p =>
-        String(p.Contact?.id || contactId) === String(contactId) &&
-        !POLICY_NOT_IN_FORCE.has(String(p.Application_Status || '').trim()),
-    )[0];
-    return inForce ? (await call(req, 'Insurance_Policy/' + uri(inForce.id)))[0] || null : null;
-  }
   router.get('/', async (req, res, next) => {
     try {
       if (!enabled) throw new HttpError(503, 'RENEWALS_DISABLED', 'Renewal account details are not available yet.');
       const contact = await resolveContact(req, call, await getCurrentUser(req));
-      const [member, policy] = await Promise.all([
-        activeMembership(req, call, contact.id),
-        currentPolicy(req, contact.id),
-      ]);
-      const deal = member ? (await call(req, 'Deals/' + uri(member.id)))[0] : null;
-      const items = [];
-      if (deal) items.push(mapItem('membership', deal));
-      if (policy) items.push(mapItem('insurance', policy));
-      res.json({ items });
+      res.json({ items: (await loadRenewalAccount(req, call, contact.id)).items });
     } catch (error) {
       next(error);
     }
   });
   app.use('/portal/renewal-account', router);
 }
-module.exports = { registerRenewalAccountRoutes, mapItem };
+module.exports = { registerRenewalAccountRoutes, mapItem, loadRenewalAccount };

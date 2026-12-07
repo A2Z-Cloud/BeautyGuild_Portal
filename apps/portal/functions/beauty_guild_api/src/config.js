@@ -125,6 +125,8 @@ function loadConfig(env = process.env) {
     }),
     // Staff versions of the customer portal routes (docs: Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffContactEnabled: env.PORTAL_STAFF_CONTACT_ENABLED === 'true',
+    // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
+    staffRenewalsEnabled: env.PORTAL_STAFF_RENEWALS_ENABLED === 'true',
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',
@@ -279,6 +281,8 @@ function loadConfig(env = process.env) {
       logToField: String(env.PORTAL_RENEWAL_LOG_TO_FIELD || 'To_Value').trim(),
       logChangedOnField: String(env.PORTAL_RENEWAL_LOG_CHANGED_ON_FIELD || 'Changed_On').trim(),
       logSourceField: String(env.PORTAL_RENEWAL_LOG_SOURCE_FIELD || 'Source').trim(),
+      // Who made the change, written on the log row for a change made by staff (the CRM user's name and id). Placeholder API name like the rest.
+      logChangedByField: String(env.PORTAL_RENEWAL_LOG_CHANGED_BY_FIELD || 'Changed_By').trim(),
     }),
     // Insurance risk checks (riskChecks.js). Each is off unless its switch is 'true', and a check that is on fails closed.
     risk: Object.freeze({
