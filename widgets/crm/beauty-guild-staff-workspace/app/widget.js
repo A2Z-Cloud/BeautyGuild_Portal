@@ -10,10 +10,13 @@
   if(typeof window!=='undefined')window.BG_OPERATIONAL_UAT=OPERATIONAL_UAT;
   // New applications are re-enabled now that portal pricing and checkout are stable. MTAs, vouchers, cancellations, renewals and upgrades stay out.
   const NEW_APPLICATIONS=true;
-  // MTA, voucher and cancellation screens are visible so the design can be reviewed. Anything that would quote, save, charge or cancel is blocked.
-  const PREVIEW_COMPONENTS=true;
+  // PREVIEW_COMPONENTS covers MTA and cancellation (now false = live). PREVIEW_VOUCHERS covers the voucher and waiver screens (still a preview).
+  const PREVIEW_COMPONENTS=false;
   if(typeof window!=='undefined')window.BG_PREVIEW_COMPONENTS=PREVIEW_COMPONENTS;
-  const EXCLUDED_ACTION=/^(membership-cancel-(quote|confirm|retry)$|staff-mta-(quote|save|payment)|staff-voucher-)/;
+  // MTA and cancellations are live (December 2026). Voucher and waiver screens stay a preview until a payment link can carry a waiver.
+  const PREVIEW_VOUCHERS=true;
+  if(typeof window!=='undefined')window.BG_PREVIEW_VOUCHERS=PREVIEW_VOUCHERS;
+  const EXCLUDED_ACTION=/^(staff-voucher-)/;
   const isExcludedAction=a=>OPERATIONAL_UAT&&EXCLUDED_ACTION.test(String(a||''));
   const M = Object.freeze({CONTACT:'Contacts',ACCOUNT:'Accounts',PROFILE:'Membership',DEAL:'Deals',ADDON:'Membership_Extension',POLICY:'Insurance_Policy',EXT:'Insurance_Extension',PERSON:'Insured_People',PREMISES:'Insured_Premises',DECLARATION:'Declarations',REVISION:'Policy_Revisions',RISK:'Risk_Screenings',ACC:'Training_Centre_Accred',CENTRE:'Training_Centres',QUAL:'Qualifications',OFFER:'TC_Course_Offering',TUTOR:'Tutor_Relationships',ACCLINK:'Accreditation_Centre_Link',ACCEXT:'Accreditation_Extensions',TASK:'Tasks'});
   const ICON_PATHS={
@@ -574,7 +577,7 @@
       '<div class="staff-cancellation-actions"><button type="button" class="button primary" data-action="membership-cancel-quote" '+(c.busy?'disabled':'')+'>Calculate refund quote →</button></div>';
     const panel=(id,body)=>'<section class="staff-cancellation-panel" id="staff-cancel-panel-'+id+'" role="tabpanel" aria-labelledby="staff-cancel-tab-'+id+'" '+(c.tab===id?'':'hidden')+'>'+body+'</section>';
     return '<div class="staff-cancellation-head"><div><h2>Cancellation & downgrade</h2><p>'+esc(c.customerName||'Selected customer')+' · '+esc(c.memberType||'Membership')+'</p></div><button type="button" class="button secondary" data-action="membership-cancel-close">Close</button></div>'+
-      '<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how cancellation and downgrade will look. Nothing is quoted, refunded or cancelled yet.</div>'+
+      (PREVIEW_COMPONENTS?'<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how cancellation and downgrade will look. Nothing is quoted, refunded or cancelled yet.</div>':'')+
       tabNav+
       '<div class="staff-cancellation-context"><span>Membership reference</span><strong>'+esc(c.dealId||'Not recorded')+'</strong><span class="staff-cancel-context-note">Quoting does not cancel membership or issue a refund.</span></div>'+
       (c.busy?'<p role="status" class="staff-cancellation-busy">Checking CRM and the payment records…</p>':'')+
@@ -708,20 +711,20 @@
     const membershipBody=deals.length?shownDeals+(olderDeals?'<details class="bg-more"><summary>Show '+(deals.length-2)+' earlier</summary>'+olderDeals+'</details>':''):UI.empty({title:'No memberships yet',text:'No membership transactions were returned from CRM.',action:'<button type="button" class="button secondary" data-action="journey-start" data-kind="membership">Start a membership</button>'});
     const polRow=p=>{const st=val(p,['Policy_Status','Application_Status']),pp=val(p,['Payment_Status']),end=UI.niceDate(p.Policy_End_Date||p.End_Date);return UI.row({attrs:'data-action="select" data-entity="Insurance_Policy" data-id="'+esc(p.id)+'"',title:val(p,['Policy_Number','Name'])||'Policy',pills:[st?[st,uiTone(st)]:null,pp?['Payment '+pp.toLowerCase(),uiTone(pp)]:null],aside:end?'Ends '+end:''});};
     const insuranceBody=policies.length?policies.map(polRow).join(''):UI.empty({title:'No insurance yet',text:'This customer has no linked policy.',action:'<button type="button" class="button secondary" data-action="journey-start" data-kind="membership">Start an application</button>'});
-    const previewOn=d.preview!==false;
+    const showCancel=d.cancellation!==false;
     const associateUk=/associate/i.test(String(memberType))&&/^(united kingdom|england|scotland|wales|northern ireland)$/i.test(String(c.Correspondence_Country||c.Mailing_Country||c.Country||'').trim());
     const actions='<div class="bg-actions">'+
       (active&&active.id?'<div class="bg-action-block"><span class="bg-action-label">Change this membership</span><div class="bg-action-btns"><button type="button" class="button secondary" data-action="membership-renew" data-id="'+esc(active.id)+'">Renew membership</button>'+(associateUk?'<button type="button" class="button secondary" data-action="membership-upgrade" data-id="'+esc(active.id)+'">Upgrade to Full with insurance</button>':'')+'</div></div>':'')+
       '<div class="bg-action-block"><span class="bg-action-label">Start something new</span><div class="bg-action-btns"><button type="button" class="button primary" data-action="journey-start" data-kind="membership">New membership</button></div></div>'+
-      (active&&active.id&&previewOn?'<div class="bg-action-block bg-action-block--quiet"><span class="bg-action-label">Cancel or downgrade</span><div class="bg-action-btns"><button type="button" class="button secondary" data-action="membership-cancel-open" data-id="'+esc(active.id)+'">Cancellation / downgrade quote <span class="bg-preview-tag">Preview</span></button></div></div>':'')+
+      (active&&active.id&&showCancel?'<div class="bg-action-block bg-action-block--quiet"><span class="bg-action-label">Cancel or downgrade</span><div class="bg-action-btns"><button type="button" class="button secondary" data-action="membership-cancel-open" data-id="'+esc(active.id)+'">Cancellation / downgrade quote'+(d.preview!==false?' <span class="bg-preview-tag">Preview</span>':'')+'</button></div></div>':'')+
       (active&&active.id?'<button type="button" class="bg-row" data-action="select" data-entity="Deals" data-id="'+esc(active.id)+'"><span class="bg-row-main"><span class="bg-row-title">Review current transaction</span></span><span class="bg-row-chev" aria-hidden="true">&rsaquo;</span></button>':'')+'</div>';
     const extBody=ext.length?ext.map(x=>UI.row({attrs:'data-action="select" data-entity="Membership_Extension" data-id="'+esc(x.id)+'"',title:val(x,['Name','Extension_Name','Product_Name'])||'Extension',pills:[val(x,['Status','Payment_Status'])?[val(x,['Status','Payment_Status']),uiTone(val(x,['Status','Payment_Status']))]:null],aside:val(x,['Quantity'])?'Qty '+val(x,['Quantity']):''})).join(''):'No extensions on this membership.';
     return '<section class="membership-workspace bg-hub" aria-label="Membership management">'+header+
       (d.restricted?'<p class="v12-warning">Membership or insurance restrictions are present on a linked transaction. Review before processing a change.</p>':'')+tiles+
       '<div class="bg-grid">'+UI.group({icon:ic('users-round'),title:'Membership',count:deals.length,body:membershipBody,footer:prof&&prof.id?'<button type="button" class="button secondary" data-action="select" data-entity="Membership" data-id="'+esc(prof.id)+'">View member profile</button>':''})+
-        UI.group({icon:ic('shield-check'),title:'Insurance',count:policies.length,body:insuranceBody,footer:policies.length?'Open a policy to review its cover'+(d.preview!==false?', request a change (MTA) or generate documents.':' and status.'):''})+'</div>'+
+        UI.group({icon:ic('shield-check'),title:'Insurance',count:policies.length,body:insuranceBody,footer:policies.length?'Open a policy to review its cover'+', request a change (MTA) or generate documents.':''})+'</div>'+
       '<div class="bg-grid">'+UI.group({icon:ic('file-plus'),title:'Extensions',count:ext.length,body:extBody,compact:!ext.length})+
-        UI.group({icon:ic('arrow-up-right'),title:'Services',body:actions,footer:'Renewals and upgrades use the same application and payment steps. Cancellation and downgrade are a preview for now.'})+'</div></section>';
+        UI.group({icon:ic('arrow-up-right'),title:'Services',body:actions,footer:'Renewals and upgrades use the same application and payment steps.'+(d.preview!==false?' Cancellation and downgrade are a preview for now.':'')})+'</div></section>';
   }
   function membershipServiceDashboard(entity,record){
     if(![M.PROFILE,M.DEAL].includes(entity)||!state.contact||!window.BGUI)return '';
@@ -732,7 +735,7 @@
     const activeDeal=entity===M.DEAL?record:deals.find(x=>String(x.Payment_Status||'').toLowerCase()==='paid')||deals[0];
     const coverage=policies.filter(x=>!activeDeal?.id||String(x.Membership?.id||x.Deal?.id||'')===String(activeDeal.id));
     const shown=(coverage.length?coverage:policies).slice().sort(byRecent);
-    return membershipHubHtml({ui:window.BGUI,icon,contact:c,contactName:rowTitle(M.CONTACT,c),deals,policies:shown,extensions:allFor(M.ADDON),activeDeal,currentProfile,restricted:deals.some(x=>x.Banned_From_Membership||x.Banned_From_Insurance||x.Has_Insurance_Issue),preview:PREVIEW_COMPONENTS});
+    return membershipHubHtml({ui:window.BGUI,icon,contact:c,contactName:rowTitle(M.CONTACT,c),deals,policies:shown,extensions:allFor(M.ADDON),activeDeal,currentProfile,restricted:deals.some(x=>x.Banned_From_Membership||x.Banned_From_Insurance||x.Has_Insurance_Issue),preview:PREVIEW_COMPONENTS,cancellation:true});
   }
   function sectionView(kind){const config={membership:{primary:[M.PROFILE,M.DEAL],groups:[[M.PROFILE,M.DEAL],[M.ADDON]]},insurance:{primary:[M.POLICY],groups:[[M.POLICY],[M.EXT,M.PERSON],[M.PREMISES,M.DECLARATION],[M.REVISION]]},accreditation:{primary:[M.ACC],groups:[[M.ACC,M.CENTRE],[M.QUAL,M.OFFER],[M.TUTOR,M.ACCLINK],[M.ACCEXT]]}}[kind];if(!config)return'';
     const f=state.focus;if(!f||state.focusEntityView!==kind)return browserList(kind,state.browseFilter==='attention');if(window.BGCRM12)return `${state.history.length?'<button type="button" class="button secondary" data-action="go-back">'+icon('arrow-left')+' Previous record or list</button>':''}<button class="button secondary" type="button" data-action="back-to-list" data-kind="${kind}">${icon('arrow-left')} All ${kind} records</button>`+contextBar(false)+(kind==='membership'?membershipServiceDashboard(f.entity,f.record):'')+focusPanel(f.entity,f.record);
