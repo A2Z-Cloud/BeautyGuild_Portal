@@ -433,14 +433,32 @@ if(!user_id.matches("[0-9]{10,25}"))
 	result.put("error","STAFF_IDENTITY_NOT_RESOLVED");
 	return result;
 }
-// Time from the server, nonce and signature, unchanged.
-time_response = invokeurl
-[
-	url :base_url + "/staff/time"
-	type :GET
-];
+// Time from the server. If the portal cannot be reached, or answers without a time, say so instead of failing on a null.
+time_response = Map();
+try
+{
+	time_response = invokeurl
+	[
+		url :base_url + "/staff/time"
+		type :GET
+	];
+}
+catch (e)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
+if(time_response == null || time_response.get("serverTime") == null)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
 time = time_response.get("serverTime").toLong().toString();
-nonce_seed = zoho.currenttime.toLong().toString() + ":" + time + ":" + zoho.currenttime.toString() + ":" + user_id;
+// The nonce must be different for every call, and the widget now loads several sections at once, so two calls can start in the same millisecond.
+// The action and the final route (with its ids and query) are in the seed, so two different requests never share a nonce.
+nonce_seed = zoho.currenttime.toLong().toString() + ":" + time + ":" + zoho.currenttime.toString() + ":" + user_id + ":" + action + ":" + route;
 nonce = zoho.encryption.sha256(nonce_seed).subString(0,32);
 nl = zoho.encryption.urlDecode("%0A");
 body_hash = zoho.encryption.sha256(body,"hex");
@@ -454,43 +472,60 @@ headers.put("X-Staff-Signature",signature);
 headers.put("Content-Type","application/json");
 url = base_url + route;
 info "Staff action: " + action + " " + method + " " + route;
-if(method == "GET")
+// A portal answer (including an error body) is returned as it is. Only a request that fails to reach the portal, or gets no answer, becomes STAFF_API_UNREACHABLE.
+response = Map();
+try
 {
-	response = invokeurl
-	[
-		url :url
-		type :GET
-		headers:headers
-	];
+	if(method == "GET")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :GET
+			headers:headers
+		];
+	}
+	else if(method == "DELETE")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :DELETE
+			headers:headers
+		];
+	}
+	else if(method == "PUT")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :PUT
+			parameters:body
+			headers:headers
+		];
+	}
+	else
+	{
+		response = invokeurl
+		[
+			url :url
+			type :POST
+			parameters:body
+			headers:headers
+		];
+	}
 }
-else if(method == "DELETE")
+catch (e)
 {
-	response = invokeurl
-	[
-		url :url
-		type :DELETE
-		headers:headers
-	];
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
 }
-else if(method == "PUT")
+if(response == null)
 {
-	response = invokeurl
-	[
-		url :url
-		type :PUT
-		parameters:body
-		headers:headers
-	];
-}
-else
-{
-	response = invokeurl
-	[
-		url :url
-		type :POST
-		parameters:body
-		headers:headers
-	];
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
 }
 return response;
 }
