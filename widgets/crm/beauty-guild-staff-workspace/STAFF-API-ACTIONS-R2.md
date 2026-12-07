@@ -1,12 +1,20 @@
 # Staff API actions added or changed by Round 2 (for Meghana)
 
-The widget calls the portal only through the CRM function `staff_api_call(action, body)`, which maps each action name to one fixed route (see `docs/delivery/staff-api-handoff.md`). A GET action sends its body fields as the query string, as `cover` and `membership_options` already do. This file lists what phase B (journey, review, payment) needs. Phases C and D add to it.
+**Read this first.** The widget calls the portal only through the CRM function `staff_api_call(action, body, params)`, which maps each action name to one fixed method and route. The updated function, with every action below, is `staff_api_call.deluge` in this folder: **replace the function in the CRM with it.** The identity lookup, server time, nonce and signature lines are the ones already live, unchanged.
+
+What changed in the function compared with the one live now:
+1. **More actions** (46 in all, 29 of them from Round 2).
+2. **Typed query fields.** The live function requires every query value to be 10 to 25 digits, which rejects text, optional fields and ids that are not CRM ids. A query field is now `name:type`, with a trailing `?` when it may be missing. Types: `id` (10 to 25 digits), `rid` (digits or the word `current`), `kind` (membership, insurance or accreditation), `path` (folder ids joined by dots, at most 8), `session` (a Stripe Checkout session id), `ref` (an address lookup id such as `GB|GB|ABCD|123`) and `text` (3 to 100 characters). Values are encoded one way (a space is `%20`), because the signature covers the exact text sent.
+3. **Placeholders in a route.** A `:name` in a route (the school venue routes) is filled from `params` by `path_names`, each checked as 10 to 25 digits. An action without a placeholder appends its values as before (the drafts routes).
+4. **The widget now sends `params`.** The previous widget code sent only `action` and `body`, so a GET action (`cover`, `membership_options`, `drafts_list`) never reached the function's query check. The widget now sends the request's fields in `params` for every GET and DELETE action and for the ids in a path, and keeps the body for a POST or PUT (a large body is not sent twice). `tests/r2-function.test.cjs` checks the function file and the widget agree on every action, method, route and field.
+
+**Size limit to check:** `document_upload` carries a file as base64 (the portal accepts up to 8 MB on that route). Whether a custom function argument can be that large is not confirmed; the upload may need a smaller limit or a different route.
 
 ## New actions
 
 | Action | Method | Route | Body (query for a GET) | Returns | Used for |
 |---|---|---|---|---|---|
-| `payment_status` | GET | `/staff/payment-status` | `link` (the Stripe link the widget was given) or `sessionId` | `{ payment: { sessionId, status: waiting, paid or expired, paid, amountTotalPence, currency, contactId, service } }` | The review page polls it every 5 seconds after a link is made, until paid or expired. Route is built (PR #219, `PORTAL_STAFF_PAYMENT_RETURN_ENABLED`). |
+| `payment_status` | GET | `/staff/payment-status` | `sessionId` (the widget takes it out of the link) | `{ payment: { sessionId, status: waiting, paid or expired, paid, amountTotalPence, currency, contactId, service } }` | The review page polls it every 5 seconds after a link is made, until paid or expired. Route is built (PR #219, `PORTAL_STAFF_PAYMENT_RETURN_ENABLED`). |
 | `address_find` | GET | `/staff/address/find` | `text` (3 to 100 characters), optional `container` | `{ items: [{ Id, Type, Text, Description }] }` | Address lookup on the Membership details step. |
 | `address_retrieve` | GET | `/staff/address/retrieve` | `id` | `{ address: { addressLine1, addressLine2, addressLine3, town, county, postcode, country } }` | Fills the address fields when an address is picked. |
 

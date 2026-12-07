@@ -33,7 +33,7 @@ test('every action the sections use is in the table and in the actions document,
   assert.ok(line,name+' is documented');
   assert.ok(line.includes(def.method)&&line.includes('`'+def.route+'`'),name+' method and route match the doc');
  }
- assert.equal(Object.keys(S.ACTIONS).length,26);
+ assert.equal(Object.keys(S.ACTIONS).length,29);
  for(const d of Object.values(S.ACTIONS))assert.match(d.route,/^\/staff\//);
 });
 

@@ -136,12 +136,16 @@
 
   /* ---- W5: payment polling ---- */
   // Polls GET /staff/payment-status (action payment_status) until paid, expired or the limit. `call` and `wait` are injected so it can be tested.
+  // The Stripe session id inside a payment link (or the id itself). The CRM function takes the id, never the whole link.
+  const sessionIdOf = link => (String(link || '').match(/cs_(?:test|live)_[A-Za-z0-9]{6,200}/) || [''])[0];
   async function pollPayment({ call, link, onUpdate = () => {}, wait, cancelled = () => false, intervalMs = 5000, maxTries = 120 }) {
+    const sessionId = sessionIdOf(link);
+    if (!sessionId) return { paid: false, error: 'No payment session in the link.' };
     for (let i = 0; i < maxTries; i += 1) {
       if (cancelled()) return { paid: false, cancelled: true };
       let status;
       try {
-        status = await call('payment_status', { link });
+        status = await call('payment_status', { sessionId });
       } catch (e) {
         onUpdate({ error: String((e && e.message) || e) });
         status = null;
@@ -157,5 +161,5 @@
     return { paid: false, timedOut: true };
   }
 
-  return { declarationLock, referralOf, INTERESTS, BRANCH_PRIORITY, branchesForInterests, branchOf, START_CAPTION, todayISO, startWindow, startIssue, workingList, purchaseTypeOf, pounds, qtyText, lineView, quoteState, linkLock, termsConfirmed, linkRequest, RECORDING, reviewSections, missingNames, pollPayment };
+  return { sessionIdOf, declarationLock, referralOf, INTERESTS, BRANCH_PRIORITY, branchesForInterests, branchOf, START_CAPTION, todayISO, startWindow, startIssue, workingList, purchaseTypeOf, pounds, qtyText, lineView, quoteState, linkLock, termsConfirmed, linkRequest, RECORDING, reviewSections, missingNames, pollPayment };
 });

@@ -40,6 +40,9 @@
     school_venues: { method: 'GET', route: '/staff/management/schools/:schoolId/venues', query: ['contactId'] },
     school_venue_pin: { method: 'PUT', route: '/staff/management/schools/:schoolId/venues/:venueId/pin' },
     school_venue_contact: { method: 'PUT', route: '/staff/management/schools/:schoolId/venues/:venueId/public-contact' },
+    payment_status: { method: 'GET', route: '/staff/payment-status', query: ['sessionId'] },
+    address_find: { method: 'GET', route: '/staff/address/find', query: ['text', 'container'] },
+    address_retrieve: { method: 'GET', route: '/staff/address/retrieve', query: ['id'] },
     school_pending: { method: 'GET', route: '/staff/schools/pending-verification', query: [] },
     school_verify: { method: 'POST', route: '/staff/schools/verify' },
   };

@@ -176,16 +176,16 @@ test('review sections are readable, carry the step to edit, and skip empty answe
 
 test('polling watches payment-status until paid, stops when expired or cancelled, and survives an error',async()=>{
  const seen=[];let n=0;
- const paid=await R.pollPayment({call:async(a,b)=>{seen.push([a,b]);n+=1;return {payment:{status:n<3?'waiting':'paid',paid:n>=3}};},link:'https://checkout.stripe.com/c/pay/cs_test_abc',wait:async()=>{}});
+ const paid=await R.pollPayment({call:async(a,b)=>{seen.push([a,b]);n+=1;return {payment:{status:n<3?'waiting':'paid',paid:n>=3}};},link:'https://checkout.stripe.com/c/pay/cs_test_abc123456',wait:async()=>{}});
  assert.equal(paid.paid,true);assert.equal(n,3);
- assert.deepEqual(seen[0],['payment_status',{link:'https://checkout.stripe.com/c/pay/cs_test_abc'}]);
- const expired=await R.pollPayment({call:async()=>({payment:{status:'expired',paid:false}}),link:'x',wait:async()=>{}});
+ assert.deepEqual(seen[0],['payment_status',{sessionId:'cs_test_abc123456'}],'the session id, never the whole link');
+ const expired=await R.pollPayment({call:async()=>({payment:{status:'expired',paid:false}}),link:'https://checkout.stripe.com/c/pay/cs_test_xyz123',wait:async()=>{}});
  assert.equal(expired.expired,true);
- let calls=0;const flaky=await R.pollPayment({call:async()=>{calls+=1;if(calls===1)throw new Error('down');return {payment:{status:'paid',paid:true}};},link:'x',wait:async()=>{}});
+ let calls=0;const flaky=await R.pollPayment({call:async()=>{calls+=1;if(calls===1)throw new Error('down');return {payment:{status:'paid',paid:true}};},link:'https://checkout.stripe.com/c/pay/cs_test_xyz123',wait:async()=>{}});
  assert.equal(flaky.paid,true);
- let stop=false;const cancelled=await R.pollPayment({call:async()=>{stop=true;return {payment:{status:'waiting',paid:false}};},link:'x',wait:async()=>{},cancelled:()=>stop});
+ let stop=false;const cancelled=await R.pollPayment({call:async()=>{stop=true;return {payment:{status:'waiting',paid:false}};},link:'https://checkout.stripe.com/c/pay/cs_test_xyz123',wait:async()=>{},cancelled:()=>stop});
  assert.equal(cancelled.cancelled,true);
- const limited=await R.pollPayment({call:async()=>({payment:{status:'waiting',paid:false}}),link:'x',wait:async()=>{},maxTries:3});
+ const limited=await R.pollPayment({call:async()=>({payment:{status:'waiting',paid:false}}),link:'https://checkout.stripe.com/c/pay/cs_test_xyz123',wait:async()=>{},maxTries:3});
  assert.equal(limited.timedOut,true);
 });
 
