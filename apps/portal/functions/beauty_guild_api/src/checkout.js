@@ -27,6 +27,7 @@ const { levelOf } = require('./cancellationQuote');
 const { decideMembership, WORKING } = require('./membershipDecision');
 const { PREFERENCE_FIELDS } = require('./profile');
 const insuranceModule = require('./insurance');
+const construction = require('./construction');
 const { upgradeCredit: computeUpgradeCredit } = require('./cancellations');
 const plans = require('./plans');
 const { createDiscounts } = require('./discounts');
@@ -71,7 +72,10 @@ function registerCheckoutRoutes(
     insuranceChangesPaymentEnabled = false,
     revisionNamePrefix = '',
     staffPaymentLinksEnabled = false,
+    staffPaymentReturn = null,
+    staffConstruction = null,
     staffRules = null,
+    staffReferralBlock = null,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -428,6 +432,47 @@ function registerCheckoutRoutes(
     }
     return { ...input, level: decision.level, country, insurance, decision };
   }
+  // Reads the wall and roof materials a staff member picked and works out the construction result (construction.js). The ids come from the
+  // browser; everything else (Applies To, Outcome, the insulation check, whether it is still in use) comes from the CRM row. Returns null when the
+  // question is not asked, or when no materials were sent: today's flat REFER for non-standard construction then applies unchanged.
+  async function resolveStaffConstruction(req, rawInsurance) {
+    const ins = insuranceModule.clean(rawInsurance);
+    if (!insuranceModule.constructionAsked(ins)) return null;
+    const wallId = String(rawInsurance.insWallMaterial || '').trim(),
+      roofId = String(rawInsurance.insRoofMaterial || '').trim();
+    if (!wallId && !roofId) return null;
+    if (!wallId || !roofId)
+      throw new HttpError(422, 'CONSTRUCTION_INCOMPLETE', 'Choose both a wall material and a roof material.');
+    const m = staffConstruction.material;
+    const fields = Object.values(m).join(',');
+    async function material(id, appliesTo) {
+      if (!ID.test(id)) throw new HttpError(422, 'INVALID_MATERIAL', 'That construction material is not recognised.');
+      const row = (await crm(req, staffConstruction.module + '/' + id + '?fields=' + encodeURIComponent(fields)))[0];
+      // Wrong list, retired or missing all look the same: the id is not one that can be chosen.
+      if (!row || String(row.id) !== id || row[m.appliesTo] !== appliesTo || !construction.ticked(row[m.active]))
+        throw new HttpError(422, 'INVALID_MATERIAL', 'That construction material is not recognised.');
+      return {
+        id,
+        Name: row[m.name],
+        Outcome: row[m.outcome],
+        Needs_Insulation_Check: row[m.needsInsulation],
+        Underwriter_Note: row[m.note],
+      };
+    }
+    const wall = await material(wallId, 'Wall'),
+      roof = await material(roofId, 'Roof');
+    const wallInsulation = construction.insulationValue(rawInsurance.insWallInsulation),
+      roofInsulation = construction.insulationValue(rawInsurance.insRoofInsulation);
+    return {
+      ...construction.resolve({ wall, roof, wallInsulation, roofInsulation }),
+      wallId,
+      roofId,
+      wallInsulation,
+      roofInsulation,
+      fields: staffConstruction.fields,
+      reasonField: staffConstruction.reasonField,
+    };
+  }
   // The staff-mode answers, cleaned (insurance.js clean drops anything it does not know), and what a payment needs but a quote can do without:
   //  - up to 10 named people; the 5th onward need `insExtraStaffApproval` (the agent's confirmation that management and Hiscox agreed) and
   //    record `insApprovalReference`;
@@ -502,12 +547,15 @@ function registerCheckoutRoutes(
         if (createContact) contact = await ensureContact(req, input);
       }
     }
+    // Staff routes only: the wall and roof materials the staff member chose, resolved against the CRM list (never from the browser's own outcome).
+    if (staff && staffConstruction?.enabled && input.insurance)
+      staff = { ...staff, construction: await resolveStaffConstruction(req, input.insurance) };
     // Staff routes only: the staff-mode rules and the extra answers they take (extra people, salons, equipment address).
     if (staff && staffRules?.enabled && input.insurance)
       staff = { ...staff, rules: resolveStaffRules(input.insurance, Boolean(input.quote)) };
     const prepared = await service.prepare({
       req,
-      staffMode: staff ? { rules: staff.rules || null } : null,
+      staffMode: staff ? { construction: staff.construction || null, rules: staff.rules || null } : null,
       crm,
       contact,
       input,
@@ -790,7 +838,7 @@ function registerCheckoutRoutes(
           // panel shows a "No VAT" note instead of the usual VAT/IPT disclaimer. Undefined for an existing-member change,
           // which keeps today's VAT treatment (open question A1) and shows the usual disclaimer.
           ...(b.prepared.vatTreatment ? { vatTreatment: b.prepared.vatTreatment } : {}),
-          // Staff quotes only: the referral reasons that block payment, and the extra premises that will be stored.
+          // Staff quotes only: the construction result and any referral that blocks payment.
           ...(b.prepared.staff ? { staff: b.prepared.staff } : {}),
           ...(b.prepared.decision
             ? {
@@ -1172,7 +1220,25 @@ function registerCheckoutRoutes(
     const codeStatus = b.prepared.codeResult?.status;
     if (codeStatus === 'invalid') throw new HttpError(422, 'CODE_INVALID', b.prepared.codeResult.message);
     if (codeStatus === 'limited') throw new HttpError(429, 'RATE_LIMIT', b.prepared.codeResult.message);
-    if (b.prepared.blocked) {
+    // A referral a manager cleared on a recorded policy (staff payment link with `policyId`, P3b) is honoured exactly as recorded: only REFER findings
+    // pass (never a STOP, a missing answer or a risk check), and only when the premium and fees are the amount that was quoted and cleared. A changed
+    // quote needs a fresh referral. The new policy is made Ready for Payment as for any payable quote.
+    let honoured = null;
+    const cleared = staff?.clearedPolicy;
+    if (b.prepared.blocked && cleared) {
+      const blocked = b.prepared.blocked;
+      if (blocked.status === 'REFER' && !blocked.riskMessage && !b.prepared.hasIncomplete) {
+        const nowPence = b.lines.filter(l => !l.item).reduce((t, l) => t + l.totalPence, 0);
+        if (nowPence !== cleared.quotedPence)
+          throw new HttpError(
+            409,
+            'REFERRAL_QUOTE_CHANGED',
+            'The quote has changed since the referral was cleared, so it needs to be referred again.',
+          );
+        honoured = cleared;
+      }
+    }
+    if (b.prepared.blocked && !honoured) {
       const blocked = b.prepared.blocked;
       const recorded = blocked.status !== 'INCOMPLETE' && b.prepared.refer ? await recordReferral(req, b, payer) : null;
       // What was recorded is returned so the portal can confirm it; only the id and the status, never CRM text.
@@ -1299,15 +1365,22 @@ function registerCheckoutRoutes(
         customer_email: payer.email,
         ...(expiresAt ? { expires_at: String(Math.floor(expiresAt.getTime() / 1000)) } : {}),
         // A venue payment names the venue, so the Venues tab can say the payment is being confirmed until Creator marks it Paid.
+        // A staff payment link (when its return page is switched on) lands on a neutral page, not the member portal: the person paying is the
+        // customer on their own device, and may not be signed in. The service stays in the address so a later checkout of the same service
+        // still expires an unpaid staff link (expireOtherOpenSessions). Nothing about the customer is in it.
         success_url:
           publicOrigin +
-          '/app/#/payment-return?result=success&service=' +
+          (staff && staffPaymentReturn?.enabled ? staffPaymentReturn.path : '/app/#/payment-return') +
+          '?result=success&service=' +
           encodeURIComponent(input.service) +
           (input.service === 'additional_venue' && /^\d{10,25}$/.test(String(input.centreId || ''))
             ? '&centre=' + input.centreId
             : ''),
         cancel_url:
-          publicOrigin + '/app/#/payment-return?result=cancelled&service=' + encodeURIComponent(input.service),
+          publicOrigin +
+          (staff && staffPaymentReturn?.enabled ? staffPaymentReturn.path : '/app/#/payment-return') +
+          '?result=cancelled&service=' +
+          encodeURIComponent(input.service),
         ...(b.contact ? { client_reference_id: String(b.contact.id) } : {}),
       });
       b.lines.forEach((l, i) => {
@@ -1369,7 +1442,10 @@ function registerCheckoutRoutes(
         throw new HttpError(502, 'PAYMENT_UNAVAILABLE', 'Secure checkout is unavailable.');
       if (!staff) await expireOtherOpenSessions(payer.email, input.service, session.id);
       if (insuranceIds?.policyId)
-        await crmUpdate(req, 'Insurance_Policy', insuranceIds.policyId, { Stripe_Checkout_Session_ID: session.id });
+        await crmUpdate(req, 'Insurance_Policy', insuranceIds.policyId, {
+          Stripe_Checkout_Session_ID: session.id,
+          ...(honoured ? { Risk_Summary: 'Referral cleared on policy ' + honoured.id } : {}),
+        });
       if (b.prepared.record)
         await crmUpdate(req, b.prepared.record.module, b.prepared.record.id, b.prepared.record.update(session.id));
       try {
@@ -1449,6 +1525,54 @@ function registerCheckoutRoutes(
     )[0];
     if (!row || String(row.id) !== String(contactId)) throw new HttpError(404, 'NOT_FOUND', 'Customer not found.');
     return row;
+  }
+  // A policy with a Referral Reason and no Referral Cleared On cannot be paid for: a manager clears it by editing the CRM record (the
+  // Referral Cleared By, On and Note fields), and there is no clearing route here. Staff name the policy in `policyId`; with none named
+  // there is nothing to check, so this gate stands behind the rules that already refuse a referred quote. Off unless
+  // PORTAL_STAFF_REFERRAL_BLOCK_ENABLED is true.
+  async function assertReferralCleared(req, contact, policyId) {
+    if (!staffReferralBlock?.enabled || policyId == null || policyId === '') return null;
+    if (!ID.test(String(policyId))) throw new HttpError(422, 'INVALID_REQUEST', 'The policy id is not valid.');
+    const { reasonField, clearedOnField } = staffReferralBlock;
+    const policy = (
+      await crm(
+        req,
+        'Insurance_Policy/' +
+          policyId +
+          '?fields=' +
+          encodeURIComponent(
+            'Contact,' + reasonField + ',' + clearedOnField + ',Application_Status,Risk_Status,Quoted_Amount',
+          ),
+      )
+    )[0];
+    // The policy must exist and be this customer's; either failure looks the same, so a policy id cannot be probed.
+    if (!policy || String(policy.id) !== String(policyId) || String(policy.Contact?.id) !== String(contact.id))
+      throw new HttpError(404, 'NOT_FOUND', 'Policy not found.');
+    const raw = policy[reasonField];
+    const reasons = (Array.isArray(raw) ? raw : raw ? [raw] : [])
+      .map(r => String(r?.value ?? r).trim())
+      .filter(Boolean);
+    if (reasons.length && !String(policy[clearedOnField] || '').trim())
+      throw new HttpError(
+        422,
+        'REFERRAL_NOT_CLEARED',
+        'This policy has a referral that a manager has not cleared yet, so a payment link cannot be made.',
+        { reasons },
+      );
+    // A cleared referral is honoured exactly as recorded (see payForRequest): only a policy still Referred (never a Stopped one) with a
+    // known quoted amount counts. Anything else is treated as no clearance and the rules apply as usual.
+    const quoted =
+      policy.Quoted_Amount == null || policy.Quoted_Amount === ''
+        ? NaN
+        : Math.round(Number(policy.Quoted_Amount) * 100);
+    if (
+      reasons.length &&
+      policy.Application_Status === 'Referred' &&
+      policy.Risk_Status !== 'Stopped' &&
+      Number.isFinite(quoted)
+    )
+      return { id: String(policyId), quotedPence: quoted };
+    return null;
   }
   async function staffBuild(req, { contactId, body, voucherCode, waivers, applicationId, actor, service }) {
     const row = await staffContact(req, contactId);
@@ -1531,6 +1655,29 @@ function registerCheckoutRoutes(
         cover: await loadCover({ call: crm, req, contactId: contact.id, dealId: recordId, isDraft: undefined }),
       };
     },
+    // The state of a staff payment link, read from Stripe (the truth the moment the customer pays; the CRM follows when Creator handles the payment).
+    // The widget polls this by the link it was given (or the session id). Read only; nothing about the customer but their Contact id.
+    async staffPaymentStatus(req, { query }) {
+      if (!staffPaymentReturn?.enabled)
+        throw new HttpError(503, 'NOT_AVAILABLE', 'Payment status is not switched on yet.');
+      if (!stripeKey.startsWith('sk_test_')) throw unavailable();
+      const text = String(query?.sessionId || '') || String(query?.link || '');
+      const id = (text.match(/cs_(?:test|live)_[A-Za-z0-9]{6,200}/) || [])[0];
+      if (!id) throw new HttpError(422, 'INVALID_REQUEST', 'Send the payment link or its session id.');
+      const s = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+      const paid = s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
+      return {
+        payment: {
+          sessionId: String(s.id || id),
+          status: paid ? 'paid' : s.status === 'expired' ? 'expired' : 'waiting',
+          paid,
+          amountTotalPence: Number.isInteger(s.amount_total) ? s.amount_total : null,
+          currency: String(s.currency || '').toUpperCase(),
+          contactId: /^\d{10,25}$/.test(String(s.client_reference_id || '')) ? String(s.client_reference_id) : '',
+          service: String(s.metadata?.type || ''),
+        },
+      };
+    },
     async staffQuote(req, args) {
       const { b, contact } = await staffBuild(req, args);
       return { contact, quote: view(b) };
@@ -1562,6 +1709,7 @@ function registerCheckoutRoutes(
           'DISCOUNTS_NOT_ON_LINKS',
           'A voucher or waiver cannot be applied to a payment link yet.',
         );
+      const clearedPolicy = await assertReferralCleared(req, contact, args.body?.policyId);
       const store = discountsEnabled ? createCrmStore({ crm, creator: creatorReader, req }) : undefined;
       const out = { status: 200, body: null };
       const res = {
@@ -1583,6 +1731,7 @@ function registerCheckoutRoutes(
         waivers: args.waivers,
         applicationId: args.applicationId,
         store,
+        clearedPolicy,
       });
       return {
         contact: { id: String(contact.id), name: [contact.First_Name, contact.Last_Name].filter(Boolean).join(' ') },

@@ -261,7 +261,10 @@ function createApp({
     insuranceChangesPaymentEnabled: config.insuranceChangesPaymentEnabled,
     revisionNamePrefix: config.revisionNamePrefix,
     staffPaymentLinksEnabled: config.staffPaymentLinksEnabled,
+    staffPaymentReturn: config.staffPaymentReturn,
+    staffConstruction: config.staffConstruction,
     staffRules: config.staffRules,
+    staffReferralBlock: config.staffReferralBlock,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,
     creatorReader: createCreatorReader({

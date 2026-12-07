@@ -393,7 +393,7 @@ async function insuranceLines({
   start,
   end,
   monthly = false,
-  // Staff routes only ({ rules }); customers never have it. See checkout.js (resolveStaffRules).
+  // Staff routes only ({ construction }); customers never have it. See construction.js.
   staffMode = null,
 }) {
   // Section 10 item 1: one checkbox, framed as opting out, unticked by default so auto-renewal stays on (D9) unless the member ticks it.
@@ -403,7 +403,7 @@ async function insuranceLines({
     .slice(0, 60);
   if (!country) bad('Tell us where you are based.');
   const ins = insurance.clean(input.insurance);
-  const quote = insurance.calculateQuote(ins, country);
+  const quote = insurance.calculateQuote(ins, country, { construction: staffMode?.construction || null });
   const rules = insurance.evaluateRules(ins, country, { complete: !input.quote, staff: staffMode });
   // Risk checks (sanctions, flood, subsidence) add findings to the rules; one that cannot run is a REFER.
   const screening = risk
@@ -434,9 +434,11 @@ async function insuranceLines({
         .slice(0, 1900)
     : '';
   if (!quote.rows.length && !blocked) bad('Choose the insurance cover you need.');
-  // Staff routes only: why this is a referral, and the extra records written beside the policy.
-  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results) : [];
+  // What a staff quote tells the widget, and what is written to the CRM beside the premises and the policy. Construction (P1) and the staff-mode
+  // rules (P2) each contribute when their own switch is on; both can be on in the same quote.
+  const staffConstruction = staffMode?.construction || null;
   const staffRules = staffMode?.rules || null;
+  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results, { all: Boolean(staffRules) }) : [];
   const extraPremises = staffRules
     ? [
         ...(ins.insRoute === 'salon'
@@ -445,27 +447,44 @@ async function insuranceLines({
         ...(staffRules.equipmentAddress ? [{ role: 'Equipment location', address: staffRules.equipmentAddress }] : []),
       ]
     : [];
-  const staffRecords = staffRules
-    ? {
-        reasonField: staffRules.fields.reasonField,
-        reasons: staffReasons,
-        approval: staffRules.extraStaffApproval
-          ? {
-              confirmedField: staffRules.fields.approvalConfirmedField,
-              referenceField: staffRules.fields.approvalReferenceField,
-              reference: staffRules.approvalReference,
-            }
-          : null,
-        roleField: staffRules.fields.premisesRoleField,
-        extraPremises,
-      }
-    : null;
-  const staffView = staffRules
-    ? {
-        referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
-        extraPremises: extraPremises.map(p => p.role),
-      }
-    : null;
+  const staffRecords =
+    staffConstruction || staffRules
+      ? {
+          reasonField: staffRules ? staffRules.fields.reasonField : staffConstruction.reasonField,
+          reasons: staffReasons,
+          ...(staffConstruction ? { construction: staffConstruction, fields: staffConstruction.fields } : {}),
+          ...(staffRules
+            ? {
+                approval: staffRules.extraStaffApproval
+                  ? {
+                      confirmedField: staffRules.fields.approvalConfirmedField,
+                      referenceField: staffRules.fields.approvalReferenceField,
+                      reference: staffRules.approvalReference,
+                    }
+                  : null,
+                roleField: staffRules.fields.premisesRoleField,
+                extraPremises,
+              }
+            : {}),
+        }
+      : null;
+  const staffView =
+    staffConstruction || staffRules
+      ? {
+          ...(staffConstruction
+            ? {
+                construction: {
+                  result: staffConstruction.result,
+                  reason: staffConstruction.reason,
+                  nonStandard: staffConstruction.nonStandard,
+                  parts: staffConstruction.parts,
+                },
+              }
+            : {}),
+          referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
+          ...(staffRules ? { extraPremises: extraPremises.map(p => p.role) } : {}),
+        }
+      : null;
   /** @type {{ name: string, unitPence?: number, priceItem?: string, quantity: number, sku: string }[]} */
   const inline = quote.rows.map(r => ({
     name: 'Insurance - ' + r.label,
@@ -488,8 +507,15 @@ async function insuranceLines({
   return {
     inline,
     blocked,
+    hasIncomplete: merged.results.some(r => r.status === 'INCOMPLETE'),
     quote,
-    fingerprint: JSON.stringify([country, ins, start, staffRules ? staffRules.fingerprint : '']),
+    fingerprint: JSON.stringify([
+      country,
+      ins,
+      start,
+      staffConstruction?.result || '',
+      staffRules ? staffRules.fingerprint : '',
+    ]),
     staff: staffView,
     beforePay: (create, extra = {}) =>
       insurance.createRecords(create, {
@@ -634,6 +660,7 @@ SERVICES.insurance = {
       lines: [],
       inline: ins.inline,
       blocked: ins.blocked,
+      hasIncomplete: ins.hasIncomplete,
       beforePay: ins.beforePay,
       refer: ins.refer,
       fingerprint: ins.fingerprint,
@@ -791,6 +818,7 @@ SERVICES.membership = {
       expiry,
       inline: ins?.inline || [],
       blocked: ins?.blocked || null,
+      hasIncomplete: ins?.hasIncomplete || false,
       beforePay: ins?.beforePay,
       refer: ins?.refer,
       fingerprint: ins?.fingerprint,
