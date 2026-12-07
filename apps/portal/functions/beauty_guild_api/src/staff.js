@@ -371,6 +371,10 @@ function registerStaffRoutes(
   router.get('/contact/profile', authenticate, requireStaff, reads('/contact/profile', 'staffProfileRead'));
   router.get('/contact/stage', authenticate, requireStaff, reads('/contact/stage', 'staffStageRead'));
   router.post('/contact/profile', authenticate, requireStaff, priced('/contact/profile', 'staffProfileEdit'));
+  // Portal parity, group G2 (spec W9): the customer's renewal account with the hold and retry state, and the auto-renew switch with a reason.
+  // Registered by PORTAL_STAFF_RENEWALS_ENABLED (the actions do not exist otherwise, so these answer 503).
+  router.get('/renewals', authenticate, requireStaff, reads('/renewals', 'staffRenewalAccount'));
+  router.post('/renewals/auto-renew', authenticate, requireStaff, priced('/renewals/auto-renew', 'staffAutoRenewSet'));
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.

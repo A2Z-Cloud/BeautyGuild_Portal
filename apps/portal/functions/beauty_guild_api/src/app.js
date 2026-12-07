@@ -20,6 +20,7 @@ const { registerSchoolRoutes } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
 const { createStaffAudit } = require('./staffAudit');
 const { createStaffProfile } = require('./staffProfile');
+const { createStaffRenewals } = require('./staffRenewals');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -339,6 +340,16 @@ function createApp({
           audit: staffAudit,
           now,
           dashboardStagesEnabled: config.dashboardStagesEnabled,
+        })
+      : {}),
+    ...(config.staffRenewalsEnabled
+      ? createStaffRenewals({
+          call: crmRead,
+          crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+          staffContact: checkout.staffContact,
+          audit: staffAudit,
+          autoRenewOptOut: config.autoRenewOptOut,
+          now,
         })
       : {}),
     staffCancellationQuote,
