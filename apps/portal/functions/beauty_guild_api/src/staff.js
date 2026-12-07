@@ -396,6 +396,14 @@ function registerStaffRoutes(
     requireStaff,
     priced('/account/password-reset', 'staffPasswordReset'),
   );
+  // Portal parity, group G6 (spec W9 tier 2): the customer's register entry and business listings, edits saved as Staff, unpublish and republish
+  // with a reason, an Enhanced listing without payment, and a website sync retry. Registered by PORTAL_STAFF_REGISTER_ENABLED.
+  router.get('/register', authenticate, requireStaff, reads('/register', 'staffRegisterRead'));
+  router.post('/register/listing', authenticate, requireStaff, priced('/register/listing', 'staffListingSave'));
+  router.post('/register/unpublish', authenticate, requireStaff, priced('/register/unpublish', 'staffUnpublish'));
+  router.post('/register/republish', authenticate, requireStaff, priced('/register/republish', 'staffRepublish'));
+  router.post('/register/enhanced', authenticate, requireStaff, priced('/register/enhanced', 'staffGrantEnhanced'));
+  router.post('/register/retry-sync', authenticate, requireStaff, priced('/register/retry-sync', 'staffRetrySync'));
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.
