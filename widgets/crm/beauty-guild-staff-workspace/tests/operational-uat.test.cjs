@@ -8,9 +8,9 @@ const app=path.resolve(__dirname,'../app');
 const source=name=>fs.readFileSync(path.join(app,name),'utf8');
 const widget=require('../app/widget.js');
 
-test('operational UAT blocks excluded workflow entry points, retaining routine record actions',()=>{
+test('operational UAT blocks no workflow entry point now that vouchers are live, retaining routine record actions',()=>{
  for(const action of ['staff-voucher-redeem']){
-   assert.equal(widget.isExcludedAction(action),true,action);
+   assert.equal(widget.isExcludedAction(action),false,action);
  }
  for(const action of ['select','open','edit','note','task','browse','paginate','journey-start','journey-save','journey-type','task-open','task-save','task-complete','membership-cancel-open','membership-cancel-tab','membership-cancel-close','membership-renew','membership-upgrade','staff-mta-quote','staff-mta-save','staff-mta-payment','membership-cancel-quote','membership-cancel-confirm','membership-cancel-retry']){
    assert.equal(widget.isExcludedAction(action),false,action);

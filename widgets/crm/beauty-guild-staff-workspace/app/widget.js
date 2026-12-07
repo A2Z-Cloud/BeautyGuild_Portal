@@ -13,10 +13,10 @@
   // PREVIEW_COMPONENTS covers MTA and cancellation (now false = live). PREVIEW_VOUCHERS covers the voucher and waiver screens (still a preview).
   const PREVIEW_COMPONENTS=false;
   if(typeof window!=='undefined')window.BG_PREVIEW_COMPONENTS=PREVIEW_COMPONENTS;
-  // MTA and cancellations are live (December 2026). Voucher and waiver screens stay a preview until a payment link can carry a waiver.
-  const PREVIEW_VOUCHERS=true;
+  // MTA, cancellations and the voucher and waiver screens are live (December 2026, portal P5: a payment link carries a waiver).
+  const PREVIEW_VOUCHERS=false;
   if(typeof window!=='undefined')window.BG_PREVIEW_VOUCHERS=PREVIEW_VOUCHERS;
-  const EXCLUDED_ACTION=/^(staff-voucher-)/;
+  const EXCLUDED_ACTION=/^(?!)/;
   const isExcludedAction=a=>OPERATIONAL_UAT&&EXCLUDED_ACTION.test(String(a||''));
   const M = Object.freeze({CONTACT:'Contacts',ACCOUNT:'Accounts',PROFILE:'Membership',DEAL:'Deals',ADDON:'Membership_Extension',POLICY:'Insurance_Policy',EXT:'Insurance_Extension',PERSON:'Insured_People',PREMISES:'Insured_Premises',DECLARATION:'Declarations',REVISION:'Policy_Revisions',RISK:'Risk_Screenings',ACC:'Training_Centre_Accred',CENTRE:'Training_Centres',QUAL:'Qualifications',OFFER:'TC_Course_Offering',TUTOR:'Tutor_Relationships',ACCLINK:'Accreditation_Centre_Link',ACCEXT:'Accreditation_Extensions',TASK:'Tasks'});
   const ICON_PATHS={
@@ -1409,6 +1409,7 @@
       j.paymentBusy=true;j.paymentError='';j.lockShake=false;render();
       try{
         const body=R.linkRequest(window.BGJourney12.apiRequest(j),{...j.answers,referralPolicyId:j.referralPolicyId||''});
+        if(j.kind==='membership'&&j.quotedWaivers?.length)body.waivers=j.quotedWaivers;
         const response=await withTimeout(window.BGStaffApi.call('payment_link',body),60000,'The payment service did not answer in time. Try again.');
         if(response?.alreadyPaid){j.paymentAlreadyPaid=true;j.paymentLink='';}
         else if(/^https:\/\/checkout\.stripe\.com\//.test(response?.checkoutUrl||'')){j.paymentLink=response.checkoutUrl;j.referralLock='';startPaymentPoll(j);}
@@ -1449,7 +1450,7 @@
         if(window.BGStaffAddons?.quoteInputs&&kind==='membership')Object.assign(payload,window.BGStaffAddons.quoteInputs());
         const result=await withTimeout(window.BGStaffApi.call('quote',payload),60000,'The pricing service did not answer in time. Press Calculate live quotation to try again.');
         if(result?.error||result?.ok===false||!result?.quote)throw Error(result?.message||result?.error||'The pricing service did not return a quote. Try again.');
-        j.liveQuote=result;j.lastQuoteInputs=JSON.stringify(base);j.discountedQuote=Boolean(payload.voucherCode||payload.waivers?.length||result.quote?.discount||result.quote?.discounts?.length);
+        j.liveQuote=result;j.lastQuoteInputs=JSON.stringify(base);j.quotedWaivers=Array.isArray(payload.waivers)?payload.waivers:[];j.discountedQuote=Boolean(payload.voucherCode||result.quote?.discount||(result.quote?.discounts||[]).some(d=>d.source!=='staff_waiver'));
       }catch(error){j.quoteError=String(error?.message||error);}
       finally{j.quotePending=false;render();}
     }

@@ -127,7 +127,7 @@ test('the payment link is locked with the reason: no quote, stale quote, referra
  assert.match(R.linkLock(base,'b').reason,/Recalculate/);
  const referred=R.linkLock({...base,liveQuote:{quote:{payable:false,blocked:{riskMessage:'Needs the Insurance team.'}}}},'a');
  assert.equal(referred.locked,true);assert.equal(referred.reason,'Needs the Insurance team.');
- assert.match(R.linkLock({...base,discountedQuote:true},'a').reason,/voucher or waiver/);
+ assert.match(R.linkLock({...base,discountedQuote:true},'a').reason,/voucher or code discount/);
  assert.match(R.linkLock({...base,answers:{}},'a').reason,/Terms of Business/);
  const server=R.linkLock({...base,referralLock:'This policy has a referral that a manager has not cleared yet.'},'a');
  assert.deepEqual([server.locked,server.retry],[true,true]);

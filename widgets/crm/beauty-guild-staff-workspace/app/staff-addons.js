@@ -6,7 +6,7 @@ const state={record:null,entity:'',mode:'',quote:null,payload:null,savedRevision
 const reasons=['Goodwill Gesture','Complaint','Upgrade','Promotion','Payment Problem','Other'];
 const eligible=[['','No waiver'],['MEM-JOIN','Joining fee']];
 const $=id=>document.getElementById(id);
-// MTA is live; the voucher and waiver add-on stays a preview until a payment link can carry a waiver (portal P5).
+// MTA and the voucher and waiver add-on are live (portal P5: a payment link carries a waiver; a voucher is quoted only).
 const PREVIEW=()=>state.mode==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
 const PREVIEW_FOR=m=>m==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
 const previewBanner=()=>!PREVIEW()?'':'<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how this process will look. Nothing is quoted, saved, charged or sent yet.</div>';
@@ -20,7 +20,7 @@ function action(entity,record){
 function journeyPanel(kind){
  if(kind!=='membership')return '';
  return '<section class="staff-addon-panel"><h3>Staff voucher and waiver</h3>'+discountFields()+
- note('Codes and waivers are only applied once the Portal has quoted them. Check these entries only confirms the boxes above are filled in correctly; it does not contact the Portal. Press Recalculate quote to apply them. A quote with a discount cannot be turned into a payment link yet.')+
+ note('Codes and waivers are only applied once the Portal has quoted them. Check these entries only confirms the boxes above are filled in correctly; it does not contact the Portal. Press Recalculate quote to apply them. A staff waiver is carried onto the payment link and recorded in the waiver log. A voucher or referral code can be quoted but cannot go on a payment link yet.')+
  '<button class="button secondary" type="button" data-staff-addon="validate-discount">Check these entries</button><output id="staff-discount-outcome" aria-live="polite"></output></section>';
 }
 function discountFields(){
@@ -113,7 +113,7 @@ function open(mode,record,entity){
  let d=$('staff-addon-dialog');if(!d){d=document.createElement('dialog');d.id='staff-addon-dialog';d.className='staff-addon-dialog';document.body.appendChild(d);}
  d.classList.toggle('staff-mta-dialog',mode==='mta');
  d.innerHTML='<div class="staff-addon-head"><div><small>STAFF WORKSPACE</small><h2>'+(mode==='mta'?'Change policy cover':'Voucher / waiver')+'</h2><p>'+esc(record?.Name||record?.Policy_Number||record?.Deal_Name||'Selected record')+'</p></div><button type="button" class="button secondary" data-staff-addon="close">Close</button></div>'+(PREVIEW()?previewBanner():'')+
- (mode==='mta'?'<div class="staff-mta-grid"><section class="staff-mta-main">'+mtaFields()+'</section><aside class="staff-mta-summary" aria-label="Policy and adjustment quote"><h3>Adjustment summary</h3><div id="staff-mta-summary-body"></div></aside></div>':discountFields()+note('Referral and waiver inputs are ready for a membership quote. No discount is applied until the Portal confirms it.')+'<output id="staff-discount-outcome"></output>');
+ (mode==='mta'?'<div class="staff-mta-grid"><section class="staff-mta-main">'+mtaFields()+'</section><aside class="staff-mta-summary" aria-label="Policy and adjustment quote"><h3>Adjustment summary</h3><div id="staff-mta-summary-body"></div></aside></div>':discountFields()+note('Referral and waiver inputs are ready for a membership quote. No discount is applied until the Portal confirms it in a quote.')+'<output id="staff-discount-outcome"></output>');
  if(d.showModal)d.showModal();else d.setAttribute('open','');
  if(mode==='mta'){setMtaStep('policy');updateMtaSummary();loadCover();}
 }
