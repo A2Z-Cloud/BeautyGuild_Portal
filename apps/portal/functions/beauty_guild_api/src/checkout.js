@@ -27,6 +27,7 @@ const { levelOf } = require('./cancellationQuote');
 const { decideMembership, WORKING } = require('./membershipDecision');
 const { PREFERENCE_FIELDS } = require('./profile');
 const insuranceModule = require('./insurance');
+const construction = require('./construction');
 const { upgradeCredit: computeUpgradeCredit } = require('./cancellations');
 const plans = require('./plans');
 const { createDiscounts } = require('./discounts');
@@ -71,6 +72,7 @@ function registerCheckoutRoutes(
     insuranceChangesPaymentEnabled = false,
     revisionNamePrefix = '',
     staffPaymentLinksEnabled = false,
+    staffConstruction = null,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -427,6 +429,47 @@ function registerCheckoutRoutes(
     }
     return { ...input, level: decision.level, country, insurance, decision };
   }
+  // Reads the wall and roof materials a staff member picked and works out the construction result (construction.js). The ids come from the
+  // browser; everything else (Applies To, Outcome, the insulation check, whether it is still in use) comes from the CRM row. Returns null when the
+  // question is not asked, or when no materials were sent: today's flat REFER for non-standard construction then applies unchanged.
+  async function resolveStaffConstruction(req, rawInsurance) {
+    const ins = insuranceModule.clean(rawInsurance);
+    if (!insuranceModule.constructionAsked(ins)) return null;
+    const wallId = String(rawInsurance.insWallMaterial || '').trim(),
+      roofId = String(rawInsurance.insRoofMaterial || '').trim();
+    if (!wallId && !roofId) return null;
+    if (!wallId || !roofId)
+      throw new HttpError(422, 'CONSTRUCTION_INCOMPLETE', 'Choose both a wall material and a roof material.');
+    const m = staffConstruction.material;
+    const fields = Object.values(m).join(',');
+    async function material(id, appliesTo) {
+      if (!ID.test(id)) throw new HttpError(422, 'INVALID_MATERIAL', 'That construction material is not recognised.');
+      const row = (await crm(req, staffConstruction.module + '/' + id + '?fields=' + encodeURIComponent(fields)))[0];
+      // Wrong list, retired or missing all look the same: the id is not one that can be chosen.
+      if (!row || String(row.id) !== id || row[m.appliesTo] !== appliesTo || !construction.ticked(row[m.active]))
+        throw new HttpError(422, 'INVALID_MATERIAL', 'That construction material is not recognised.');
+      return {
+        id,
+        Name: row[m.name],
+        Outcome: row[m.outcome],
+        Needs_Insulation_Check: row[m.needsInsulation],
+        Underwriter_Note: row[m.note],
+      };
+    }
+    const wall = await material(wallId, 'Wall'),
+      roof = await material(roofId, 'Roof');
+    const wallInsulation = construction.insulationValue(rawInsurance.insWallInsulation),
+      roofInsulation = construction.insulationValue(rawInsurance.insRoofInsulation);
+    return {
+      ...construction.resolve({ wall, roof, wallInsulation, roofInsulation }),
+      wallId,
+      roofId,
+      wallInsulation,
+      roofInsulation,
+      fields: staffConstruction.fields,
+      reasonField: staffConstruction.reasonField,
+    };
+  }
   async function buildPriced(req, input, { guest = false, createContact = false, staff = null } = {}) {
     input = applyDecision(input);
     const service = SERVICES[input.service];
@@ -448,8 +491,12 @@ function registerCheckoutRoutes(
         if (createContact) contact = await ensureContact(req, input);
       }
     }
+    // Staff routes only: the wall and roof materials the staff member chose, resolved against the CRM list (never from the browser's own outcome).
+    if (staff && staffConstruction?.enabled && input.insurance)
+      staff = { ...staff, construction: await resolveStaffConstruction(req, input.insurance) };
     const prepared = await service.prepare({
       req,
+      staffMode: staff ? { construction: staff.construction || null } : null,
       crm,
       contact,
       input,
@@ -732,6 +779,8 @@ function registerCheckoutRoutes(
           // panel shows a "No VAT" note instead of the usual VAT/IPT disclaimer. Undefined for an existing-member change,
           // which keeps today's VAT treatment (open question A1) and shows the usual disclaimer.
           ...(b.prepared.vatTreatment ? { vatTreatment: b.prepared.vatTreatment } : {}),
+          // Staff quotes only: the construction result and any referral that blocks payment.
+          ...(b.prepared.staff ? { staff: b.prepared.staff } : {}),
           ...(b.prepared.decision
             ? {
                 decision: {
