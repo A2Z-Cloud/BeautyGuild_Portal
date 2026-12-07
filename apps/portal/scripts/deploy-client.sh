@@ -45,6 +45,10 @@ export VITE_PORTAL_MEMBERSHIP_UPGRADE="${VITE_PORTAL_MEMBERSHIP_UPGRADE:-true}"
 # VITE_PORTAL_COMBINED_FLOW=false scripts/deploy-client.sh to switch it off, and keep it in step with the function's PORTAL_COMBINED_FLOW_ENABLED.
 export VITE_PORTAL_COMBINED_FLOW="${VITE_PORTAL_COMBINED_FLOW:-true}"
 
+# The plain "Payment received" page a customer lands on after paying a link a staff member sent (PR 219). Keep in step with the function's
+# PORTAL_STAFF_PAYMENT_RETURN_ENABLED. On by default (7 December). VITE_PORTAL_STAFF_PAYMENT_RETURN=false scripts/deploy-client.sh switches it off.
+export VITE_PORTAL_STAFF_PAYMENT_RETURN="${VITE_PORTAL_STAFF_PAYMENT_RETURN:-true}"
+
 # vite build (not npm run build) so the flags above are exactly what is compiled; public/client-package.json is copied into dist/ by the build.
 npx vite build
 
