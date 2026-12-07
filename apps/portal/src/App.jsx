@@ -21,6 +21,7 @@ import ErrorBoundary from './ErrorBoundary.jsx';
 import CheckoutPage from './CheckoutPage.jsx';
 import InsuranceChange from './InsuranceChange.jsx';
 import PublicSchoolVerification from './PublicSchoolVerification.jsx';
+import StaffPaymentReceived from './StaffPaymentReceived.jsx';
 import SavedDrafts from './SavedDrafts.jsx';
 import {
   SchoolsList,
@@ -80,7 +81,8 @@ function Layout({ children }) {
   const safe = <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
   return STANDALONE_ROUTES.includes(pathname.replace(/\/+$/, '')) ||
     pathname === '/verify' ||
-    pathname.startsWith('/verify/') ? (
+    pathname.startsWith('/verify/') ||
+    (INTEGRATIONS.staffPaymentReturn && pathname.replace(/\/+$/, '') === '/payment-received') ? (
     safe
   ) : (
     <PortalView>{safe}</PortalView>
@@ -149,6 +151,7 @@ export default function App() {
           <Route path="/account/checkpoint" element={<AccountCheckpoint />} />
           <Route path="/pay/:service/:recordId" element={<CheckoutPage />} />
           <Route path="/payment-return" element={<PaymentReturn />} />
+          {INTEGRATIONS.staffPaymentReturn && <Route path="/payment-received" element={<StaffPaymentReceived />} />}
           <Route path="/checkout-preview/:kind" element={<PaymentPreview />} />
           <Route path="/account" element={<AccountManagement />} />
           <Route path="/my-registration" element={<MyRegistration />} />

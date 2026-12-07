@@ -348,6 +348,18 @@ function loadConfig(env = process.env) {
         ),
       }),
     }),
+    // Where a customer lands after paying a STAFF payment link: a neutral "Payment received" page with no sign-in and no member portal (the customer
+    // pays on their own device). Also switches on GET /staff/payment-status, which the widget polls. Off unless 'true': staff links then return to the
+    // member portal's payment-return page, as before. The path is under the portal origin; pair with the client's VITE_PORTAL_STAFF_PAYMENT_RETURN.
+    staffPaymentReturn: Object.freeze({
+      enabled: env.PORTAL_STAFF_PAYMENT_RETURN_ENABLED === 'true',
+      path: (() => {
+        const p = String(env.PORTAL_STAFF_PAYMENT_RETURN_PATH || '/app/#/payment-received').trim();
+        if (!/^\/(?!\/)[A-Za-z0-9\-_./#]{0,120}$/.test(p))
+          throw new Error('PORTAL_STAFF_PAYMENT_RETURN_PATH must be a path such as /app/#/payment-received');
+        return p;
+      })(),
+    }),
   });
 }
 
