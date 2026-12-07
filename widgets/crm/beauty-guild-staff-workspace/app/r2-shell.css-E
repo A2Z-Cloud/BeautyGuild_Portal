@@ -1,0 +1,95 @@
+/* Staff Workspace Round 2, phase A: tab shell, customer banner, sidebar collapse, search in the title row, journey strip and sticky actions.
+   Beauty Guild pink and lilac. Colour per customer comes in as --tab-colour. */
+:root{--r2-pink:#d6336c;--r2-pink-soft:#fde7f0;--r2-lilac:#7c5cbf;--r2-lilac-soft:#f1ecfb;--r2-grey:#8a8aa0;--r2-line:#e6dfeb}
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:nowrap}
+.topbar .top-title{flex:0 1 auto;min-width:0}
+.topbar .top-title p,.topbar .eyebrow{display:none}
+.topbar .top-title h1{font-size:19px;margin:0;white-space:nowrap}
+.r2-search{flex:1 1 360px;max-width:560px;margin-left:auto}
+.r2-search input{min-width:0}
+.r2-collapse{border:1px solid var(--r2-line);background:#fff;border-radius:8px;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.r2-collapse:hover{border-color:var(--r2-pink);transform:translateY(-1px);box-shadow:0 3px 8px rgba(214,51,108,.15)}
+.r2-collapse:active{transform:translateY(1px)}
+/* Collapsible sidebar */
+.shell{transition:grid-template-columns .2s ease}
+.shell.r2-collapsed{grid-template-columns:64px minmax(0,1fr)}
+.shell.r2-collapsed .sidebar{width:64px;min-width:64px;overflow:hidden}
+.shell.r2-collapsed .brand small,.shell.r2-collapsed .brand strong,.shell.r2-collapsed .side-label,.shell.r2-collapsed .nav-item .nav-text,.shell.r2-collapsed .side-bottom small,.shell.r2-collapsed #connectionLabel{display:none}
+.shell.r2-collapsed .nav-item{justify-content:center;padding-left:0;padding-right:0}
+/* Tab strip, under the page title */
+.r2-strip-wrap{padding:0 18px;background:#fff;border-bottom:1px solid var(--r2-line)}
+.r2-strip{display:flex;align-items:flex-end;gap:4px;min-height:40px;overflow:visible}
+.r2-tab,.r2-tab-home,.r2-tab-new{border:1px solid var(--r2-line);border-bottom:0;border-radius:9px 9px 0 0;background:#f8f5fb;display:inline-flex;align-items:center;transition:background .15s,transform .15s,box-shadow .15s}
+.r2-tab-home,.r2-tab-new{padding:8px 13px;font:inherit;font-size:12px;font-weight:600;color:#5d5368;cursor:pointer}
+.r2-tab-home.is-active{background:#fff;color:var(--r2-pink)}
+.r2-tab-new{background:#fff;color:var(--r2-lilac);font-size:17px;line-height:1;padding:6px 12px}
+.r2-tab:hover,.r2-tab-home:hover,.r2-tab-new:hover{background:#fff;transform:translateY(-1px)}
+.r2-tab.is-active{background:#fff}
+.r2-tab-main{display:inline-flex;align-items:center;gap:7px;border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:#3f3447;padding:8px 4px 8px 11px;cursor:pointer;max-width:190px}
+.r2-tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r2-dot{width:10px;height:10px;border-radius:50%;background:var(--tab-colour);flex:none}
+.r2-tab-close{border:0;background:none;font-size:16px;line-height:1;color:#8a8aa0;padding:6px 9px;cursor:pointer;border-radius:6px}
+.r2-tab-close:hover{color:var(--r2-pink);background:var(--r2-pink-soft)}
+.r2-flag{font-size:10px;line-height:1}
+.r2-unsaved{width:8px;height:8px;border-radius:50%;background:#f0a500;display:inline-block}
+.r2-referred{color:#d93025}
+.r2-stale{color:var(--r2-lilac);font-size:12px}
+.r2-more{position:relative;align-self:center}
+.r2-more summary{list-style:none;cursor:pointer;padding:6px 10px;border-radius:8px;background:var(--r2-lilac-soft);color:var(--r2-lilac);font-size:12px;font-weight:700}
+.r2-more-list{position:absolute;z-index:30;top:100%;left:0;min-width:210px;background:#fff;border:1px solid var(--r2-line);border-radius:10px;box-shadow:0 10px 28px rgba(60,30,80,.16);padding:6px}
+.r2-more-list button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:7px;font:inherit;font-size:12px;cursor:pointer}
+.r2-more-list button:hover{background:var(--r2-lilac-soft)}
+.r2-count{margin-left:auto;font-size:11px;color:var(--r2-grey);align-self:center}
+.r2-count.is-warn{color:#b86e00;font-weight:700}
+/* Type filter for Memberships */
+.r2-type-filter{padding:8px 18px 0}
+.r2-seg{display:inline-flex;border:1px solid var(--r2-line);border-radius:9px;overflow:hidden;background:#fff}
+.r2-seg button{border:0;background:#fff;padding:7px 14px;font:inherit;font-size:12px;font-weight:600;color:#5d5368;cursor:pointer;transition:background .15s}
+.r2-seg button.is-on{background:var(--r2-pink);color:#fff}
+.r2-seg button:not(.is-on):hover{background:var(--r2-pink-soft)}
+/* One persistent customer banner, tinted with the customer colour */
+.r2-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between;margin:0 0 14px;padding:11px 15px;border-radius:12px;border:1px solid var(--r2-line);background:#fff;position:sticky;top:0;z-index:8}
+.r2-banner-id{display:flex;flex-direction:column;gap:1px;min-width:0}
+.r2-banner-id small{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--r2-grey)}
+.r2-banner-id strong{font-size:16px}
+.r2-banner-id strong::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tab-colour);margin-right:8px;vertical-align:1px}
+.r2-banner-id span{font-size:12px;color:#5d5368}
+.r2-chip{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:var(--r2-lilac-soft);color:var(--r2-lilac);font-size:11px}
+.r2-banner-actions{display:flex;gap:7px;flex-wrap:wrap}
+.context-strip,.staff-profile-overview .bg-header{display:none}
+/* Buttons live: lift on hover, press on click */
+.button{transition:transform .12s ease,box-shadow .15s ease,background .15s,border-color .15s}
+.button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 10px rgba(80,40,100,.14)}
+.button:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.button.primary{background:var(--r2-pink);border-color:var(--r2-pink);color:#fff}
+[data-action="journey-back"]{background:#fff;border:1px solid #c9c3d0;color:#4a4252}
+[data-action="journey-back"]:hover{border-color:var(--r2-pink);color:var(--r2-pink)}
+/* Journey: step strip wraps and shows done, current and to do; progress bar; sticky actions and price rail */
+.v12-stepper{display:flex;flex-wrap:wrap;gap:5px;overflow:visible;padding:11px 0 6px}
+.r2-step{font-size:11px;padding:6px 10px;border-radius:6px;background:#f5f0f4;color:#796b78;white-space:nowrap;border:0;font-family:inherit}
+.r2-step.done{background:var(--r2-pink-soft);color:#a83071;cursor:pointer}
+button.r2-step.done:hover{background:#f9d3e3;transform:translateY(-1px)}
+.r2-step.current{background:var(--r2-pink);color:#fff;font-weight:700}
+.r2-progress{height:4px;border-radius:4px;background:#efe8f3;margin-bottom:12px;overflow:hidden}
+.r2-progress span{display:block;height:100%;background:linear-gradient(90deg,var(--r2-pink),var(--r2-lilac));transition:width .35s ease}
+.v12-journey .journey-footer{position:sticky;bottom:0;z-index:7;background:rgba(255,255,255,.96);backdrop-filter:blur(4px);padding:12px 0;margin-top:14px;border-top:1px solid var(--r2-line)}
+.staff-price-rail{position:sticky;top:64px;align-self:start}
+/* Toasts */
+.r2-toast{position:fixed;right:18px;bottom:18px;z-index:60;max-width:320px;padding:10px 14px;border-radius:10px;background:#3f2a52;color:#fff;font-size:12px;box-shadow:0 8px 24px rgba(40,20,60,.3);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
+.r2-toast.is-on{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.button,.r2-tab,.r2-progress span,.r2-toast,.shell{transition:none}}
+/* Phase G: external-link mark, sortable headings, sticky first and action columns, sidebar highlight */
+.r2-ext{display:inline-flex;margin-left:6px;opacity:.7;vertical-align:-1px}
+.r2-sort{border:0;background:none;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;padding:0;text-align:left}
+.r2-sort:hover{color:var(--r2-pink)}
+.v12-table-wrap{overflow:auto;max-width:100%}
+.v12-table th:first-child,.v12-table td:first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #eee5eb}
+.v12-table th:first-child{background:#f7f3f6;z-index:3}
+.v12-table th.v12-action-cell,.v12-table td.v12-action-cell{position:sticky;right:0;z-index:2;background:#fff;box-shadow:-1px 0 0 #eee5eb}
+.v12-table th.v12-action-cell{background:#f7f3f6;z-index:3}
+.v12-side-link.active{background:var(--r2-pink-soft)!important;color:var(--r2-pink)!important;font-weight:700;box-shadow:inset 3px 0 0 var(--r2-pink);padding-left:12px!important}
+.v12-side-link{display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media (max-width:800px){.v12-table th:first-child,.v12-table td:first-child,.v12-table th.v12-action-cell,.v12-table td.v12-action-cell{position:static;box-shadow:none}}
+
+/* The nav text span must not take the icon span rule (.nav-item span: 18px, pink). */
+.nav-item .nav-text{font-size:inherit;font-weight:inherit;color:inherit;min-width:0;text-align:left}
