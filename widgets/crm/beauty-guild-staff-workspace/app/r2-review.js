@@ -74,7 +74,7 @@
     if (sv && sv.blocksPayment) return { locked: true, reason: 'Referred' + (sv.reasons && sv.reasons.length ? ': ' + sv.reasons.join(', ') : '') + '. A manager must clear the referral in the CRM before a link can be made.' };
     if (q.blocked) return { locked: true, reason: text(q.blocked.riskMessage || q.blocked.message || (q.blocked.reasons || []).join(' ')) || 'Referred: a manager must clear the referral in the CRM before a link can be made.' };
     if (q.payable === false) return { locked: true, reason: 'This quote cannot be paid for online.' };
-    if (j.discountedQuote) return { locked: true, reason: 'A voucher or waiver cannot be applied to a payment link yet. Remove it and recalculate.' };
+    if (j.discountedQuote) return { locked: true, reason: 'A voucher or code discount cannot be applied to a payment link yet. Remove it and recalculate. A staff waiver can go on a link.' };
     if (!termsConfirmed(j.answers)) return { locked: true, reason: 'The Terms of Business and Code of Ethics have not been confirmed. Go back to the declarations step.' };
     return { locked: false, reason: '' };
   }

@@ -103,8 +103,8 @@ test('the membership hub keeps the UAT limits and the preview switch',()=>{
   assert.match(js,/preview:PREVIEW_COMPONENTS/);
   assert.match(js,/window\.BG_OPERATIONAL_UAT=OPERATIONAL_UAT/);
   const v12=fs.readFileSync(path.join(app,'v12-crm.js'),'utf8');
-  assert.match(v12,/ctx\.operationalUat\|\|global\.BG_OPERATIONAL_UAT/);
-  assert.match(v12,/voucher\|waive/);
+  assert.match(v12,/const extraAction=global\.BGStaffAddons\?\.action\(entity,record\)/);
+  assert.match(v12,/const outOfScope=\(\)=>false/);
 });
 
 test('Notes and Activities related lists show the title, content, subject and due date',()=>{
@@ -307,22 +307,25 @@ test('draft policies can be continued, drafts are readable, the membership is ch
   assert.doesNotMatch(w,/CRM confirmation: '\+JSON\.stringify/);
 });
 
-test('MTA and cancellation are live; vouchers stay a preview and their actions are blocked',()=>{
+test('MTA, cancellation and the voucher and waiver screens are live; no action is blocked',()=>{
   const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
   const a=fs.readFileSync(path.join(app,'staff-addons.js'),'utf8');
   assert.match(w,/const PREVIEW_COMPONENTS=false/);
-  assert.match(w,/const PREVIEW_VOUCHERS=true/);
-  assert.match(w,/EXCLUDED_ACTION=\/\^\(staff-voucher-\)\//);
+  assert.match(w,/const PREVIEW_VOUCHERS=false/);
+  assert.match(w,/EXCLUDED_ACTION=\/\^\(\?!\)\//);
   assert.match(w,/bg-preview-banner/);
   assert.match(a,/function quote\(\)\{\s*if\(PREVIEW\(\)\)/);
   assert.match(a,/async function save\(\)\{\s*if\(PREVIEW\(\)\)/);
   assert.match(a,/async function payment\(\)\{[\s\S]{0,120}if\(PREVIEW\(\)\)/);
   assert.match(a,/loadCover[\s\S]{0,260}if\(PREVIEW\(\)\)/);
   assert.doesNotMatch(a,/global\.confirm\('Create a CRM insurance revision for this Development/);
+  // The link carries the waivers that were quoted (never a voucher code), and a voucher or code discount still locks the link.
+  assert.match(w,/body\.waivers=j\.quotedWaivers/);
+  assert.doesNotMatch(w,/body\.voucherCode/);
   const v=fs.readFileSync(path.join(app,'v12-crm.js'),'utf8');
-  assert.match(v,/!global\.BG_PREVIEW_VOUCHERS/);
+  assert.doesNotMatch(v,/BG_OPERATIONAL_UAT&&!global\.BG_PREVIEW_VOUCHERS/);
   assert.ok(!widgetModule().isExcludedAction('membership-cancel-confirm'));
-  assert.ok(widgetModule().isExcludedAction('staff-voucher-redeem'));
+  assert.ok(!widgetModule().isExcludedAction('staff-voucher-redeem'));
   assert.ok(!widgetModule().isExcludedAction('membership-cancel-open'));
   function widgetModule(){return w2;}
 });
