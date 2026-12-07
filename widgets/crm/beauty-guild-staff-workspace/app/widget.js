@@ -1327,6 +1327,7 @@
       const upgrading=action==='membership-upgrade';
       const type=String(allFor(M.PROFILE).find(p=>p.Current_Membership_Status==='Current')?.Current_Member_Type||deal.Membership_Type||'');
       if(upgrading&&!/associate/i.test(type)){setNotice('Only eligible Associate memberships can use this upgrade journey.','error');return;}
+      if(upgrading&&!/^(united kingdom|england|scotland|wales|northern ireland)$/i.test(String(state.contact.Correspondence_Country||state.contact.Mailing_Country||state.contact.Country||'').trim())){setNotice('The Associate to Full upgrade is for customers based in the UK.','error');return;}
       state.view='create';initJourney('membership');state.journey.contact={...state.contact};state.journey.step=0;
       state.journey.answers={previousId:String(deal.id),changeType:upgrading?'upgrade':'renewal',purchaseType:upgrading?'upgrade':'renewal',...(upgrading?{insuranceRequired:'yes'}:{})};
       window.BGJourney12?.prefill(state.journey);render();
