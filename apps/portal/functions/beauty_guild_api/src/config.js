@@ -148,6 +148,8 @@ function loadConfig(env = process.env) {
     staffSchoolsEnabled: env.PORTAL_STAFF_SCHOOLS_ENABLED === 'true',
     // The address lookup for staff (Loqate). Off unless 'true'.
     staffAddressEnabled: env.PORTAL_STAFF_ADDRESS_ENABLED === 'true',
+    // The open-tab list kept per staff user (Catalyst Cache). Off unless 'true'.
+    staffTabsEnabled: env.PORTAL_STAFF_TABS_ENABLED === 'true',
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',

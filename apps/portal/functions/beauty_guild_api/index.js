@@ -23,6 +23,26 @@ module.exports = createApp({
   getUserManagement(req) {
     return catalyst.initialize(req).userManagement();
   },
+  // The default Catalyst Cache segment, for the staff open-tab list (src/staffTabs.js). A missing key reads as null.
+  getTabStore(req) {
+    const segment = catalyst.initialize(req).cache().segment();
+    return {
+      async get(key) {
+        try {
+          return await segment.getValue(key);
+        } catch {
+          return null;
+        }
+      },
+      async put(key, value, hours) {
+        try {
+          await segment.put(key, value, hours);
+        } catch {
+          await segment.update(key, value, hours);
+        }
+      },
+    };
+  },
   async getWorkdriveHeaders(req) {
     const { headers } = await catalyst
       .initialize(req)
