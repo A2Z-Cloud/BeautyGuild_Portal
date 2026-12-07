@@ -372,6 +372,9 @@ function registerStaffRoutes(
   };
   router.get('/membership-options', authenticate, requireStaff, reads('/membership-options', 'staffMembershipOptions'));
   router.get('/cover', authenticate, requireStaff, reads('/cover', 'staffCover'));
+  // Address lookup for the workspace (Loqate, the same code as the customer's /address routes). Registered by PORTAL_STAFF_ADDRESS_ENABLED.
+  router.get('/address/find', authenticate, requireStaff, reads('/address/find', 'staffAddressFind'));
+  router.get('/address/retrieve', authenticate, requireStaff, reads('/address/retrieve', 'staffAddressRetrieve'));
   // Portal parity, group G8 (spec W9 tier 3): the customer's own school routes for a Contact the staff member chose (a few paths only, see
   // staffSchools.js), the pending-verification list and the verify action. Registered by PORTAL_STAFF_SCHOOLS_ENABLED.
   if (actions && actions.schoolsGuard && actions.schoolRouter)

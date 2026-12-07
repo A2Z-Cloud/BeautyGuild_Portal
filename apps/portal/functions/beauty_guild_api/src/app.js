@@ -393,6 +393,29 @@ function createApp({
   const staffActions = {
     ...checkout,
     ...(config.staffSchoolsEnabled ? staffSchoolActions : {}),
+    ...(config.staffAddressEnabled
+      ? {
+          // The same checks as the customer's /address routes, for a staff request (signed, role checked, rate limited by the staff layer).
+          async staffAddressFind(req, { query }) {
+            const text = cleanText(query.text);
+            if (text.length < TEXT_MIN || text.length > TEXT_MAX)
+              throw new HttpError(
+                400,
+                'INVALID_REQUEST',
+                `Enter between ${TEXT_MIN} and ${TEXT_MAX} characters to search.`,
+              );
+            const container = query.container === undefined ? '' : String(query.container);
+            if (container && !ID_PATTERN.test(container))
+              throw new HttpError(400, 'INVALID_REQUEST', 'Invalid address group.');
+            return { items: await loqate.find(text, container) };
+          },
+          async staffAddressRetrieve(req, { query }) {
+            const id = query.id === undefined ? '' : String(query.id);
+            if (!ID_PATTERN.test(id)) throw new HttpError(400, 'INVALID_REQUEST', 'Invalid address.');
+            return { address: await loqate.retrieve(id) };
+          },
+        }
+      : {}),
     ...(config.staffRegisterEnabled ? staffRegisterActions : {}),
     ...(config.staffContactEnabled
       ? createStaffProfile({
