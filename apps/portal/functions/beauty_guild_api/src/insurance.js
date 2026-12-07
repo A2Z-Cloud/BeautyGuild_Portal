@@ -780,6 +780,9 @@ async function createRecords(
 }
 
 module.exports = {
+  NON_SALON_EQUIPMENT,
+  NON_SALON_EQUIPMENT_NON_STANDARD,
+  NON_SALON_EL,
   COVER_TYPE_BY_CODE,
   AD_HOC_COVER_TYPE,
   sumInsured,

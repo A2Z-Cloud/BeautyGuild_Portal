@@ -27,6 +27,7 @@ const { levelOf } = require('./cancellationQuote');
 const { decideMembership, WORKING } = require('./membershipDecision');
 const { PREFERENCE_FIELDS } = require('./profile');
 const insuranceModule = require('./insurance');
+const { rebuildAnswers } = require('./renewalAnswers');
 const construction = require('./construction');
 const { upgradeCredit: computeUpgradeCredit } = require('./cancellations');
 const plans = require('./plans');
@@ -1813,24 +1814,55 @@ function registerCheckoutRoutes(
       return { contact, revision: saved[0], revisions: saved, created: !saved.every(x => x.reused), auditNote };
     },
     // The renewal rating route (auto-renewals-spec.md, decisions D1, section 8): CRM's own scheduled job calls this about 35 days before a
-    // policy renews, sending the answers it already holds, and stores the returned premium itself (`Renewal_Premium`, `Renewal_Calculated_On`)
-    // - this route only rates, the same way a new quote does, so the renewal price is never calculated twice. Read only: nothing is saved here.
+    // policy renews and stores the returned premium itself (`Renewal_Premium`, `Renewal_Calculated_On`) - this route only rates, the same way a new
+    // quote does, so the renewal price is never calculated twice. Read only: nothing is saved here.
+    // The job sends either `answers` (the full answers object; they win if both are sent) or just a `policyId`: the portal then rebuilds the answers
+    // from the policy's own records (renewalAnswers.js). Answers that are not stored are derived, carried forward or reported in `gaps`; a gap that
+    // stops a reliable rating, or any REFER or STOP, sets `reviewRequired` so the CRM has one field to read.
     async staffRenewalRate(req, args) {
       if (!renewalRatingEnabled) throw new HttpError(503, 'NOT_AVAILABLE', 'Renewal rating is not switched on yet.');
       const contact = await staffContact(req, args.contactId);
-      const ins = insuranceModule.clean(args.body?.answers);
-      const territory = String(args.body?.territory || '');
+      const given = args.body?.answers;
+      let raw = given && typeof given === 'object' && !Array.isArray(given) ? given : null;
+      let rebuilt = null;
+      if (!raw) {
+        if (!args.body?.policyId) throw new HttpError(422, 'INVALID_REQUEST', 'Send the policy answers or a policyId.');
+        rebuilt = await rebuildAnswers({ call: crm, req, policyId: args.body.policyId, contactId: contact.id });
+        raw = rebuilt.answers;
+      }
+      const ins = insuranceModule.clean(raw);
+      const territory = String(args.body?.territory || rebuilt?.country || '');
       const quote = insuranceModule.calculateQuote(ins, territory);
+      // A salon's property covers cannot be re-rated from the stored totals, so they keep last year's premium (shown as carried forward).
+      const carried = rebuilt?.carried || [];
+      const netPence = quote.netPence + carried.reduce((t, c) => t + c.premiumPence, 0);
+      const iptPence = carried.length ? Math.round(netPence * quote.iptRate) : quote.iptPence;
       // Not {complete: true}: CRM sends the policy's full answers from an already-paid application, not a wizard in
       // progress, so the completeness check (every declaration ticked, the premises address present) would find
       // nothing new to flag. The STOP and REFER findings below still apply exactly as a new quote's do.
       const decision = insuranceModule.evaluateRules(ins, territory);
+      const gaps = rebuilt?.gaps || [];
+      const reviewReasons = [
+        ...decision.results
+          .filter(r => r.status === 'REFER' || r.status === 'STOP')
+          .map(r => ({ code: r.code, message: r.customerMessage })),
+        ...gaps.filter(g => g.blocking).map(g => ({ code: g.code, message: g.message })),
+      ];
       return {
         contact: { id: String(contact.id) },
         calculatedOn: new Date(now()).toISOString(),
-        renewalPremiumPence: quote.totalPence,
-        quote: { rows: quote.rows, netPence: quote.netPence, iptPence: quote.iptPence, iptRate: quote.iptRate },
+        source: rebuilt ? 'policy' : 'answers',
+        renewalPremiumPence: netPence + iptPence,
+        quote: {
+          rows: [...quote.rows, ...carried.map(c => ({ ...c, carriedForward: true }))],
+          netPence,
+          iptPence,
+          iptRate: quote.iptRate,
+        },
         decision: { overall: decision.overall, results: decision.results },
+        reviewRequired: reviewReasons.length > 0,
+        reviewReasons,
+        gaps,
       };
     },
     // The hold hand-off (auto-renewals-spec.md, decision D8): pauses or resumes collection on an existing Stripe subscription. Staff record the
