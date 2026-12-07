@@ -109,6 +109,7 @@
   };
   // Staff-assisted journey is a preview only; customer creation is an explicitly triggered live CRM write.
   const DEMO=false; // This CRM release cannot enter sample-data mode.
+  const safeStore=()=>{try{return window.localStorage;}catch(_){return null;}};
   const state={tasks:{rows:[],loaded:false,loading:false,error:'',more:false,focus:null,focusId:'',focusLoading:false,focusError:'',saving:false,names:{},pending:{}},pages:{},limited:{},connected:false,demo:DEMO,view:'processing',contact:null,focus:null,focusRelation:{},lists:{},errors:{},queueKind:'insurance',queue:[],queueLimit:100,crmPageLimit:2,queueLoaded:false,browse:{},browseViews:{},browseSearchByKind:{},customerNames:{},browseFilter:'all',browseKind:'insurance',busy:false,requestId:0,searchResults:[],searchQuery:'',directory:[],directoryLoaded:false,nativeLists:{},nativeErrors:{},actionTarget:null,actionType:'note',currentUser:null,reviewDrafts:{},savingReview:false,history:[]};
   const $=s=>document.querySelector(s);
   function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -403,7 +404,7 @@
     }));
     if(token===state.requestId)render();
   }
-  function contextBar(actions=true){const c=state.contact;if(!c)return'';if(!window.BGR2Shell)return`<div class="context-strip"><strong>${esc(rowTitle('Contacts',c))}</strong> <small>${esc(c.Email||'No email recorded')}</small></div>`;const member=(state.lists[M.PROFILE]||[]).find(p=>String(p.Current_Membership_Status||'').toLowerCase()==='current')||(state.lists[M.PROFILE]||[])[0];return window.BGR2Shell.bannerHtml({contact:c,membershipType:member?.Current_Member_Type||'',icon});}
+  function contextBar(actions=true){const c=state.contact;if(!c)return'';if(!window.BGR2Shell)return`<div class="context-strip"><strong>${esc(rowTitle('Contacts',c))}</strong> <small>${esc(c.Email||'No email recorded')}</small></div>`;const member=(state.lists[M.PROFILE]||[]).find(p=>String(p.Current_Membership_Status||'').toLowerCase()==='current')||(state.lists[M.PROFILE]||[])[0];const jq=state.journey&&state.journey.contact&&String(state.journey.contact.id)===String(c.id)?state.journey.liveQuote?.quote:null;const referred=window.BGR2Review?window.BGR2Review.referralOf(jq):'';const stage=window.BGR2Sections&&window.__bgStage&&String(window.__bgStage.contactId)===String(c.id)?window.BGR2Sections.stageLabel(window.__bgStage.dashboard):'';return window.BGR2Shell.bannerHtml({contact:c,membershipType:member?.Current_Member_Type||'',referred,stage,icon});}
   function allFor(entity){return state.lists[entity]||[];}
   function customerProfileSnapshot(){
     const c=state.contact;if(!c||!window.BGUI)return '';
@@ -425,7 +426,7 @@
       mk('Accreditation','graduation-cap',accreditation?.Accreditation_Reference||accreditation?.Name||'No linked accreditation',accreditation?.Application_Stage||accreditation?.Accreditation_Status||'',accreditations.length+' application'+(accreditations.length===1?'':'s'),M.ACC,accreditation)+
       '</div></section>';
   }
-  function contextCard(){const c=state.contact;if(c&&window.BGCRM12){window.BGCRM12.prime(M.CONTACT,ZOHO.CRM,render);return contextBar()+customerProfileSnapshot()+window.BGCRM12.detailPage(M.CONTACT,c,{crm:ZOHO.CRM,rerender:render,title:rowTitle,summary:recordSummary,actions:crmActionBar,editableFields:operationalFieldEditors,operationalUat:OPERATIONAL_UAT,processing:processingPanel});}if(!c)return empty('Select a customer','Search for a contact, or open this widget from a CRM Contact, Membership, Insurance Policy or Accreditation record.');const profiles=allFor(M.PROFILE),deals=allFor(M.DEAL),policies=allFor(M.POLICY),apps=allFor(M.ACC);const current=profiles.find(p=>p.Current_Membership_Status==='Current')||profiles[0];const risky=deals.filter(d=>d.Banned_From_Membership||d.Banned_From_Insurance||d.Has_Insurance_Issue);return`${contextBar()}${risky.length?'<div class="risk-banner"><strong>Customer restrictions or insurance issues are recorded.</strong> Review the relevant Membership transaction before proceeding.</div>':''}<div class="stats">${stat('Member profile',current?current.Current_Member_Type:'Not found',current?current.Current_Membership_Status:'No member profile linked')}${stat('Insurance policies',policies.length,'Across linked policy records')}${stat('Accreditation applications',apps.length,'Across the applicant contact')}</div>${crmActionBar('Contacts',c.id)}${panel('Customer details','Contact record',kvs(M.CONTACT,c))}${nativeRelatedPanel()}<div class="columns">${listPanel(M.PROFILE,profiles)}${listPanel(M.POLICY,policies)}</div><div class="columns">${listPanel(M.DEAL,deals)}${listPanel(M.ACC,apps)}</div>${allFor(M.ACCOUNT).length?listPanel(M.ACCOUNT,allFor(M.ACCOUNT)):''}`;}
+  function contextCard(){const c=state.contact;if(c&&window.BGCRM12){window.BGCRM12.prime(M.CONTACT,ZOHO.CRM,render);return contextBar()+customerProfileSnapshot()+(window.BGR2Sections?window.BGR2Sections.shellHtml(c.id):'')+window.BGCRM12.detailPage(M.CONTACT,c,{crm:ZOHO.CRM,rerender:render,title:rowTitle,summary:recordSummary,actions:crmActionBar,editableFields:operationalFieldEditors,operationalUat:OPERATIONAL_UAT,processing:processingPanel});}if(!c)return empty('Select a customer','Search for a contact, or open this widget from a CRM Contact, Membership, Insurance Policy or Accreditation record.');const profiles=allFor(M.PROFILE),deals=allFor(M.DEAL),policies=allFor(M.POLICY),apps=allFor(M.ACC);const current=profiles.find(p=>p.Current_Membership_Status==='Current')||profiles[0];const risky=deals.filter(d=>d.Banned_From_Membership||d.Banned_From_Insurance||d.Has_Insurance_Issue);return`${contextBar()}${risky.length?'<div class="risk-banner"><strong>Customer restrictions or insurance issues are recorded.</strong> Review the relevant Membership transaction before proceeding.</div>':''}<div class="stats">${stat('Member profile',current?current.Current_Member_Type:'Not found',current?current.Current_Membership_Status:'No member profile linked')}${stat('Insurance policies',policies.length,'Across linked policy records')}${stat('Accreditation applications',apps.length,'Across the applicant contact')}</div>${crmActionBar('Contacts',c.id)}${panel('Customer details','Contact record',kvs(M.CONTACT,c))}${nativeRelatedPanel()}<div class="columns">${listPanel(M.PROFILE,profiles)}${listPanel(M.POLICY,policies)}</div><div class="columns">${listPanel(M.DEAL,deals)}${listPanel(M.ACC,apps)}</div>${allFor(M.ACCOUNT).length?listPanel(M.ACCOUNT,allFor(M.ACCOUNT)):''}`;}
   function accountCard(){const a=state.focus?.record;if(a&&window.BGCRM12){window.BGCRM12.prime(M.ACCOUNT,ZOHO.CRM,render);return window.BGCRM12.detailPage(M.ACCOUNT,a,{crm:ZOHO.CRM,rerender:render,title:rowTitle,summary:recordSummary,actions:crmActionBar,editableFields:operationalFieldEditors,operationalUat:OPERATIONAL_UAT,processing:processingPanel});}if(!a||state.focus.entity!==M.ACCOUNT)return noContact();return `<div class="context-strip"><div><small>ORGANISATION</small><strong>${esc(rowTitle(M.ACCOUNT,a))}</strong><small>${esc(a.Email_Address||a.Phone||'Organisation record')}</small></div><div class="action-bar"><button class="button tiny secondary" data-action="open" data-entity="Accounts" data-id="${esc(a.id)}">${icon('arrow-up-right')} Open in CRM</button></div></div>${crmActionBar('Accounts',a.id)}${panel('Organisation details','Organisation',kvs(M.ACCOUNT,a))}${nativeRelatedPanel()}<h3 class="section-title">Related records</h3><div class="columns">${listPanel(M.CONTACT,allFor(M.CONTACT))}${listPanel(M.CENTRE,allFor(M.CENTRE))}</div><div class="columns">${listPanel(M.ACC,allFor(M.ACC))}${listPanel(M.POLICY,allFor(M.POLICY))}</div>`}
   function noContact(){return panel('Find a record','Search for a customer or application',empty('Nothing selected','Search for a customer above, or open a record from the application lists.'));}
   function focusPanel(entity,r){if(window.BGCRM12){window.BGCRM12.prime(entity,ZOHO.CRM,render);return window.BGCRM12.detailPage(entity,r,{crm:ZOHO.CRM,rerender:render,title:rowTitle,summary:recordSummary,actions:crmActionBar,processing:processingPanel});}const fields=FIELDS[entity];if(!fields)return'';const statuses=rowStatus(entity,r);return `<div class="detail-intro"><div><small>${esc(META[entity]?.title||entity)}</small><h2>${esc(rowTitle(entity,r))}</h2><p>${esc(recordSummary(entity,r))}</p></div><div class="detail-statuses">${statuses.map(x=>`<div><small>${esc(x.key.replaceAll('_',' '))}</small>${x.value?badge(x.label):'<span class="status-missing">Not recorded</span>'}</div>`).join('')}</div></div>${reviewKind(entity)?'':crmActionBar(entity,r.id)}${detailSections(entity,r)}${nativeRelatedPanel()}`;}
@@ -1142,16 +1143,52 @@
   }
   function sortTasks(rows){return rows.sort((a,b)=>String(a.Due_Date||'9999').localeCompare(String(b.Due_Date||'9999')));}
   if(typeof window!=='undefined')window.BGConfirmDialog=confirmDialog;
+  // Watches a staff payment link until it is paid (GET /staff/payment-status, action payment_status). Stops when the journey is reset or its answers change.
+  async function startPaymentPoll(j){
+    const R=window.BGR2Review;j.payPollCancel=false;j.payPollError=false;
+    const result=await R.pollPayment({
+      call:(a,b)=>window.BGStaffApi.call(a,b),link:j.paymentLink,
+      wait:ms=>new Promise(r=>setTimeout(r,ms)),
+      onUpdate:u=>{j.payPollError=Boolean(u.error);if(state.journey===j&&state.view==='create')render();},
+      cancelled:()=>j.payPollCancel||state.journey!==j,
+    });
+    if(result.paid&&state.journey===j){
+      j.paid=true;render();setNotice('Payment received.','success');
+      await confirmDialog(R.RECORDING.after);
+      try{const b=document.querySelector('[data-action="journey-refresh-payment"]');if(b)b.click();}catch(_){/* the status is shown when refreshed by hand */}
+    }
+  }
+  // Leaving a tab with a journey that has unsaved answers saves it to the shared CRM draft first, so a reload or a closed tab does not lose it.
+  function autosaveJourney(){
+    const j=state.journey;if(!j||!j.contact?.id||!j.kind||j.step<0||j.draftsBusy)return false;
+    if(!window.BGR2Shell||!window.BGR2Shell.journeyDirty(j))return false;
+    const b=document.querySelector('[data-action="journey-save"]');if(!b)return false;
+    b.click();setNotice('Saving the application as a CRM draft…','info');return true;
+  }
+  // A payment link for something other than the application in progress (for example a customer's accreditation): the same pop-ups and polling.
+  async function startStaffLink(o){
+    const R=window.BGR2Review;if(!window.BGStaffApi||!R)return;
+    if(!await confirmDialog(R.RECORDING.before))return;
+    try{
+      setNotice('Making the payment link…','info');
+      const r=await withTimeout(window.BGStaffApi.call('payment_link',o.body?{...o.body,contactId:String(o.contactId)}:{contactId:String(o.contactId),service:o.service,recordId:String(o.recordId)}),60000,'The payment service did not answer in time. Try again.');
+      if(r?.alreadyPaid){setNotice('This has already been paid.','success');return;}
+      if(!/^https:\/\/checkout\.stripe\.com\//.test(r?.checkoutUrl||''))throw Error('The payment service did not return a valid payment link.');
+      try{await navigator.clipboard.writeText(r.checkoutUrl);setNotice('Payment link copied. Send it to the customer. Waiting for them to pay…','success');}catch(_){setNotice('Payment link: '+r.checkoutUrl,'success');}
+      const out=await R.pollPayment({call:(a,b)=>window.BGStaffApi.call(a,b),link:r.checkoutUrl,wait:ms=>new Promise(x=>setTimeout(x,ms))});
+      if(out.paid){setNotice('Payment received.','success');await confirmDialog(R.RECORDING.after);}
+    }catch(e){setNotice(String(e.message||e),'error');}
+  }
   function confirmDialog(o){
     return new Promise(resolve=>{
       const d=document.createElement('dialog');d.className='bg-leave-dialog';d.setAttribute('aria-labelledby','bgConfirmTitle');
-      d.innerHTML='<form method="dialog"><h2 id="bgConfirmTitle">'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p><div class="bg-leave-actions"><button type="button" class="button secondary" data-leave="no">'+esc(o.no)+'</button><button type="button" class="button" data-leave="yes">'+esc(o.yes)+'</button></div></form>';
+      d.innerHTML='<form method="dialog"><h2 id="bgConfirmTitle">'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p><div class="bg-leave-actions">'+(o.no?'<button type="button" class="button secondary" data-leave="no">'+esc(o.no)+'</button>':'')+'<button type="button" class="button primary" data-leave="yes">'+esc(o.yes)+'</button></div></form>';
       const done=v=>{try{d.close();}catch(_){}d.remove();resolve(v);};
       d.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-leave]');if(b)done(b.dataset.leave==='yes');});
       d.addEventListener('cancel',e=>{e.preventDefault();done(false);});
       document.body.appendChild(d);
       if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','');
-      const first=d.querySelector('[data-leave="no"]');if(first&&first.focus)first.focus();
+      const first=d.querySelector('[data-leave="no"]')||d.querySelector('[data-leave="yes"]');if(first&&first.focus)first.focus();
     });
   }
   function withTimeout(promise,ms,message){let t;return Promise.race([promise,new Promise((_,rej)=>{t=setTimeout(()=>rej(Error(message)),ms);})]).finally(()=>clearTimeout(t));}
@@ -1213,12 +1250,13 @@
     else{
       const pg=pageItems('tasks',t.rows,15);resolveTaskNames(pg.rows);
       const info=t.rows.map(r=>taskDueInfo(r.Due_Date)),late=info.filter(x=>x.cls==='danger').length,today=info.filter(x=>x.cls==='warning').length;
-      desc=`${t.rows.length} open ${t.rows.length===1?'task':'tasks'} assigned to ${who}${late?` · ${late} overdue`:''}${today?` · ${today} due today`:''}`;
+      desc=`${window.BGR2Lists?window.BGR2Lists.countText(t.rows.length,t.more):t.rows.length} open ${t.rows.length===1&&!t.more?'task':'tasks'} assigned to ${who}${late?` · ${late} overdue`:''}${today?` · ${today} due today`:''}`;
       body='<div class="v12-table-wrap"><table class="v12-table"><thead><tr><th scope="col">Task</th><th scope="col">Related to</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Due</th><th scope="col" class="v12-action-cell">Action</th></tr></thead><tbody>'+
-        pg.rows.map(r=>{
+        (window.BGR2Lists?window.BGR2Lists.groupTasks(pg.rows,r=>taskDueInfo(r.Due_Date)):pg.rows.map(r=>({row:r,first:false}))).map(({row:r,group,first})=>{
+          const grp=first&&group?`<tr class="r2-task-group"><th colspan="6" scope="colgroup">${esc(group)}</th></tr>`:'';
           const rel=taskRelated(r),d=taskDueInfo(r.Due_Date),st=String(r.Status||'').toLowerCase(),pr=String(r.Priority||'');
           const rname=rel?(rel.name||t.names[taskRelKey(rel)]||'Loading…'):'';const relCell=rel?(ALL_ENTITIES.has(rel.entity)?`<button class="v12-link" data-action="select" data-entity="${esc(rel.entity)}" data-id="${esc(rel.id)}">${esc(rname)}</button>`:esc(rname||'Related record')):'—';
-          return `<tr><td data-label="Task"><button class="v12-link v12-cell-link" data-action="task-open" data-id="${esc(r.id)}">${esc(r.Subject||'Untitled task')}</button></td><td data-label="Related to">${relCell}</td><td data-label="Status"><span class="bg-state bg-state-${tone[st]||'neutral'}">${esc(r.Status||'Not recorded')}</span></td><td data-label="Priority">${pr?`<span class="bg-state bg-state-${/high/i.test(pr)?'danger':'neutral'}">${esc(pr)}</span>`:'—'}</td><td class="bg-task-due" data-label="Due">${esc(d.text)}${d.label?` <span class="bg-state bg-state-${d.cls||'neutral'}">${esc(d.label)}</span>`:''}</td><td class="v12-action-cell"><button class="v12-link" data-action="task-open" data-id="${esc(r.id)}">Open</button></td></tr>`;
+          return grp+`<tr><td data-label="Task"><button class="v12-link v12-cell-link" data-action="task-open" data-id="${esc(r.id)}">${esc(r.Subject||'Untitled task')}</button></td><td data-label="Related to">${relCell}</td><td data-label="Status"><span class="bg-state bg-state-${tone[st]||'neutral'}">${esc(r.Status||'Not recorded')}</span></td><td data-label="Priority">${pr?`<span class="bg-state bg-state-${/high/i.test(pr)?'danger':'neutral'}">${esc(pr)}</span>`:'—'}</td><td class="bg-task-due" data-label="Due">${esc(d.text)}${d.label?` <span class="bg-state bg-state-${d.cls||'neutral'}">${esc(d.label)}</span>`:''}</td><td class="v12-action-cell"><button class="v12-link" data-action="task-open" data-id="${esc(r.id)}">Open</button></td></tr>`;
         }).join('')+'</tbody></table></div>'+pg.controls+(t.more?'<p class="v12-muted">Showing the first 200 open tasks. Open the Tasks tab in CRM to see the rest.</p>':'');
     }
     return panel('My open tasks',desc,body,refresh);
@@ -1229,7 +1267,7 @@
     if(next==='tasks'){state.focus=null;state.focusEntityView=null;state.contact=null;return loadTasks();}
     if(next==='overview'){state.focus=null;state.focusEntityView=null;state.contact=null;state.browseKind='customers';state.browseSearch=state.browseSearchByKind.customers||'';const data=browseData('customers');if(!data.loaded)return loadBrowse('customers');render();return;}
     if(next==='queue'){const d=browseData(state.queueKind);if(!d.loaded)return loadQueue(state.queueKind);render();return;}
-    if(BROWSE_MODULE[next]){state.focus=null;state.focusEntityView=null;state.browseKind=next;state.browseSearch=state.browseSearchByKind[next]||'';state.browseFilter='all';const d=browseData(next);if(!d.loaded)return loadBrowse(next);render();return;}
+    if(BROWSE_MODULE[next]){state.focus=null;state.focusEntityView=null;state.browseKind=next;state.browseSearch=state.browseSearchByKind[next]||'';state.browseFilter=window.BGR2Lists?window.BGR2Lists.savedFilter(safeStore(),next,'all'):'all';const d=browseData(next);if(!d.loaded)return loadBrowse(next);render();return;}
     render();
   }
   function confirmLeaveForEdit(){
@@ -1255,14 +1293,14 @@
     if(el.dataset.queue){state.browseFilter='attention';state.browseSearch='';return loadQueue(el.dataset.queue);}
     const action=el.dataset.action,entity=el.dataset.entity,id=el.dataset.id;
     if(isExcludedAction(action)){setNotice('Preview only. This screen shows how it will look. Nothing is sent, quoted or changed yet.','info');return;}
-    if(action==='browse'){state.view=el.dataset.kind;state.focus=null;state.focusEntityView=null;state.browseKind=el.dataset.kind;state.browseFilter='all';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';const d=browseData(state.browseKind);if(!d.loaded)await loadBrowse(state.browseKind);else render();}
+    if(action==='browse'){state.view=el.dataset.kind;state.focus=null;state.focusEntityView=null;state.browseKind=el.dataset.kind;state.browseFilter=window.BGR2Lists?window.BGR2Lists.savedFilter(safeStore(),el.dataset.kind,'all'):'all';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';const d=browseData(state.browseKind);if(!d.loaded)await loadBrowse(state.browseKind);else render();}
     else if(action==='launchqueue'){state.view='queue';await loadQueue(el.dataset.kind||'insurance');}
     else if(action==='browse-refresh')await loadBrowse(el.dataset.kind,{reset:true});
     else if(action==='load-browse-more')await loadBrowse(el.dataset.kind);
      else if(action==='browse-search-crm')await searchBrowse(el.dataset.kind);
      else if(action==='browse-search-more')await searchBrowse(el.dataset.kind,{more:true});
      else if(action==='browse-clear-crm'){const d=browseData(el.dataset.kind);d.serverActive=false;d.serverRows=[];d.serverHasMore=false;state.browseSearch='';state.pages['browse:'+el.dataset.kind]=1;render();}
-    else if(action==='browse-filter'){state.browseFilter=el.dataset.filter==='attention'?'attention':'all';state.pages['browse:'+state.browseKind]=1;render();}
+    else if(action==='browse-filter'){state.browseFilter=el.dataset.filter==='attention'?'attention':'all';if(window.BGR2Lists)window.BGR2Lists.saveFilter(safeStore(),state.browseKind,state.browseFilter);state.pages['browse:'+state.browseKind]=1;render();}
     else if(action==='back-to-list'){state.history=[];state.focus=null;state.focusEntityView=null;state.view=el.dataset.kind==='customers'?'overview':el.dataset.kind||'insurance';state.browseKind=el.dataset.kind||'customers';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';state.contact=state.view==='overview'?null:state.contact;render();}
     else if(action==='coming-soon'||action==='journey-start'){state.view='create';initJourney(el.dataset.kind);render();}
     else if(action==='journey-type'){if(el.dataset.kind==='insurance'){setNotice('New customers use the combined Membership and Insurance journey.','error');return;}state.journey.kind=el.dataset.kind;state.journey.step=-1;state.journey.answers={};render();if(el.dataset.kind==='accreditation'&&window.BGJourney12)window.BGJourney12.loadCourses(ZOHO.CRM,render).catch(e=>setNotice('Course catalogue could not load: '+String(e.message||e),'error'));}
@@ -1312,7 +1350,7 @@
       try{
         const out=await window.BGStaffApi.call('drafts_get',{contactId:String(j.contact.id),service,id});
         const d=out?.draft;if(!d?.answers)throw Error('The draft response cannot be restored.');
-        j.kind=['combined','membership'].includes(d.service)?'membership':d.service;j.answers=window.BGJourney12.restoreAnswers(d);j.customerAccepted=false;j.liveQuote=null;j.lastQuoteInputs=null;
+        j.kind=['combined','membership'].includes(d.service)?'membership':d.service;j.answers=window.BGJourney12.restoreAnswers(d);j.savedFingerprint=JSON.stringify(j.answers||{});j.customerAccepted=false;j.liveQuote=null;j.lastQuoteInputs=null;
         j.step=d.answers?.membership?.f?0:Math.max(0,Math.min(Number(d.step)||0,window.BGJourney12.config(j.kind,j.answers).length));j.remote={id:String(d.id),service:d.service,journeyId:d.journeyId,revision:d.revision};
       }catch(e){j.draftsError=String(e.message||e);}
       finally{j.draftsBusy=false;render();}
@@ -1355,25 +1393,28 @@
         const out=await window.BGStaffApi.call(j.remote?'drafts_update':'drafts_save',request);
         const d=out?.draft;if(!d?.id||!d?.revision)throw Error('Draft save was not confirmed by the server.');
         j.remote={id:String(d.id),service:d.service||service,journeyId:d.journeyId||request.journeyId,revision:d.revision};
-        j.draftsMessage='CRM draft saved. The customer can continue this application in the Portal.';
+        j.draftsMessage='CRM draft saved. The customer can continue this application in the Portal.';j.savedFingerprint=JSON.stringify(j.answers||{});
       }catch(e){j.draftsError=String(e.message||e);}
       finally{j.draftsBusy=false;render();}
     }
     else if(action==='journey-payment'){
-      const j=state.journey;if(!j?.contact?.id||!j.liveQuote||j.paymentBusy)return;
-      if(j.discountedQuote){j.paymentError='Discounted quotations cannot be converted into staff payment links. Obtain a new undiscounted quote.';render();return;}
-      j.customerAccepted=Boolean(document.getElementById('staff-customer-accepted')?.checked);if(!j.customerAccepted){j.paymentError='Confirm the customer has explicitly accepted the Code of Ethics and terms.';render();return;}
-      if(window.BGStaffAddons?.quoteInputs){const discounts=window.BGStaffAddons.quoteInputs();if(discounts.voucherCode||discounts.waivers?.length){j.paymentError='Discounted payment links are not supported. Remove all vouchers and waivers, then obtain a fresh quote.';render();return;}}
-      if(!await confirmDialog({title:'Create a payment link?',body:'This creates a secure payment link for this customer and the current application. Share it with the customer, or open it to take payment for them.',yes:'Create link',no:'Not yet'}))return;
-      j.paymentBusy=true;j.paymentError='';render();
+      const j=state.journey;if(!j?.contact?.id||j.paymentBusy)return;
+      const R=window.BGR2Review;let fp='';try{fp=JSON.stringify(window.BGJourney12.apiRequest(j));}catch(_){/* the request builder says what is missing */}
+      const lock=R.linkLock(j,fp);
+      if(lock.locked&&!lock.retry){j.paymentError=lock.reason;j.lockShake=true;render();setTimeout(()=>{if(state.journey===j){j.lockShake=false;render();}},650);return;}
+      if(!await confirmDialog(R.RECORDING.before))return;
+      j.paymentBusy=true;j.paymentError='';j.lockShake=false;render();
       try{
-        const body={...window.BGJourney12.apiRequest(j),accepted:'yes'};
-        if(j.lastQuoteInputs&&JSON.stringify(window.BGJourney12.apiRequest(j))!==j.lastQuoteInputs)throw Error('Answers changed after quotation. Calculate a fresh quote before generating a link.');
+        const body=R.linkRequest(window.BGJourney12.apiRequest(j),{...j.answers,referralPolicyId:j.referralPolicyId||''});
         const response=await withTimeout(window.BGStaffApi.call('payment_link',body),60000,'The payment service did not answer in time. Try again.');
         if(response?.alreadyPaid){j.paymentAlreadyPaid=true;j.paymentLink='';}
-        else if(/^https:\/\/checkout\.stripe\.com\//.test(response?.checkoutUrl||''))j.paymentLink=response.checkoutUrl;
+        else if(/^https:\/\/checkout\.stripe\.com\//.test(response?.checkoutUrl||'')){j.paymentLink=response.checkoutUrl;j.referralLock='';startPaymentPoll(j);}
         else throw Error('The payment service did not return a valid payment link.');
-      }catch(e){j.paymentError=String(e.message||e);}
+      }catch(e){
+        if(e&&e.details&&e.details.reference)j.referralPolicyId=String(e.details.reference);
+        if(e&&e.code==='REFERRAL_NOT_CLEARED'||e&&e.code==='REFERRAL_REQUIRED'){j.referralLock=String(e.message||'A referral must be cleared by a manager first.');j.lockShake=true;setTimeout(()=>{if(state.journey===j){j.lockShake=false;render();}},650);}
+        j.paymentError=String(e.message||e);
+      }
       finally{j.paymentBusy=false;render();}
     }
     else if(action==='journey-refresh-payment'){
@@ -1395,7 +1436,7 @@
     else if(action==='journey-quote'){
       const j=state.journey;
       if(!j?.contact?.id||!j.kind||j.quotePending)return;
-      j.quotePending=true;j.quoteError='';j.liveQuote=null;render();
+      j.quotePending=true;j.quoteError='';j.liveQuote=null;j.referralLock='';j.paid=false;render();
       try{
         if(!window.BGStaffApi?.call)throw Error('The pricing connection is not available. Refresh the Staff Workspace and try again.');
         const kind=j.kind;
@@ -1447,7 +1488,7 @@
   function demoFind(){throw Error('Demo data is disabled');}
   function demoQueue(){throw Error('Demo data is disabled');}
   function demoSearch(){throw Error('Demo data is disabled');}
-  if(typeof window!=='undefined')window.BGR2Host={state,select,render,go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
-  if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{init();try{if(window.BGR2Shell&&window.BGR2Host){const r=window.BGR2Shell.init(window.BGR2Host);window.BGR2Host.opened=r.opened;window.BGR2Host.afterRender=()=>{r.paint();if(window.BGR2Shell.typeFilter)window.BGR2Shell.typeFilter(window.BGR2Host)};}}catch(_){/* the tab strip is an extra: the workspace still runs without it */}});
+  if(typeof window!=='undefined')window.BGR2Host={state,select,render,confirm:confirmDialog,startLink:(o)=>startStaffLink(o),autosave:()=>autosaveJourney(),toast:(m)=>setNotice(m,'error'),go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
+  if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{init();try{if(window.BGR2Shell&&window.BGR2Host){const r=window.BGR2Shell.init(window.BGR2Host);if(window.BGR2Sections){const sc=window.BGR2Sections.init(window.BGR2Host);window.BGR2Sections._mount=sc.mount;}window.BGR2Host.opened=r.opened;window.BGR2Host.afterRender=()=>{r.paint();if(window.BGR2Sections&&window.BGR2Sections._mount)window.BGR2Sections._mount();if(window.BGR2Shell.typeFilter)window.BGR2Shell.typeFilter(window.BGR2Host)};}}catch(_){/* the tab strip is an extra: the workspace still runs without it */}});
   if(typeof module!=='undefined'&&module.exports)module.exports={icon,membershipHubHtml,uiTone,workdriveLinkOf,sortTasks,openTasksQuery,taskDueInfo,taskRelated,isExcludedAction,customViewQuery,pageItems,SIZES,esc,asRows,matchContext,isQueueItem,refId,queryCriterion,statusClass,contactLookup,reviewKind,reviewSignals,insuranceBlocks,uatEditable,REVIEW_GROUPS,DEMO_RECORDS,M};
 })();

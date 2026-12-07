@@ -202,15 +202,20 @@
     if(k==='Note_Content'&&typeof v==='string'&&v.length>160)return safe(v.slice(0,160).trim())+'…';
     return statusMarkup(k,v);
   }
+  const sortState=new Map();
+  let lastRerender=null;
   function tableRows(entity,rows,ctx){
     const meta=fieldMap(entity);
     const requested=Array.isArray(ctx?.columns)?ctx.columns.filter(x=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(x)):[];
-    const preferred=requested.length?requested:(tableColumns[entity]||['Name','Status','Owner','Modified_Time']);
+    const preferred=requested.length?requested:(tableColumns[entity]||(global.BGR2Lists&&global.BGR2Lists.RELATED_COLUMNS[entity])||['Name','Status','Owner','Modified_Time']);
     let columns=preferred.filter(x=>rows.some(r=>r[x]!==undefined)&&(meta.size===0||meta.has(x)));
     if(!columns.length&&rows.length)columns=Object.keys(rows[0]).filter(k=>k!=='id'&&!k.startsWith('$')&&(meta.size===0||meta.has(k))).slice(0,6);
     if(!columns.length)columns=['Name'];
     const labels=columns.map(k=>meta.get(k)?.field_label||pretty(k));
-    const headings=labels.map(l=>'<th scope="col">'+safe(l)+'</th>').join('');
+    // A heading sorts the rows that are loaded (ascending, descending, then the CRM's order); the sort is remembered per module.
+    const sort=sortState.get(entity);
+    if(sort&&columns.includes(sort.col)&&global.BGR2Lists)rows=global.BGR2Lists.sortRows(rows,sort.col,sort.dir);
+    const headings=labels.map((l,i)=>'<th scope="col"'+(sort&&sort.col===columns[i]?' aria-sort="'+(sort.dir==='asc'?'ascending':'descending')+'"':'')+'>'+(ctx&&ctx.sortable===false?safe(l):'<button type="button" class="r2-sort" data-r2-sort="'+safe(columns[i])+'" data-r2-entity="'+safe(entity)+'">'+safe(l)+(sort&&sort.col===columns[i]?(sort.dir==='asc'?' &#9650;':' &#9660;'):'')+'</button>')+'</th>').join('');
     return '<div class="v12-table-wrap"><table class="v12-table"><thead><tr>'+headings+(navigable.has(entity)?'<th scope="col" class="v12-action-cell">Action</th>':'')+'</tr></thead><tbody>'+
       rows.map(r=>'<tr>'+columns.map((k,i)=>'<td data-label="'+safe(labels[i])+'">'+(i===0&&navigable.has(entity)?'<button class="v12-link v12-cell-link" data-action="select" data-entity="'+safe(entity)+'" data-id="'+safe(r.id)+'">'+cellMarkup(k,r[k])+'</button>':cellMarkup(k,r[k]))+'</td>').join('')+
       (navigable.has(entity)?'<td class="v12-action-cell"><button class="v12-link" data-action="select" data-entity="'+safe(entity)+'" data-id="'+safe(r.id)+'">Open</button></td>':'')+'</tr>').join('')+
@@ -220,12 +225,13 @@
     const key=relationKey(entity,record.id,name),item=relatedCache.get(key);
     if(!item){loadRelation(entity,record.id,name,api,rerender);return '<p class="v12-muted" role="status">Loading CRM related records…</p>';}
     if(item.loading&&!item.pages.has(item.page||1))return '<p class="v12-muted" role="status">Loading related records…</p>';
+    lastRerender=rerender;
     const rows=item.pages.get(item.page||1)||[];const hasNext=item.pages.has((item.page||1)+1)||item.moreByPage?.get(item.page||1)===true;
     const rel=relationList(entity).find(x=>x.id===name),mod=rel?.mod;
     const guess={'Insurance_Extensions':'Insurance_Extension','Training_Centre_Course_Offering':'TC_Course_Offering','Tutor_Relationship':'Tutor_Relationships','Membership_Extension1':'Membership_Extension'}[name];
     const linkedModule=mod||guess||name;
-    const body=rows.length?tableRows(linkedModule,rows):'<p class="v12-muted">'+(item.error?'The related list could not be retrieved.':'No linked records were returned.')+'</p>';
-    return '<div class="v12-related-head"><div><h3>'+safe(rel?.label||pretty(name))+'</h3><p>'+rows.length+' records on page '+(item.page||1)+(hasNext?' · More available':'')+'</p></div><button class="button secondary" data-action="v12-rel-refresh" data-list="'+safe(name)+'">Refresh</button></div>'+
+    const body=rows.length?tableRows(linkedModule,rows):'<p class="v12-muted">'+(item.error?'The related list could not be retrieved.':(window.BGR2Lists?window.BGR2Lists.emptyText(rel?.label||pretty(name),entity):'No linked records were returned.'))+'</p>';
+    return '<div class="v12-related-head"><div><h3>'+safe(rel?.label||pretty(name))+'</h3><p>'+(global.BGR2Lists?global.BGR2Lists.pageCountText(rows.length,item.page||1,hasNext):rows.length+' records on page '+(item.page||1)+(hasNext?' · More available':''))+'</p></div><button class="button secondary" data-action="v12-rel-refresh" data-list="'+safe(name)+'">Refresh</button></div>'+
        (item.error?'<div class="v12-warning" role="alert">'+safe(item.error)+' <span>Use Open in CRM if needed.</span></div>':'')+
        body+
        '<div class="v12-pager"><button class="button secondary" data-action="v12-rel-page" data-list="'+safe(name)+'" data-page="'+((item.page||1)-1)+'" '+((item.page||1)===1?'disabled':'')+'>Previous</button><span>Page '+(item.page||1)+'</span><button class="button secondary" data-action="v12-rel-page" data-list="'+safe(name)+'" data-page="'+((item.page||1)+1)+'" '+(!hasNext?'disabled':'')+'>Next</button></div>';
@@ -432,5 +438,13 @@ if(selection==='overview'&&['Deals','Membership'].includes(entity))main=membersh
     }
     return false;
   }
+  // Pressing a column heading sorts that list (the loaded rows), and a second press reverses it.
+  if(typeof document!=='undefined')document.addEventListener('click',ev=>{
+    const b=ev.target.closest&&ev.target.closest('[data-r2-sort]');
+    if(!b||!global.BGR2Lists)return;
+    const entity=b.dataset.r2Entity,next=global.BGR2Lists.nextSort(sortState.get(entity),b.dataset.r2Sort);
+    if(next)sortState.set(entity,next);else sortState.delete(entity);
+    if(lastRerender)lastRerender();
+  });
   global.BGCRM12={emailRows,timelineEvents,timelineBody,prime,detailPage,tableRows,action,getFocusedRecord:()=>focusedRecord,metadata:entity=>metaCache.get(entity)||null,relationList,format};
 })(window);

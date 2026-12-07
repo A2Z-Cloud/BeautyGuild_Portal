@@ -77,3 +77,15 @@ button.r2-step.done:hover{background:#f9d3e3;transform:translateY(-1px)}
 .r2-toast{position:fixed;right:18px;bottom:18px;z-index:60;max-width:320px;padding:10px 14px;border-radius:10px;background:#3f2a52;color:#fff;font-size:12px;box-shadow:0 8px 24px rgba(40,20,60,.3);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
 .r2-toast.is-on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.button,.r2-tab,.r2-progress span,.r2-toast,.shell{transition:none}}
+/* Phase G: external-link mark, sortable headings, sticky first and action columns, sidebar highlight */
+.r2-ext{display:inline-flex;margin-left:6px;opacity:.7;vertical-align:-1px}
+.r2-sort{border:0;background:none;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;padding:0;text-align:left}
+.r2-sort:hover{color:var(--r2-pink)}
+.v12-table-wrap{overflow:auto;max-width:100%}
+.v12-table th:first-child,.v12-table td:first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #eee5eb}
+.v12-table th:first-child{background:#f7f3f6;z-index:3}
+.v12-table th.v12-action-cell,.v12-table td.v12-action-cell{position:sticky;right:0;z-index:2;background:#fff;box-shadow:-1px 0 0 #eee5eb}
+.v12-table th.v12-action-cell{background:#f7f3f6;z-index:3}
+.v12-side-link.active{background:var(--r2-pink-soft)!important;color:var(--r2-pink)!important;font-weight:700;box-shadow:inset 3px 0 0 var(--r2-pink);padding-left:12px!important}
+.v12-side-link{display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media (max-width:800px){.v12-table th:first-child,.v12-table td:first-child,.v12-table th.v12-action-cell,.v12-table td.v12-action-cell{position:static;box-shadow:none}}

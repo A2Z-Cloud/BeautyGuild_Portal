@@ -18,8 +18,8 @@ function action(entity,record){
 function journeyPanel(kind){
  if(kind!=='membership')return '';
  return '<section class="staff-addon-panel"><h3>Staff voucher and waiver</h3>'+discountFields()+
- note('Codes and waivers are only applied once the Portal has quoted them. Bespoke voucher redemption is not available yet.')+
- '<button class="button secondary" type="button" data-staff-addon="validate-discount">Validate inputs</button><output id="staff-discount-outcome" aria-live="polite"></output></section>';
+ note('Codes and waivers are only applied once the Portal has quoted them. Check these entries only confirms the boxes above are filled in correctly; it does not contact the Portal. Press Recalculate quote to apply them. A quote with a discount cannot be turned into a payment link yet.')+
+ '<button class="button secondary" type="button" data-staff-addon="validate-discount">Check these entries</button><output id="staff-discount-outcome" aria-live="polite"></output></section>';
 }
 function discountFields(){
  return field('staff-code','Referral or voucher code','data-staff-field="code" value="'+esc(state.code)+'" placeholder="Enter code"')+

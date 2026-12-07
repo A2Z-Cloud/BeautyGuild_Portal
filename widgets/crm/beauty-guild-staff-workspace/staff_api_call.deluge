@@ -1,0 +1,531 @@
+string standalone.staff_api_call(String action,String body,String params)
+{
+result = Map();
+method = "";
+route = "";
+path_names = "";
+query_specs = "";
+// Only approved named actions can be forwarded. Each action is one fixed method and route. A route may hold :names that are filled from params
+// (path_names says which, and each is checked below). query_specs lists the query fields as name:type, with a trailing ? when the field is optional.
+if(action == "ping")
+{
+	method = "GET";
+	route = "/staff/ping";
+}
+else if(action == "me")
+{
+	method = "GET";
+	route = "/staff/me";
+}
+else if(action == "quote")
+{
+	method = "POST";
+	route = "/staff/quote";
+}
+else if(action == "save_revision")
+{
+	method = "POST";
+	route = "/staff/insurance-change/revision";
+}
+else if(action == "payment_link")
+{
+	method = "POST";
+	route = "/staff/payment-link";
+}
+else if(action == "membership_options")
+{
+	method = "GET";
+	route = "/staff/membership-options";
+	query_specs = "contactId:id,recordId:id";
+}
+else if(action == "cover")
+{
+	method = "GET";
+	route = "/staff/cover";
+	query_specs = "contactId:id,recordId:id";
+}
+else if(action == "drafts_save")
+{
+	method = "POST";
+	route = "/staff/drafts";
+}
+else if(action == "drafts_list")
+{
+	method = "GET";
+	route = "/staff/drafts";
+	query_specs = "contactId:id";
+}
+else if(action == "drafts_get")
+{
+	method = "GET";
+	route = "/staff/drafts";
+	path_names = "service,id";
+	query_specs = "contactId:id";
+}
+else if(action == "drafts_update")
+{
+	method = "PUT";
+	route = "/staff/drafts";
+	path_names = "service,id";
+}
+else if(action == "drafts_discard")
+{
+	method = "DELETE";
+	route = "/staff/drafts";
+	path_names = "service,id";
+	query_specs = "contactId:id";
+}
+else if(action == "accreditation_submit")
+{
+	method = "POST";
+	route = "/staff/drafts/accreditation/submit";
+}
+else if(action == "cancellation_quote")
+{
+	method = "POST";
+	route = "/staff/cancellation/quote";
+}
+else if(action == "cancellation_confirm")
+{
+	method = "POST";
+	route = "/staff/cancellation";
+}
+else if(action == "cancellation_retry")
+{
+	method = "POST";
+	route = "/staff/cancellation/retry";
+}
+else if(action == "renewal_rate")
+{
+	// A5: the nightly renewal re-rate (auto-renewals-spec.md section 8, PR 204). Read only: the CRM stores the price.
+	method = "POST";
+	route = "/staff/renewal/rate";
+}
+else if(action == "payment_status")
+{
+	// Round 2 phase B (PR 219): is a payment link paid. The widget sends the Stripe session id taken from the link.
+	method = "GET";
+	route = "/staff/payment-status";
+	query_specs = "sessionId:session";
+}
+else if(action == "address_find")
+{
+	// Round 2 (portal PR 237): address lookup.
+	method = "GET";
+	route = "/staff/address/find";
+	query_specs = "text:text,container:ref?";
+}
+else if(action == "address_retrieve")
+{
+	// Round 2 (portal PR 237): address lookup.
+	method = "GET";
+	route = "/staff/address/retrieve";
+	query_specs = "id:ref";
+}
+else if(action == "contact_profile")
+{
+	// Round 2 phase D (W9): customer-tab sections. Portal PRs G1 to G8.
+	method = "GET";
+	route = "/staff/contact/profile";
+	query_specs = "contactId:id";
+}
+else if(action == "contact_profile_save")
+{
+	method = "POST";
+	route = "/staff/contact/profile";
+}
+else if(action == "contact_stage")
+{
+	method = "GET";
+	route = "/staff/contact/stage";
+	query_specs = "contactId:id";
+}
+else if(action == "renewals")
+{
+	method = "GET";
+	route = "/staff/renewals";
+	query_specs = "contactId:id";
+}
+else if(action == "auto_renew_set")
+{
+	method = "POST";
+	route = "/staff/renewals/auto-renew";
+}
+else if(action == "documents")
+{
+	method = "GET";
+	route = "/staff/documents";
+	query_specs = "contactId:id,kind:kind?,recordId:rid?,path:path?";
+}
+else if(action == "document_upload")
+{
+	// This carries a file as base64. Whether the widget can pass a body this large to a custom function is not confirmed.
+	method = "POST";
+	route = "/staff/documents/upload";
+}
+else if(action == "account_status")
+{
+	method = "GET";
+	route = "/staff/account";
+	query_specs = "contactId:id";
+}
+else if(action == "account_signup_email")
+{
+	method = "POST";
+	route = "/staff/account/signup-email";
+}
+else if(action == "account_password_reset")
+{
+	method = "POST";
+	route = "/staff/account/password-reset";
+}
+else if(action == "register")
+{
+	method = "GET";
+	route = "/staff/register";
+	query_specs = "contactId:id";
+}
+else if(action == "register_listing_save")
+{
+	method = "POST";
+	route = "/staff/register/listing";
+}
+else if(action == "register_unpublish")
+{
+	method = "POST";
+	route = "/staff/register/unpublish";
+}
+else if(action == "register_republish")
+{
+	method = "POST";
+	route = "/staff/register/republish";
+}
+else if(action == "register_enhanced")
+{
+	method = "POST";
+	route = "/staff/register/enhanced";
+}
+else if(action == "register_retry_sync")
+{
+	method = "POST";
+	route = "/staff/register/retry-sync";
+}
+else if(action == "tabs_load")
+{
+	// Portal PR 239: the open-tab list kept per staff user.
+	method = "GET";
+	route = "/staff/tabs";
+}
+else if(action == "tabs_save")
+{
+	method = "POST";
+	route = "/staff/tabs";
+}
+else if(action == "staff_vouchers")
+{
+	method = "GET";
+	route = "/staff/vouchers";
+	query_specs = "contactId:id";
+}
+else if(action == "staff_accreditation")
+{
+	method = "GET";
+	route = "/staff/accreditation";
+	query_specs = "contactId:id";
+}
+else if(action == "school_list")
+{
+	method = "GET";
+	route = "/staff/management/schools";
+	query_specs = "contactId:id";
+}
+else if(action == "school_venues")
+{
+	// The :names in a route are filled from params (each 10 to 25 digits).
+	method = "GET";
+	route = "/staff/management/schools/:schoolId/venues";
+	path_names = "schoolId";
+	query_specs = "contactId:id";
+}
+else if(action == "school_venue_pin")
+{
+	method = "PUT";
+	route = "/staff/management/schools/:schoolId/venues/:venueId/pin";
+	path_names = "schoolId,venueId";
+}
+else if(action == "school_venue_contact")
+{
+	method = "PUT";
+	route = "/staff/management/schools/:schoolId/venues/:venueId/public-contact";
+	path_names = "schoolId,venueId";
+}
+else if(action == "school_pending")
+{
+	method = "GET";
+	route = "/staff/schools/pending-verification";
+}
+else if(action == "school_verify")
+{
+	method = "POST";
+	route = "/staff/schools/verify";
+}
+else
+{
+	result.put("ok",false);
+	result.put("error","UNKNOWN_ACTION");
+	return result;
+}
+if(body == null)
+{
+	body = "";
+}
+if(method == "GET" || method == "DELETE")
+{
+	body = "";
+}
+// params is a JSON text from the widget, for example {"contactId":"123","recordId":"456"}. The widget sends the fields of the request there.
+args = Map();
+if(params != null && params != "")
+{
+	args = params.toMap();
+}
+// Path values first. Every value is checked here, so the signed path can only be one we expect.
+if(path_names != "")
+{
+	allowed_services = "membership,insurance,accreditation".toList(",");
+	for each  p in path_names.toList(",")
+	{
+		v = ifnull(args.get(p),"").toString();
+		valid = false;
+		if(p == "service")
+		{
+			valid = allowed_services.contains(v);
+		}
+		else
+		{
+			// id, schoolId, venueId
+			valid = v.matches("[0-9]{10,25}");
+		}
+		if(!valid)
+		{
+			result.put("ok",false);
+			result.put("error","BAD_PARAMETER");
+			return result;
+		}
+		if(route.contains(":" + p))
+		{
+			route = route.replaceAll(":" + p,v);
+		}
+		else
+		{
+			route = route + "/" + v;
+		}
+	}
+}
+// Then the query string, each value checked against its type.
+if(query_specs != "")
+{
+	query = "";
+	for each  spec in query_specs.toList(",")
+	{
+		parts = spec.toList(":");
+		q = parts.get(0);
+		t = parts.get(1);
+		optional = false;
+		if(t.endsWith("?"))
+		{
+			optional = true;
+			t = t.subString(0,t.length() - 1);
+		}
+		v = ifnull(args.get(q),"").toString();
+		if(v == "")
+		{
+			if(optional)
+			{
+				continue;
+			}
+			result.put("ok",false);
+			result.put("error","BAD_PARAMETER");
+			return result;
+		}
+		valid = false;
+		if(t == "id")
+		{
+			valid = v.matches("[0-9]{10,25}");
+		}
+		else if(t == "rid")
+		{
+			// a record id, or the word current (the customer's current membership folder)
+			valid = v.matches("[0-9]{10,25}") || v == "current";
+		}
+		else if(t == "kind")
+		{
+			valid = "membership,insurance,accreditation".toList(",").contains(v);
+		}
+		else if(t == "path")
+		{
+			// folder ids joined by dots, at most 8
+			valid = v.matches("[A-Za-z0-9_-]{1,100}(\\.[A-Za-z0-9_-]{1,100}){0,7}");
+		}
+		else if(t == "session")
+		{
+			valid = v.matches("cs_(test|live)_[A-Za-z0-9]{6,200}");
+		}
+		else if(t == "ref")
+		{
+			// an address lookup id, for example GB|GB|ABCD|123
+			valid = v.matches("[A-Za-z0-9|._:-]{1,100}");
+		}
+		else if(t == "text")
+		{
+			valid = v.length() >= 3 && v.length() <= 100;
+		}
+		if(!valid)
+		{
+			result.put("ok",false);
+			result.put("error","BAD_PARAMETER");
+			return result;
+		}
+		// Encoded the same way every time (a space is %20), because the signature covers the exact text that is sent.
+		ev = zoho.encryption.urlEncode(v).replaceAll("\\+","%20");
+		if(query == "")
+		{
+			query = "?" + q + "=" + ev;
+		}
+		else
+		{
+			query = query + "&" + q + "=" + ev;
+		}
+	}
+	route = route + query;
+}
+base_url = zoho.crm.getOrgVariable("staff_api_base_url");
+secret = zoho.crm.getOrgVariable("staff_api_secret");
+if(base_url == null || secret == null || secret.length() < 32)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_NOT_CONFIGURED");
+	return result;
+}
+// Your identity lookup, unchanged.
+login_email = zoho.loginuserid.toString().trim().toLowerCase();
+user_id = "";
+user_response = zoho.crm.invokeConnector("crm.getusers",Map());
+users = ifnull(user_response.get("response").get("users"),List());
+for each  crm_user in users
+{
+	crm_email = ifnull(crm_user.get("email"),"").toString().trim().toLowerCase();
+	if(crm_email == login_email && crm_user.get("status") == "active")
+	{
+		user_id = crm_user.get("id").toString();
+		break;
+	}
+}
+if(user_id == "")
+{
+	result.put("ok",false);
+	result.put("error","STAFF_IDENTITY_NOT_RESOLVED");
+	return result;
+}
+if(!user_id.matches("[0-9]{10,25}"))
+{
+	result.put("ok",false);
+	result.put("error","STAFF_IDENTITY_NOT_RESOLVED");
+	return result;
+}
+// Time from the server. If the portal cannot be reached, or answers without a time, say so instead of failing on a null.
+time_response = Map();
+try
+{
+	time_response = invokeurl
+	[
+		url :base_url + "/staff/time"
+		type :GET
+	];
+}
+catch (e)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
+if(time_response == null || time_response.get("serverTime") == null)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
+time = time_response.get("serverTime").toLong().toString();
+// The nonce must be different for every call, and the widget now loads several sections at once, so two calls can start in the same millisecond.
+// The action and the final route (with its ids and query) are in the seed, so two different requests never share a nonce.
+nonce_seed = zoho.currenttime.toLong().toString() + ":" + time + ":" + zoho.currenttime.toString() + ":" + user_id + ":" + action + ":" + route;
+nonce = zoho.encryption.sha256(nonce_seed).subString(0,32);
+nl = zoho.encryption.urlDecode("%0A");
+body_hash = zoho.encryption.sha256(body,"hex");
+to_sign = method + nl + route + nl + body_hash + nl + time + nl + nonce + nl + user_id;
+signature = zoho.encryption.hmacsha256(secret,to_sign,"hex");
+headers = Map();
+headers.put("X-Staff-User",user_id);
+headers.put("X-Staff-Time",time);
+headers.put("X-Staff-Nonce",nonce);
+headers.put("X-Staff-Signature",signature);
+headers.put("Content-Type","application/json");
+url = base_url + route;
+info "Staff action: " + action + " " + method + " " + route;
+// A portal answer (including an error body) is returned as it is. Only a request that fails to reach the portal, or gets no answer, becomes STAFF_API_UNREACHABLE.
+response = Map();
+try
+{
+	if(method == "GET")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :GET
+			headers:headers
+		];
+	}
+	else if(method == "DELETE")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :DELETE
+			headers:headers
+		];
+	}
+	else if(method == "PUT")
+	{
+		response = invokeurl
+		[
+			url :url
+			type :PUT
+			parameters:body
+			headers:headers
+		];
+	}
+	else
+	{
+		response = invokeurl
+		[
+			url :url
+			type :POST
+			parameters:body
+			headers:headers
+		];
+	}
+}
+catch (e)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
+if(response == null)
+{
+	result.put("ok",false);
+	result.put("error","STAFF_API_UNREACHABLE");
+	return result;
+}
+return response;
+}

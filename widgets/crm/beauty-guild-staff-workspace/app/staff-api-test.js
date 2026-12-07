@@ -18,12 +18,22 @@ function errorMessage(err){
  const v=parseResponse(err);
  return v?.message||v?.error||v?.details?.message||String(err);
 }
+// The CRM function reads a GET or DELETE request's fields, and the ids in a route's path, from `params` (a JSON text), not from `body`. Every action that
+// needs that is listed here; the list is checked against staff_api_call.deluge by the tests. Anything else sends its fields as the signed body.
+const PARAM_ACTIONS=new Set(['membership_options','cover','drafts_list','drafts_get','drafts_update','drafts_discard','payment_status','address_find','address_retrieve','contact_profile','contact_stage','renewals','documents','account_status','register','tabs_load','staff_vouchers','staff_accreditation','school_list','school_venues','school_venue_pin','school_venue_contact','school_pending']);
+// A PUT or POST keeps its body; a GET or DELETE has no body, so its fields travel only in params.
+const BODYLESS=new Set(['ping','me','membership_options','cover','drafts_list','drafts_get','drafts_discard','payment_status','address_find','address_retrieve','contact_profile','contact_stage','renewals','documents','account_status','register','tabs_load','staff_vouchers','staff_accreditation','school_list','school_venues','school_pending']);
+function buildArgs(action,body){
+ const fields=body&&typeof body==='object'?body:{};
+ const params=PARAM_ACTIONS.has(action)||action==='drafts_list'?JSON.stringify(Object.fromEntries(Object.entries(fields).filter(([,v])=>v!==undefined&&v!==null&&typeof v!=='object').map(([k,v])=>[k,String(v)]))):'';
+ return {action,body:BODYLESS.has(action)?'':JSON.stringify(body||{}),params};
+}
 async function call(action,body){
  if(!window.ZOHO?.CRM?.FUNCTIONS?.execute)throw Error('CRM SDK functions are unavailable. Open this workspace inside a Zoho CRM Web Tab.');
- const args={action,body:action==='ping'||action==='me'?'':JSON.stringify(body||{})};
+ const args=buildArgs(action,body);
  const raw=await ZOHO.CRM.FUNCTIONS.execute('staff_api_call',{arguments:JSON.stringify(args)});
  const value=parseResponse(raw);
- if(value?.status==='error'||value?.ok===false||value?.error||value?.code==='NOT_ACTIVE')throw Error(errorMessage(value));
+ if(value?.status==='error'||value?.ok===false||value?.error||value?.code==='NOT_ACTIVE'){const e=Error(errorMessage(value));e.code=value?.code;e.details=value?.details;throw e;}
  return value;
 }
 function renderResult(value,error=false){
@@ -69,5 +79,5 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('staff-api-close').addEventListener('click',()=>d.close?.());
  document.querySelectorAll('[data-staff-api-action]').forEach(button=>button.addEventListener('click',()=>run(button.dataset.staffApiAction)));
 });
-window.BGStaffApi={call};
+window.BGStaffApi={call,buildArgs};
 })();
