@@ -341,6 +341,7 @@ function registerStaffRoutes(
       const result = await actions[action](req, {
         contactId: String(req.query.contactId || ''),
         recordId: String(req.query.recordId || ''),
+        query: req.query,
       });
       audit({
         route,
@@ -363,6 +364,8 @@ function registerStaffRoutes(
   };
   router.get('/membership-options', authenticate, requireStaff, reads('/membership-options', 'staffMembershipOptions'));
   router.get('/cover', authenticate, requireStaff, reads('/cover', 'staffCover'));
+  // Whether a payment link has been paid, by the link or its session id (read only). The widget polls it after a link is sent.
+  router.get('/payment-status', authenticate, requireStaff, reads('/payment-status', 'staffPaymentStatus'));
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.

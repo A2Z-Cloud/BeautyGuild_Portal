@@ -71,6 +71,7 @@ function registerCheckoutRoutes(
     insuranceChangesPaymentEnabled = false,
     revisionNamePrefix = '',
     staffPaymentLinksEnabled = false,
+    staffPaymentReturn = null,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -1239,15 +1240,22 @@ function registerCheckoutRoutes(
         customer_email: payer.email,
         ...(expiresAt ? { expires_at: String(Math.floor(expiresAt.getTime() / 1000)) } : {}),
         // A venue payment names the venue, so the Venues tab can say the payment is being confirmed until Creator marks it Paid.
+        // A staff payment link (when its return page is switched on) lands on a neutral page, not the member portal: the person paying is the
+        // customer on their own device, and may not be signed in. The service stays in the address so a later checkout of the same service
+        // still expires an unpaid staff link (expireOtherOpenSessions). Nothing about the customer is in it.
         success_url:
           publicOrigin +
-          '/app/#/payment-return?result=success&service=' +
+          (staff && staffPaymentReturn?.enabled ? staffPaymentReturn.path : '/app/#/payment-return') +
+          '?result=success&service=' +
           encodeURIComponent(input.service) +
           (input.service === 'additional_venue' && /^\d{10,25}$/.test(String(input.centreId || ''))
             ? '&centre=' + input.centreId
             : ''),
         cancel_url:
-          publicOrigin + '/app/#/payment-return?result=cancelled&service=' + encodeURIComponent(input.service),
+          publicOrigin +
+          (staff && staffPaymentReturn?.enabled ? staffPaymentReturn.path : '/app/#/payment-return') +
+          '?result=cancelled&service=' +
+          encodeURIComponent(input.service),
         ...(b.contact ? { client_reference_id: String(b.contact.id) } : {}),
       });
       b.lines.forEach((l, i) => {
@@ -1469,6 +1477,29 @@ function registerCheckoutRoutes(
       return {
         contact: { id: String(contact.id) },
         cover: await loadCover({ call: crm, req, contactId: contact.id, dealId: recordId, isDraft: undefined }),
+      };
+    },
+    // The state of a staff payment link, read from Stripe (the truth the moment the customer pays; the CRM follows when Creator handles the payment).
+    // The widget polls this by the link it was given (or the session id). Read only; nothing about the customer but their Contact id.
+    async staffPaymentStatus(req, { query }) {
+      if (!staffPaymentReturn?.enabled)
+        throw new HttpError(503, 'NOT_AVAILABLE', 'Payment status is not switched on yet.');
+      if (!stripeKey.startsWith('sk_test_')) throw unavailable();
+      const text = String(query?.sessionId || '') || String(query?.link || '');
+      const id = (text.match(/cs_(?:test|live)_[A-Za-z0-9]{6,200}/) || [])[0];
+      if (!id) throw new HttpError(422, 'INVALID_REQUEST', 'Send the payment link or its session id.');
+      const s = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(id));
+      const paid = s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
+      return {
+        payment: {
+          sessionId: String(s.id || id),
+          status: paid ? 'paid' : s.status === 'expired' ? 'expired' : 'waiting',
+          paid,
+          amountTotalPence: Number.isInteger(s.amount_total) ? s.amount_total : null,
+          currency: String(s.currency || '').toUpperCase(),
+          contactId: /^\d{10,25}$/.test(String(s.client_reference_id || '')) ? String(s.client_reference_id) : '',
+          service: String(s.metadata?.type || ''),
+        },
       };
     },
     async staffQuote(req, args) {

@@ -82,6 +82,18 @@ function loadConfig(env = process.env) {
       .filter(Boolean),
     // Staff can create a Stripe Checkout link for a customer (POST /staff/payment-link). Off unless 'true'. Test mode only, like all checkout.
     staffPaymentLinksEnabled: env.PORTAL_STAFF_PAYMENT_LINKS_ENABLED === 'true',
+    // Where a customer lands after paying a STAFF payment link: a neutral "Payment received" page with no sign-in and no member portal (the customer
+    // pays on their own device). Also switches on GET /staff/payment-status, which the widget polls. Off unless 'true': staff links then return to the
+    // member portal's payment-return page, as before. The path is under the portal origin; pair with the client's VITE_PORTAL_STAFF_PAYMENT_RETURN.
+    staffPaymentReturn: Object.freeze({
+      enabled: env.PORTAL_STAFF_PAYMENT_RETURN_ENABLED === 'true',
+      path: (() => {
+        const p = String(env.PORTAL_STAFF_PAYMENT_RETURN_PATH || '/app/#/payment-received').trim();
+        if (!/^\/(?!\/)[A-Za-z0-9\-_./#]{0,120}$/.test(p))
+          throw new Error('PORTAL_STAFF_PAYMENT_RETURN_PATH must be a path such as /app/#/payment-received');
+        return p;
+      })(),
+    }),
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',

@@ -130,6 +130,9 @@ export const INTEGRATIONS = Object.freeze({
   // One Membership and Insurance journey in place of separate membership and insurance pages (docs/delivery/combined-membership-flow-spec.md).
   // Off until the function's PORTAL_COMBINED_FLOW_ENABLED is on: a client with it on and a function with it off still sends a level.
   combinedFlow: billingOn && import.meta.env.VITE_PORTAL_COMBINED_FLOW === 'true',
+  // The neutral "Payment received" page a customer lands on after paying a staff payment link: no sign-in, no member portal. Off until the
+  // function's PORTAL_STAFF_PAYMENT_RETURN_ENABLED is on. Turn it on in the client first, so the page exists when the function starts sending people there.
+  staffPaymentReturn: import.meta.env.VITE_PORTAL_STAFF_PAYMENT_RETURN === 'true',
   // The opt-out checkbox at purchase and the account toggle afterwards (docs/delivery/auto-renewals-spec.md, D9, section 10).
   autoRenewOptOut: autoRenewOn,
   publicQuotes: publicQuotesOn,
