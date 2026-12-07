@@ -584,6 +584,8 @@ async function createRecords(
     // has { approval, roleField, extraPremises }: the extra staff approval on the policy, the main premises role, and the extra salons and
     // equipment location as further premises rows.
     staffRecords = null,
+    // Staff referrals only: { field, value }, the hash of the answers this referral was recorded for (written only when a referral is recorded).
+    referralHash = null,
     now = Date.now,
   },
 ) {
@@ -615,6 +617,7 @@ async function createRecords(
     // What was quoted (gross, with IPT) and, for a payable quote, the day its Stripe session runs out.
     Quoted_Amount: money2(quote.totalPence + feesPence),
     Quote_Expiry: expiresAt ? expiresAt.toISOString().slice(0, 10) : undefined,
+    ...(referral && referralHash ? { [referralHash.field]: referralHash.value } : {}),
     ...(staffRecords?.reasons?.length ? { [staffRecords.reasonField]: staffRecords.reasons } : {}),
     ...(staffRecords?.approval
       ? {

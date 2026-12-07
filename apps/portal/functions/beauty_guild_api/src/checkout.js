@@ -555,7 +555,13 @@ function registerCheckoutRoutes(
       staff = { ...staff, rules: resolveStaffRules(input.insurance, Boolean(input.quote)) };
     const prepared = await service.prepare({
       req,
-      staffMode: staff ? { construction: staff.construction || null, rules: staff.rules || null } : null,
+      staffMode: staff
+        ? {
+            construction: staff.construction || null,
+            rules: staff.rules || null,
+            answersHashField: staffReferralBlock?.enabled ? staffReferralBlock.answersHashField : '',
+          }
+        : null,
       crm,
       contact,
       input,
@@ -1228,7 +1234,17 @@ function registerCheckoutRoutes(
     if (b.prepared.blocked && cleared) {
       const blocked = b.prepared.blocked;
       if (blocked.status === 'REFER' && !blocked.riskMessage && !b.prepared.hasIncomplete) {
-        const nowPence = b.lines.filter(l => !l.item).reduce((t, l) => t + l.totalPence, 0);
+        // The answers must be the ones the referral was recorded for. A policy referred before the hash existed has none, so it is refused too.
+        if (!cleared.answersHash || cleared.answersHash !== b.prepared.answersHash)
+          throw new HttpError(
+            409,
+            'REFERRAL_ANSWERS_CHANGED',
+            cleared.answersHash
+              ? 'The answers have changed since the referral was cleared, so it needs to be referred again.'
+              : 'This referral was recorded without an answers check, so it needs to be referred again before a link can be made.',
+          );
+        // A referral is recorded with the premium and IPT only (no employee membership fees), so those are what is compared.
+        const nowPence = b.lines.filter(l => !l.item && !l.fee).reduce((t, l) => t + l.totalPence, 0);
         if (nowPence !== cleared.quotedPence)
           throw new HttpError(
             409,
@@ -1533,7 +1549,7 @@ function registerCheckoutRoutes(
   async function assertReferralCleared(req, contact, policyId) {
     if (!staffReferralBlock?.enabled || policyId == null || policyId === '') return null;
     if (!ID.test(String(policyId))) throw new HttpError(422, 'INVALID_REQUEST', 'The policy id is not valid.');
-    const { reasonField, clearedOnField } = staffReferralBlock;
+    const { reasonField, clearedOnField, answersHashField } = staffReferralBlock;
     const policy = (
       await crm(
         req,
@@ -1541,7 +1557,13 @@ function registerCheckoutRoutes(
           policyId +
           '?fields=' +
           encodeURIComponent(
-            'Contact,' + reasonField + ',' + clearedOnField + ',Application_Status,Risk_Status,Quoted_Amount',
+            'Contact,' +
+              reasonField +
+              ',' +
+              clearedOnField +
+              ',' +
+              answersHashField +
+              ',Application_Status,Risk_Status,Quoted_Amount',
           ),
       )
     )[0];
@@ -1571,7 +1593,7 @@ function registerCheckoutRoutes(
       policy.Risk_Status !== 'Stopped' &&
       Number.isFinite(quoted)
     )
-      return { id: String(policyId), quotedPence: quoted };
+      return { id: String(policyId), quotedPence: quoted, answersHash: String(policy[answersHashField] || '').trim() };
     return null;
   }
   async function staffBuild(req, { contactId, body, voucherCode, waivers, applicationId, actor, service }) {

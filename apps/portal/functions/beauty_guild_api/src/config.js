@@ -122,6 +122,13 @@ function loadConfig(env = process.env) {
         'Referral_Cleared_On',
         'PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD',
       ),
+      // Single-line field on Insurance_Policy holding the hash of the answers a staff referral was recorded for; a cleared referral is honoured only
+      // for the same answers (checkout.js, REFERRAL_ANSWERS_CHANGED).
+      answersHashField: safeName(
+        env.PORTAL_STAFF_REFERRAL_ANSWERS_HASH_FIELD,
+        'Referral_Answers_Hash',
+        'PORTAL_STAFF_REFERRAL_ANSWERS_HASH_FIELD',
+      ),
     }),
     // Staff versions of the customer portal routes (docs: Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffContactEnabled: env.PORTAL_STAFF_CONTACT_ENABLED === 'true',
