@@ -36,6 +36,9 @@
     return hasReason && !text(record.Referral_Cleared_On);
   }
 
+  // A journey has unsaved changes when its answers differ from what was last saved to the CRM draft (or it was never saved).
+  const journeyDirty = j => Boolean(j && j.step >= 0 && j.kind && JSON.stringify(j.answers || {}) !== j.savedFingerprint && Object.keys(j.answers || {}).length > 0);
+
   function memoryStorage() {
     const m = new Map();
     return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), removeItem: k => void m.delete(k) };
@@ -260,7 +263,7 @@
       for (const t of model.all()) {
         const journeyOpen = Boolean(j && j.step >= 0 && j.contact && t.contactId && String(j.contact.id) === t.contactId);
         const draftOpen = Object.keys(st.reviewDrafts || {}).some(k => k.indexOf(t.key) === 0 && st.reviewDrafts[k] && Object.keys(st.reviewDrafts[k]).length);
-        model.setDirty(t.key, journeyOpen || draftOpen);
+        model.setDirty(t.key, (journeyOpen && journeyDirty(j)) || draftOpen);
         // A journey whose quote is referred (construction, staff rules, a declaration) marks that customer's tabs, as a referred policy does.
         const jq = journeyOpen && j.liveQuote && j.liveQuote.quote;
         const jr = Boolean(jq && (jq.blocked || (jq.staff && jq.staff.referral && jq.staff.referral.blocksPayment)));
@@ -290,6 +293,7 @@
       if (!el) return;
       const a = el.dataset.r2;
       if (a === 'activate') {
+        if (host.autosave) host.autosave();
         const t = model.activate(el.dataset.key);
         if (t) host.select(t.entity, t.id);
       } else if (a === 'close') {
@@ -297,7 +301,10 @@
         const next = model.close(el.dataset.key);
         if (next) host.select(next.entity, next.id);
         else host.go('overview');
-      } else if (a === 'home') host.go('overview');
+      } else if (a === 'home') {
+        if (host.autosave) host.autosave();
+        host.go('overview');
+      }
       else if (a === 'new') host.go('create');
     });
     // Restore: reopen the stored tabs without opening each record (they are fetched when focused). The first tab is focused.
@@ -346,5 +353,5 @@
     }
   }
 
-  return { typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
+  return { journeyDirty, typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
 });

@@ -90,3 +90,15 @@ Bodies (POST and PUT), all with the CRM `contactId` except `school_pending` and 
 | `school_verify` | `centreId`, `reason`, optional `generateCode: true` |
 
 Notes for the function: the two school PUT actions carry `contactId` and `reason` in the body (the portal reads them there and removes them before its own validation). `document_upload` carries a file as base64: the portal accepts a body up to 8 MB on that one route only, and whether the CRM function and the Deluge call can pass a body that size is not confirmed, so the upload may need a smaller limit. `payment_link` is also used for an accreditation payment link (`service: "accreditation"`, `recordId`).
+
+## Phase E: no new actions
+
+Phase E uses `payment_link` for three more purchases, with the customer checkout's own fields (portal PR #227, `PORTAL_STAFF_PAYMENTS_ENABLED`):
+
+| Purchase | Body |
+|---|---|
+| Add-ons | `service: "membership_addon"`, `recordId` (the membership Deal), `addons { bundle, certificate, badge, sticker }` (whole numbers, 0 to 10, zero left out) |
+| Extra branches | `service: "membership_change"`, `recordId`, `branches` (comma separated: beauty, holistic, nails, hair). Also needs `PORTAL_MEMBERSHIP_CHANGES_ENABLED` |
+| Additional venue | `service: "additional_venue"`, `recordId` (the accreditation), `centreId` (the unpaid venue) |
+
+`address_find` and `address_retrieve` (phase B) now have their portal routes: PR #237, `PORTAL_STAFF_ADDRESS_ENABLED`.

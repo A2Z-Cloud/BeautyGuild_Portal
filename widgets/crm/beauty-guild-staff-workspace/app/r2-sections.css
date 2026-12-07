@@ -28,3 +28,4 @@
 .r2s-notice--ok{background:#e8f6ec;color:#237a3a}.r2s-notice--warn{background:#fff3dc;color:#8a5200}.r2s-notice--error{background:#fdeceb;color:#a52019}
 .button.danger-outline{background:#fff;border:1px solid #e8908a;color:#d93025}
 .button.danger-outline:hover{background:#fff5f4}
+.r2-task-group th{background:#f6f1fa;color:#5d5368;font-size:11px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:6px 10px}

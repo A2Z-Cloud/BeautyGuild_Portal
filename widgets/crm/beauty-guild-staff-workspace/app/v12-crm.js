@@ -224,7 +224,7 @@
     const rel=relationList(entity).find(x=>x.id===name),mod=rel?.mod;
     const guess={'Insurance_Extensions':'Insurance_Extension','Training_Centre_Course_Offering':'TC_Course_Offering','Tutor_Relationship':'Tutor_Relationships','Membership_Extension1':'Membership_Extension'}[name];
     const linkedModule=mod||guess||name;
-    const body=rows.length?tableRows(linkedModule,rows):'<p class="v12-muted">'+(item.error?'The related list could not be retrieved.':'No linked records were returned.')+'</p>';
+    const body=rows.length?tableRows(linkedModule,rows):'<p class="v12-muted">'+(item.error?'The related list could not be retrieved.':(window.BGR2Lists?window.BGR2Lists.emptyText(rel?.label||pretty(name),entity):'No linked records were returned.'))+'</p>';
     return '<div class="v12-related-head"><div><h3>'+safe(rel?.label||pretty(name))+'</h3><p>'+rows.length+' records on page '+(item.page||1)+(hasNext?' · More available':'')+'</p></div><button class="button secondary" data-action="v12-rel-refresh" data-list="'+safe(name)+'">Refresh</button></div>'+
        (item.error?'<div class="v12-warning" role="alert">'+safe(item.error)+' <span>Use Open in CRM if needed.</span></div>':'')+
        body+

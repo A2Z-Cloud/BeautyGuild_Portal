@@ -78,6 +78,35 @@
     };
   }
 
+  /* ---- Payment links for other purchases (G7): extra branches, add-ons, an additional venue ---- */
+  const ADDONS = [['bundle', 'Membership bundle'], ['certificate', 'Certificate'], ['badge', 'Badge'], ['sticker', 'Window sticker']];
+  const BRANCHES = [['beauty', 'Beauty Therapists'], ['holistic', 'Holistic Therapists'], ['nails', 'Nail Technicians'], ['hair', 'Hairdressers & Barbers']];
+  // The body of payment_link for these purchases: the customer checkout's own service values and fields. A quantity of 0 is left out.
+  function extraLinkBody(kind, contactId, v) {
+    if (kind === 'addon') {
+      const addons = {};
+      for (const [k] of ADDONS) {
+        const n = Number(v['addon_' + k] || 0);
+        if (!Number.isInteger(n) || n < 0 || n > 10) throw new Error('Add-on quantities are whole numbers from 0 to 10.');
+        if (n > 0) addons[k] = n;
+      }
+      if (!Object.keys(addons).length) throw new Error('Choose at least one add-on.');
+      if (!ID.test(text(v.recordId))) throw new Error('Choose the membership.');
+      return { contactId, service: 'membership_addon', recordId: text(v.recordId), addons };
+    }
+    if (kind === 'branch') {
+      const branches = BRANCHES.map(b => b[0]).filter(k => bool(v['branch_' + k]));
+      if (!branches.length) throw new Error('Choose at least one branch.');
+      if (!ID.test(text(v.recordId))) throw new Error('Choose the membership.');
+      return { contactId, service: 'membership_change', recordId: text(v.recordId), branches: branches.join(',') };
+    }
+    if (kind === 'venue') {
+      if (!ID.test(text(v.schoolId)) || !ID.test(text(v.centreId))) throw new Error('Choose the school and the venue.');
+      return { contactId, service: 'additional_venue', recordId: text(v.schoolId), centreId: text(v.centreId) };
+    }
+    throw new Error('Unknown purchase.');
+  }
+
   // The action each section button runs: how its body is built from the form values, and whether it asks first.
   const OPS = {
     contact_save: { action: 'contact_profile_save', build: (c, v, st) => profileBody(c, v, st.data), confirm: (v, st) => (consentChanged(v, st.data) ? { title: 'Change marketing consent?', body: 'The customer’s contact preferences are changing. This is logged on their record with your reason.', yes: 'Save the change', no: 'Cancel' } : null) },
@@ -231,12 +260,20 @@
         '<div class="r2s-inline"><label class="r2s-f">Enhanced until<input type="date" data-r2s-f="until" /></label>' + btn('enhanced', 'Grant Enhanced listing (no payment)') + '</div></section>').join('') +
       '<section class="r2s-card" data-r2s-form="listing-new"><h5>New business listing</h5><div class="r2s-grid">' + field('name', 'Business name') + field('publicEmail', 'Public email') + '</div>' + reasonBox() + btn('listing_save', 'Create listing') + '</section>';
   }
-  function paymentsBody(d) {
+  function paymentsBody(d, st) {
     const v = (d.staff_vouchers && d.staff_vouchers.vouchers) || [];
     const acc = (d.staff_accreditation && d.staff_accreditation.records) || [];
     return '<h5>Vouchers</h5>' + (d.staff_vouchers && d.staff_vouchers.customerSees === false ? '<p class="v12-muted">Customers do not see vouchers yet.</p>' : '') +
       (v.length ? '<table class="r2s-table"><thead><tr><th>Voucher</th><th>Value</th><th>Valid until</th><th>Status</th><th>Code</th></tr></thead><tbody>' + v.map(x => '<tr><td>' + esc(x.title) + '</td><td>' + esc(x.value == null ? '—' : '£' + x.value) + '</td><td>' + esc(x.validUntil || '—') + '</td><td>' + chip(x.status, x.usable ? 'ok' : 'warn') + '</td><td>' + esc(x.code || '—') + '</td></tr>').join('') + '</tbody></table>' : '<p class="v12-muted">No personal vouchers.</p>') +
-      '<h5>Accreditation</h5>' + (acc.length ? '<table class="r2s-table"><thead><tr><th>Application</th><th>Status</th><th>Type</th><th>Payment</th><th></th></tr></thead><tbody>' + acc.map(a => '<tr><td>' + esc(a.reference || a.title) + '</td><td>' + esc(a.status) + '</td><td>' + esc(a.type || '—') + '</td><td>' + esc(a.paymentStatus || '—') + '</td><td>' + (a.payableOnline ? '<button type="button" class="button secondary r2s-btn" data-r2s-pay="accreditation" data-id="' + esc(a.id) + '">Create payment link</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '<p class="v12-muted">No accreditation applications.</p>');
+      '<h5>Accreditation</h5>' + (acc.length ? '<table class="r2s-table"><thead><tr><th>Application</th><th>Status</th><th>Type</th><th>Payment</th><th></th></tr></thead><tbody>' + acc.map(a => '<tr><td>' + esc(a.reference || a.title) + '</td><td>' + esc(a.status) + '</td><td>' + esc(a.type || '—') + '</td><td>' + esc(a.paymentStatus || '—') + '</td><td>' + (a.payableOnline ? '<button type="button" class="button secondary r2s-btn" data-r2s-pay="accreditation" data-id="' + esc(a.id) + '">Create payment link</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '<p class="v12-muted">No accreditation applications.</p>') + extraLinksHtml(st);
+  }
+  function extraLinksHtml(st) {
+    const ms = (st && st.params && st.params.memberships) || [];
+    if (!ms.length) return '<h5>Payment links for other purchases</h5><p class="v12-muted">Add-ons and extra branches need a current membership. This customer has none to show.</p>';
+    const select = '<label class="r2s-f">Membership<select data-r2s-f="recordId">' + ms.map(m => '<option value="' + esc(m.id) + '">' + esc(m.label) + '</option>').join('') + '</select></label>';
+    return '<h5>Payment links for other purchases</h5><p class="v12-muted">The customer pays on a secure page. You will be asked to turn the call recording off first.</p>' +
+      '<section class="r2s-card" data-r2s-form="link-addon"><h5>Membership add-ons</h5>' + select + '<div class="r2s-grid">' + ADDONS.map(([k, l]) => '<label class="r2s-f">' + esc(l) + ' (0 to 10)<input type="number" min="0" max="10" value="0" data-r2s-f="addon_' + k + '" /></label>').join('') + '</div><div class="r2s-actions"><button type="button" class="button secondary r2s-btn" data-r2s-link="addon">Create add-on payment link</button></div></section>' +
+      '<section class="r2s-card" data-r2s-form="link-branch"><h5>Extra branches (pro-rated for the days left)</h5>' + select + '<fieldset class="r2s-prefs"><legend>Branches to add</legend>' + BRANCHES.map(([k, l]) => check('branch_' + k, l, false)).join('') + '</fieldset><div class="r2s-actions"><button type="button" class="button secondary r2s-btn" data-r2s-link="branch">Create branch payment link</button></div></section>';
   }
   function schoolBody(d, st) {
     const schools = (d.school_list && d.school_list.schools) || [];
@@ -245,7 +282,7 @@
     const venues = params.venues;
     return (schools.length ? '<ul class="r2s-files">' + schools.map(s => '<li><span>' + esc(s.name) + ' <small>' + esc(s.status || '') + '</small></span><button type="button" class="r2-edit" data-r2s-school="' + esc(s.id) + '">Venues</button></li>').join('') + '</ul>' : '<p class="v12-muted">This customer has no school application.</p>') +
       (venues ? '<div class="r2s-venues">' + ((venues.venues || []).filter(x => !x.isMain).map(x => ({ ...x, latitude: x.latitude !== undefined ? x.latitude : (x.location || {}).latitude, longitude: x.longitude !== undefined ? x.longitude : (x.location || {}).longitude }))).map(x => '<section class="r2s-card" data-r2s-form="venue-' + esc(x.id) + '"><h5>' + esc(x.name) + ' ' + chip(x.status || x.state || '', 'ok') + '</h5><input type="hidden" data-r2s-f="schoolId" value="' + esc(venues.schoolId) + '" /><input type="hidden" data-r2s-f="venueId" value="' + esc(x.id) + '" />' +
-        '<div class="r2s-grid">' + field('publicEmail', 'Public email', x.publicEmail) + field('publicMobile', 'Public mobile', x.publicMobile) + field('latitude', 'Map latitude', x.latitude) + field('longitude', 'Map longitude', x.longitude) + '</div>' + reasonBox() + '<div class="r2s-actions">' + btn('venue_contact', 'Save public contact') + btn('venue_pin', 'Save map pin') + '</div></section>').join('') + '</div>' + ((venues.venues || []).some(x => !x.isMain) ? '' : '<p class="v12-muted">This school has no additional venues. The main centre is edited by the school.</p>') : '') +
+        '<div class="r2s-grid">' + field('publicEmail', 'Public email', x.publicEmail) + field('publicMobile', 'Public mobile', x.publicMobile) + field('latitude', 'Map latitude', x.latitude) + field('longitude', 'Map longitude', x.longitude) + '</div>' + reasonBox() + '<div class="r2s-actions">' + btn('venue_contact', 'Save public contact') + btn('venue_pin', 'Save map pin') + (x.state === 'draft' ? '<button type="button" class="button secondary r2s-btn" data-r2s-link="venue">Create venue payment link</button>' : '') + '</div></section>').join('') + '</div>' + ((venues.venues || []).some(x => !x.isMain) ? '' : '<p class="v12-muted">This school has no additional venues. The main centre is edited by the school.</p>') : '') +
       '<h5>Waiting for verification (all schools)</h5>' + (d.school_pending && d.school_pending.error ? '<p class="v12-muted">The verification queue is not available to you.</p>' : pending.length ? pending.map(c => '<section class="r2s-card" data-r2s-form="verify-' + esc(c.id) + '"><strong>' + esc(c.name) + '</strong> <small>' + esc([c.town, c.postcode].filter(Boolean).join(', ')) + '</small><input type="hidden" data-r2s-f="centreId" value="' + esc(c.id) + '" />' + reasonBox('For example: documents checked') + check('generateCode', 'Make a registration code if the school has none', false) + btn('verify', 'Verify', 'primary') + '</section>').join('') : '<p class="v12-muted">Nothing is waiting.</p>');
   }
   const RENDER = { contact: contactBody, renewals: renewalsBody, documents: documentsBody, signin: signinBody, register: registerBody, payments: paymentsBody, school: schoolBody };
@@ -283,6 +320,8 @@
       },
     });
     const stages = { cache: new Map(), refresh: null };
+    // The customer's current memberships (Deals the widget already loaded), for the add-on and branch links.
+    const membershipsOf = h => (((h.state && h.state.lists && h.state.lists.Deals) || []).filter(x => x && String(x.Stage || '').toLowerCase() === 'active')).map(x => ({ id: String(x.id), label: [x.Deal_Name || 'Membership', x.Membership_Type, x.Expiry_Date ? 'ends ' + x.Expiry_Date : ''].filter(Boolean).join(' · ') }));
     const valuesIn = el => {
       const out = {};
       el.querySelectorAll('[data-r2s-f]').forEach(i => {
@@ -305,10 +344,10 @@
       const sec = ev.target && ev.target.dataset && ev.target.dataset.r2sSec;
       if (!sec || !ev.target.open) return;
       const root = ev.target.closest('[data-r2s-root]');
-      if (root && ctl.get(root.dataset.r2sRoot, sec).status === 'idle') ctl.load(root.dataset.r2sRoot, sec);
+      if (root && ctl.get(root.dataset.r2sRoot, sec).status === 'idle') ctl.load(root.dataset.r2sRoot, sec, sec === 'payments' ? { memberships: membershipsOf(host) } : {});
     }, true);
     d.addEventListener('click', async ev => {
-      const t = ev.target.closest && ev.target.closest('[data-r2s-op],[data-r2s-reload],[data-r2s-open-folder],[data-r2s-school],[data-r2s-pay]');
+      const t = ev.target.closest && ev.target.closest('[data-r2s-op],[data-r2s-reload],[data-r2s-open-folder],[data-r2s-school],[data-r2s-pay],[data-r2s-link]');
       if (!t) return;
       const root = t.closest('[data-r2s-root]');
       const inner = t.closest('[data-r2s-inner]');
@@ -327,6 +366,15 @@
         }
       }
       if (t.dataset.r2sPay) return host.startLink && host.startLink({ service: t.dataset.r2sPay, recordId: t.dataset.id, contactId: c });
+      if (t.dataset.r2sLink) {
+        try {
+          const v = valuesIn(formOf(t));
+          const body = extraLinkBody(t.dataset.r2sLink, c, t.dataset.r2sLink === 'venue' ? { schoolId: (ctl.get(c, s).params.venues || {}).schoolId, centreId: v.venueId } : v);
+          return host.startLink && host.startLink({ contactId: c, body });
+        } catch (e) {
+          return host.toast && host.toast(String(e.message || e));
+        }
+      }
       const form = formOf(t);
       let values = valuesIn(form);
       if (t.dataset.r2sOp === 'doc_upload') values = { ...values, ...(await readFile(form.querySelector('[data-r2s-file]'))) };
@@ -356,5 +404,5 @@
     return { ctl, mount: stages.mount };
   }
 
-  return { ACTIONS, OPS, SECTIONS, PREFS, createController, profileBody, listingBody, consentChanged, sectionHtml, shellHtml, stageLabel, RENDER, init };
+  return { extraLinkBody, ADDONS, BRANCHES, ACTIONS, OPS, SECTIONS, PREFS, createController, profileBody, listingBody, consentChanged, sectionHtml, shellHtml, stageLabel, RENDER, init };
 });

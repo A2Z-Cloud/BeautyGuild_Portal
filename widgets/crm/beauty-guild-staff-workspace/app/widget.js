@@ -1157,13 +1157,20 @@
       try{const b=document.querySelector('[data-action="journey-refresh-payment"]');if(b)b.click();}catch(_){/* the status is shown when refreshed by hand */}
     }
   }
+  // Leaving a tab with a journey that has unsaved answers saves it to the shared CRM draft first, so a reload or a closed tab does not lose it.
+  function autosaveJourney(){
+    const j=state.journey;if(!j||!j.contact?.id||!j.kind||j.step<0||j.draftsBusy)return false;
+    if(!window.BGR2Shell||!window.BGR2Shell.journeyDirty(j))return false;
+    const b=document.querySelector('[data-action="journey-save"]');if(!b)return false;
+    b.click();setNotice('Saving the application as a CRM draft…','info');return true;
+  }
   // A payment link for something other than the application in progress (for example a customer's accreditation): the same pop-ups and polling.
   async function startStaffLink(o){
     const R=window.BGR2Review;if(!window.BGStaffApi||!R)return;
     if(!await confirmDialog(R.RECORDING.before))return;
     try{
       setNotice('Making the payment link…','info');
-      const r=await withTimeout(window.BGStaffApi.call('payment_link',{contactId:String(o.contactId),service:o.service,recordId:String(o.recordId)}),60000,'The payment service did not answer in time. Try again.');
+      const r=await withTimeout(window.BGStaffApi.call('payment_link',o.body?{...o.body,contactId:String(o.contactId)}:{contactId:String(o.contactId),service:o.service,recordId:String(o.recordId)}),60000,'The payment service did not answer in time. Try again.');
       if(r?.alreadyPaid){setNotice('This has already been paid.','success');return;}
       if(!/^https:\/\/checkout\.stripe\.com\//.test(r?.checkoutUrl||''))throw Error('The payment service did not return a valid payment link.');
       try{await navigator.clipboard.writeText(r.checkoutUrl);setNotice('Payment link copied. Send it to the customer. Waiting for them to pay…','success');}catch(_){setNotice('Payment link: '+r.checkoutUrl,'success');}
@@ -1242,12 +1249,13 @@
     else{
       const pg=pageItems('tasks',t.rows,15);resolveTaskNames(pg.rows);
       const info=t.rows.map(r=>taskDueInfo(r.Due_Date)),late=info.filter(x=>x.cls==='danger').length,today=info.filter(x=>x.cls==='warning').length;
-      desc=`${t.rows.length} open ${t.rows.length===1?'task':'tasks'} assigned to ${who}${late?` · ${late} overdue`:''}${today?` · ${today} due today`:''}`;
+      desc=`${window.BGR2Lists?window.BGR2Lists.countText(t.rows.length,t.more):t.rows.length} open ${t.rows.length===1&&!t.more?'task':'tasks'} assigned to ${who}${late?` · ${late} overdue`:''}${today?` · ${today} due today`:''}`;
       body='<div class="v12-table-wrap"><table class="v12-table"><thead><tr><th scope="col">Task</th><th scope="col">Related to</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Due</th><th scope="col" class="v12-action-cell">Action</th></tr></thead><tbody>'+
-        pg.rows.map(r=>{
+        (window.BGR2Lists?window.BGR2Lists.groupTasks(pg.rows,r=>taskDueInfo(r.Due_Date)):pg.rows.map(r=>({row:r,first:false}))).map(({row:r,group,first})=>{
+          const grp=first&&group?`<tr class="r2-task-group"><th colspan="6" scope="colgroup">${esc(group)}</th></tr>`:'';
           const rel=taskRelated(r),d=taskDueInfo(r.Due_Date),st=String(r.Status||'').toLowerCase(),pr=String(r.Priority||'');
           const rname=rel?(rel.name||t.names[taskRelKey(rel)]||'Loading…'):'';const relCell=rel?(ALL_ENTITIES.has(rel.entity)?`<button class="v12-link" data-action="select" data-entity="${esc(rel.entity)}" data-id="${esc(rel.id)}">${esc(rname)}</button>`:esc(rname||'Related record')):'—';
-          return `<tr><td data-label="Task"><button class="v12-link v12-cell-link" data-action="task-open" data-id="${esc(r.id)}">${esc(r.Subject||'Untitled task')}</button></td><td data-label="Related to">${relCell}</td><td data-label="Status"><span class="bg-state bg-state-${tone[st]||'neutral'}">${esc(r.Status||'Not recorded')}</span></td><td data-label="Priority">${pr?`<span class="bg-state bg-state-${/high/i.test(pr)?'danger':'neutral'}">${esc(pr)}</span>`:'—'}</td><td class="bg-task-due" data-label="Due">${esc(d.text)}${d.label?` <span class="bg-state bg-state-${d.cls||'neutral'}">${esc(d.label)}</span>`:''}</td><td class="v12-action-cell"><button class="v12-link" data-action="task-open" data-id="${esc(r.id)}">Open</button></td></tr>`;
+          return grp+`<tr><td data-label="Task"><button class="v12-link v12-cell-link" data-action="task-open" data-id="${esc(r.id)}">${esc(r.Subject||'Untitled task')}</button></td><td data-label="Related to">${relCell}</td><td data-label="Status"><span class="bg-state bg-state-${tone[st]||'neutral'}">${esc(r.Status||'Not recorded')}</span></td><td data-label="Priority">${pr?`<span class="bg-state bg-state-${/high/i.test(pr)?'danger':'neutral'}">${esc(pr)}</span>`:'—'}</td><td class="bg-task-due" data-label="Due">${esc(d.text)}${d.label?` <span class="bg-state bg-state-${d.cls||'neutral'}">${esc(d.label)}</span>`:''}</td><td class="v12-action-cell"><button class="v12-link" data-action="task-open" data-id="${esc(r.id)}">Open</button></td></tr>`;
         }).join('')+'</tbody></table></div>'+pg.controls+(t.more?'<p class="v12-muted">Showing the first 200 open tasks. Open the Tasks tab in CRM to see the rest.</p>':'');
     }
     return panel('My open tasks',desc,body,refresh);
@@ -1341,7 +1349,7 @@
       try{
         const out=await window.BGStaffApi.call('drafts_get',{contactId:String(j.contact.id),service,id});
         const d=out?.draft;if(!d?.answers)throw Error('The draft response cannot be restored.');
-        j.kind=['combined','membership'].includes(d.service)?'membership':d.service;j.answers=window.BGJourney12.restoreAnswers(d);j.customerAccepted=false;j.liveQuote=null;j.lastQuoteInputs=null;
+        j.kind=['combined','membership'].includes(d.service)?'membership':d.service;j.answers=window.BGJourney12.restoreAnswers(d);j.savedFingerprint=JSON.stringify(j.answers||{});j.customerAccepted=false;j.liveQuote=null;j.lastQuoteInputs=null;
         j.step=d.answers?.membership?.f?0:Math.max(0,Math.min(Number(d.step)||0,window.BGJourney12.config(j.kind,j.answers).length));j.remote={id:String(d.id),service:d.service,journeyId:d.journeyId,revision:d.revision};
       }catch(e){j.draftsError=String(e.message||e);}
       finally{j.draftsBusy=false;render();}
@@ -1384,7 +1392,7 @@
         const out=await window.BGStaffApi.call(j.remote?'drafts_update':'drafts_save',request);
         const d=out?.draft;if(!d?.id||!d?.revision)throw Error('Draft save was not confirmed by the server.');
         j.remote={id:String(d.id),service:d.service||service,journeyId:d.journeyId||request.journeyId,revision:d.revision};
-        j.draftsMessage='CRM draft saved. The customer can continue this application in the Portal.';
+        j.draftsMessage='CRM draft saved. The customer can continue this application in the Portal.';j.savedFingerprint=JSON.stringify(j.answers||{});
       }catch(e){j.draftsError=String(e.message||e);}
       finally{j.draftsBusy=false;render();}
     }
@@ -1479,7 +1487,7 @@
   function demoFind(){throw Error('Demo data is disabled');}
   function demoQueue(){throw Error('Demo data is disabled');}
   function demoSearch(){throw Error('Demo data is disabled');}
-  if(typeof window!=='undefined')window.BGR2Host={state,select,render,confirm:confirmDialog,startLink:(o)=>startStaffLink(o),go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
+  if(typeof window!=='undefined')window.BGR2Host={state,select,render,confirm:confirmDialog,startLink:(o)=>startStaffLink(o),autosave:()=>autosaveJourney(),toast:(m)=>setNotice(m,'error'),go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
   if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{init();try{if(window.BGR2Shell&&window.BGR2Host){const r=window.BGR2Shell.init(window.BGR2Host);if(window.BGR2Sections){const sc=window.BGR2Sections.init(window.BGR2Host);window.BGR2Sections._mount=sc.mount;}window.BGR2Host.opened=r.opened;window.BGR2Host.afterRender=()=>{r.paint();if(window.BGR2Sections&&window.BGR2Sections._mount)window.BGR2Sections._mount();if(window.BGR2Shell.typeFilter)window.BGR2Shell.typeFilter(window.BGR2Host)};}}catch(_){/* the tab strip is an extra: the workspace still runs without it */}});
   if(typeof module!=='undefined'&&module.exports)module.exports={icon,membershipHubHtml,uiTone,workdriveLinkOf,sortTasks,openTasksQuery,taskDueInfo,taskRelated,isExcludedAction,customViewQuery,pageItems,SIZES,esc,asRows,matchContext,isQueueItem,refId,queryCriterion,statusClass,contactLookup,reviewKind,reviewSignals,insuranceBlocks,uatEditable,REVIEW_GROUPS,DEMO_RECORDS,M};
 })();
