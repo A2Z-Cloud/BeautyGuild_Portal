@@ -18,6 +18,7 @@ const { registerVoucherRoutes } = require('./vouchers');
 const { registerDraftRoutes } = require('./crmDrafts');
 const { registerSchoolRoutes } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
+const { createStaffAudit } = require('./staffAudit');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -264,6 +265,7 @@ function createApp({
     staffPaymentReturn: config.staffPaymentReturn,
     staffConstruction: config.staffConstruction,
     staffReferralBlock: config.staffReferralBlock,
+    staffStoredPolicyPaymentEnabled: config.staffStoredPolicyPaymentEnabled,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,
     creatorReader: createCreatorReader({
@@ -322,8 +324,31 @@ function createApp({
     now,
     log,
   });
+  const staffAudit = createStaffAudit({
+    crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+    now,
+  });
   const staffActions = {
     ...checkout,
+    // A link made from a stored policy is audited on the policy: who, the stored and fresh totals, and whether the new price was accepted.
+    async staffPaymentLink(req, args) {
+      const out = await checkout.staffPaymentLink(req, args);
+      if (!out.storedPolicy) return out;
+      const t = out.storedPolicy;
+      const auditNote = await staffAudit.note(req, {
+        module: 'Insurance_Policy',
+        id: t.policyId,
+        title: 'Payment link made from a cleared referral',
+        lines: [
+          'Stored total: ' + (t.storedPence / 100).toFixed(2),
+          'Quoted now: ' + (t.freshPence / 100).toFixed(2),
+          t.accepted ? 'The difference was accepted: the link is at the stored price.' : 'No price difference.',
+        ],
+        actor: args.actor,
+        reason: args.body?.reason,
+      });
+      return { ...out, auditNote };
+    },
     staffCancellationQuote,
     staffCancellationConfirm: cancellationConfirm.confirm,
     staffCancellationRetry: cancellationConfirm.retry,

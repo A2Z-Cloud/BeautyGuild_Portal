@@ -97,6 +97,8 @@ function loadConfig(env = process.env) {
         'PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD',
       ),
     }),
+    // The staff payment link can be made from a stored policy whose referral a manager has cleared (needs the payment links switch too). Off unless 'true'.
+    staffStoredPolicyPaymentEnabled: env.PORTAL_STAFF_STORED_POLICY_PAYMENT_ENABLED === 'true',
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',

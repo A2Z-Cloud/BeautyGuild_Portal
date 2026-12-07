@@ -623,6 +623,8 @@ SERVICES.insurance = {
       renews: true,
       lines: [],
       inline: ins.inline,
+      // The fresh quote, for the staff stored-policy payment to compare with the stored cover (storedPolicy.js).
+      quote: ins.quote,
       blocked: ins.blocked,
       hasIncomplete: ins.hasIncomplete,
       beforePay: ins.beforePay,

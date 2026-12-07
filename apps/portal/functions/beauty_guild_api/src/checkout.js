@@ -34,6 +34,7 @@ const { createDiscounts } = require('./discounts');
 const { createCrmStore } = require('./voucherAdapter');
 const { applyDiscounts, discountsMetadata, DiscountError, BRANCH } = require('./discountEngine');
 const { branchCouponPlan, createBranchCoupon } = require('./branchCoupon');
+const { loadStoredPolicy, applyStoredPolicy } = require('./storedPolicy');
 const { fitToStripeLimit, filledCount, MAX_FILLED_KEYS } = require('./metadataContract');
 
 const STRIPE = 'https://api.stripe.com/v1';
@@ -75,6 +76,7 @@ function registerCheckoutRoutes(
     staffPaymentReturn = null,
     staffConstruction = null,
     staffReferralBlock = null,
+    staffStoredPolicyPaymentEnabled = false,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -1146,6 +1148,8 @@ function registerCheckoutRoutes(
     if (!limiter(payer.id))
       throw new HttpError(429, 'RATE_LIMIT', 'Too many requests. Please wait a moment and try again.');
     const input = inputFrom(req.body || {});
+    // A stored policy is priced from the answers as a quote (no acceptance step: the referral was cleared by a manager), then built from its stored rows.
+    if (staff?.stored) input.quote = true;
     await assertAccreditationPayable(req, input);
     // Paying for an insurance change needs the revision records, the payment switch and Creator (the gate in docs/delivery/mta-r3-plan.md).
     if (
@@ -1154,6 +1158,8 @@ function registerCheckoutRoutes(
     )
       throw new HttpError(503, 'PAYMENT_NOT_AVAILABLE', 'Paying for an insurance change is not available online yet.');
     let b = await build(req, input, staff ? { staff } : {});
+    if (staff?.stored && !b.alreadyPaid)
+      b = applyStoredPolicy(b, staff.stored, { acceptNewPrice: staff.acceptNewPrice, now });
     // Rules that stop the purchase outright, or answers still missing, record nothing and make no Contact. Anything else
     // (a payment or a referral for the Insurance team) needs the customer to exist in the CRM first.
     if (!b.alreadyPaid && !b.contact && b.service.allowNoContact && b.prepared?.blocked?.status !== 'INCOMPLETE')
@@ -1211,17 +1217,30 @@ function registerCheckoutRoutes(
         old?.status === 'open' &&
         typeof old.url === 'string' &&
         old.url.startsWith('https://checkout.stripe.com/') &&
-        (old.metadata?.subscription_type || '') === (b.prepared.billing || '')
+        (old.metadata?.subscription_type || '') === (b.prepared.billing || '') &&
+        // A stored policy's earlier session is reused only at the same amount; a session at another amount is closed below.
+        (!staff?.stored || old.amount_total === b.totalPence)
       ) {
         await assertAccreditationPayable(req, input);
         return res.json({ checkoutUrl: old.url, reused: true });
       }
     }
+    if (staff?.stored && b.prepared.existingSessionId) {
+      // An earlier session at another price must not stay payable.
+      const old = await stripe('GET', '/checkout/sessions/' + encodeURIComponent(b.prepared.existingSessionId)).catch(
+        () => null,
+      );
+      if (old?.status === 'open' && old.amount_total !== b.totalPence)
+        await stripe('POST', '/checkout/sessions/' + encodeURIComponent(old.id) + '/expire', {
+          body: new URLSearchParams(),
+          key: 'portal-v2-stored-expire-' + old.id,
+        }).catch(() => {});
+    }
     // Insurance CRM records are created now, before payment, as V1 does: Creator's webhook reads their ids from the metadata.
     const startSession = async () => {
       // Insurance CRM records are created now, before payment, as V1 does: Creator's webhook reads their ids from the metadata.
       // A payable insurance quote lives as long as its Stripe session: 23 hours 50 minutes (Stripe's limit is 24 hours).
-      const expiresAt = b.prepared.beforePay ? new Date(now() + QUOTE_LIFE_MS) : null;
+      const expiresAt = b.prepared.beforePay ? b.prepared.expiresAt || new Date(now() + QUOTE_LIFE_MS) : null;
       const insuranceIds = b.prepared.beforePay
         ? await b.prepared.beforePay((module, record) => crmCreate(req, module, record, b.prepared.createFailure), {
             expiresAt,
@@ -1652,7 +1671,25 @@ function registerCheckoutRoutes(
           'DISCOUNTS_NOT_ON_LINKS',
           'A voucher or waiver cannot be applied to a payment link yet.',
         );
-      const clearedPolicy = await assertReferralCleared(req, contact, args.body?.policyId);
+      // Payment from a stored policy whose referral a manager has cleared (decision D9, storedPolicy.js). Its own switch. With it on, a `policyId`
+      // is paid from the stored cover rows. With it off, `policyId` is handled by the referral block below (a cleared referral honoured as recorded).
+      const policyId = args.body?.policyId == null ? '' : String(args.body.policyId);
+      let storedExtra = {};
+      let clearedPolicy = null;
+      if (policyId && staffStoredPolicyPaymentEnabled) {
+        if (!ID.test(policyId)) throw new HttpError(422, 'INVALID_REQUEST', 'Choose a policy.');
+        storedExtra = {
+          stored: await loadStoredPolicy({
+            crm,
+            req,
+            contactId: contact.id,
+            policyId,
+            territoryField: autoRenewOptOut?.territoryField || '',
+            now,
+          }),
+          acceptNewPrice: args.body.acceptNewPrice === true,
+        };
+      } else clearedPolicy = await assertReferralCleared(req, contact, args.body?.policyId);
       const store = discountsEnabled ? createCrmStore({ crm, creator: creatorReader, req }) : undefined;
       const out = { status: 200, body: null };
       const res = {
@@ -1675,11 +1712,14 @@ function registerCheckoutRoutes(
         applicationId: args.applicationId,
         store,
         clearedPolicy,
+        ...storedExtra,
       });
       return {
         contact: { id: String(contact.id), name: [contact.First_Name, contact.Last_Name].filter(Boolean).join(' ') },
         ...out.body,
         created: out.status === 201,
+        // What the link was made from: the policy and the stored and fresh totals, so the widget can show both.
+        ...(storedExtra.stored ? { storedPolicy: { policyId, ...(storedExtra.stored.totals || {}) } } : {}),
       };
     },
     async staffSaveRevision(req, args) {
