@@ -4,7 +4,7 @@ const { HttpError } = require('./errors');
 const { createLoqate } = require('./loqate');
 const { createCourses } = require('./courses');
 const { createRateLimiter, clientKey } = require('./rateLimit');
-const { registerRecordRoutes, createCrmClient } = require('./records');
+const { registerRecordRoutes, createCrmClient, createRecordLists } = require('./records');
 const { registerProfessionalRegisterRoutes } = require('./professionalRegister');
 const { registerBusinessListingRoutes } = require('./businessListings');
 const { registerRenewalAccountRoutes } = require('./renewalAccount');
@@ -24,6 +24,7 @@ const { createStaffRenewals } = require('./staffRenewals');
 const { createStaffDocuments } = require('./staffDocuments');
 const { createStaffAccount } = require('./staffAccount');
 const { createStaffRegister } = require('./staffRegister');
+const { createStaffPayments } = require('./staffPayments');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -272,6 +273,7 @@ function createApp({
     staffConstruction: config.staffConstruction,
     staffRules: config.staffRules,
     staffReferralBlock: config.staffReferralBlock,
+    staffPaymentsEnabled: config.staffPaymentsEnabled,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,
     creatorReader: createCreatorReader({
@@ -402,6 +404,20 @@ function createApp({
           staffContact: checkout.staffContact,
           audit: staffAudit,
           publicOrigin: config.portalPublicOrigin,
+          now,
+        })
+      : {}),
+    ...(config.staffPaymentsEnabled
+      ? createStaffPayments({
+          call: crmRead,
+          lists: createRecordLists({
+            call: crmRead,
+            hideDrafts: config.crmDraftsEnabled,
+            draftStatus: config.draftStatus,
+          }),
+          staffContact: checkout.staffContact,
+          voucherModule: config.voucherModule,
+          vouchersEnabled: config.vouchersEnabled,
           now,
         })
       : {}),

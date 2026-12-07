@@ -55,6 +55,14 @@ const MIN_PRORATA_PENCE = 50;
 const EXPIRED = 'This quote has expired. Please get a new quote.';
 const PRICE_ID = /^price_[A-Za-z0-9]{6,}$/;
 
+// Purchases a staff payment link can make for a customer that need PORTAL_STAFF_PAYMENTS_ENABLED (the same service values as the customer checkout).
+const STAFF_EXTRA_LINK_SERVICES = new Set([
+  'membership_change',
+  'membership_addon',
+  'additional_venue',
+  'accreditation',
+]);
+
 function registerCheckoutRoutes(
   app,
   {
@@ -76,6 +84,7 @@ function registerCheckoutRoutes(
     staffConstruction = null,
     staffRules = null,
     staffReferralBlock = null,
+    staffPaymentsEnabled = false,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -1712,6 +1721,10 @@ function registerCheckoutRoutes(
     async staffPaymentLink(req, args) {
       if (!staffPaymentLinksEnabled)
         throw new HttpError(503, 'NOT_AVAILABLE', 'Payment links are not switched on yet.');
+      // The customer's other purchases (extra branches, add-ons, an additional venue, accreditation) are their own switch (group G7). Membership,
+      // insurance and the other existing links are as before.
+      if (STAFF_EXTRA_LINK_SERVICES.has(String(args.body?.service || '')) && !staffPaymentsEnabled)
+        throw new HttpError(503, 'NOT_AVAILABLE', 'Payment links for this purchase are not switched on yet.');
       const contact = await staffContact(req, args.contactId);
       const email = String(contact.Email || '')
         .trim()

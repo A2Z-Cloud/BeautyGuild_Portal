@@ -52,6 +52,28 @@ function mapVoucher(row, nowMs) {
   };
 }
 
+// The member's active personal vouchers, as /portal/vouchers returns them. Shared with the staff read (staffPayments.js).
+async function listVouchers(call, req, { module = 'Discount_Voucher', contactId, now = Date.now }) {
+  const criteria =
+    '((Assigned_Contact:equals:' +
+    contactId +
+    ')and(Voucher_Type:equals:' +
+    PERSONAL_TYPE +
+    ')and(Active:equals:true))';
+  const rows = await call(
+    req,
+    module + '/search?criteria=' + uri(criteria) + '&fields=' + uri(['id', ...FIELDS].join(',')) + '&per_page=50',
+  );
+  // Never trust the search alone: only this Contact's active personal vouchers are returned.
+  return rows
+    .filter(
+      r =>
+        String(r.Assigned_Contact?.id) === String(contactId) && r.Voucher_Type === PERSONAL_TYPE && r.Active === true,
+    )
+    .map(r => mapVoucher(r, now()))
+    .sort((a, b) => String(b.validUntil).localeCompare(String(a.validUntil)));
+}
+
 function registerVoucherRoutes(
   app,
   {
@@ -78,26 +100,7 @@ function registerVoucherRoutes(
   });
   router.get('/', async (req, res, next) => {
     try {
-      const criteria =
-        '((Assigned_Contact:equals:' +
-        req.portalContact.id +
-        ')and(Voucher_Type:equals:' +
-        PERSONAL_TYPE +
-        ')and(Active:equals:true))';
-      const rows = await call(
-        req,
-        module + '/search?criteria=' + uri(criteria) + '&fields=' + uri(['id', ...FIELDS].join(',')) + '&per_page=50',
-      );
-      // Never trust the search alone: only this Contact's active personal vouchers are returned.
-      const vouchers = rows
-        .filter(
-          r =>
-            String(r.Assigned_Contact?.id) === String(req.portalContact.id) &&
-            r.Voucher_Type === PERSONAL_TYPE &&
-            r.Active === true,
-        )
-        .map(r => mapVoucher(r, now()))
-        .sort((a, b) => String(b.validUntil).localeCompare(String(a.validUntil)));
+      const vouchers = await listVouchers(call, req, { module, contactId: req.portalContact.id, now });
       res.json({ vouchers });
     } catch (e) {
       next(e);
@@ -106,4 +109,4 @@ function registerVoucherRoutes(
   app.use('/portal/vouchers', router);
 }
 
-module.exports = { registerVoucherRoutes, mapVoucher, voucherState, PERSONAL_TYPE, TITLE, EXPLANATION };
+module.exports = { registerVoucherRoutes, listVouchers, mapVoucher, voucherState, PERSONAL_TYPE, TITLE, EXPLANATION };
