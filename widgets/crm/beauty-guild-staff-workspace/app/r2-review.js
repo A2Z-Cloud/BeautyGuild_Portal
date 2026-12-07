@@ -7,6 +7,7 @@
 })(this, function () {
   'use strict';
   const text = v => (v == null ? '' : String(v).trim());
+  const staffRules = () => (typeof window !== 'undefined' && window.BGR2Staff) || null;
 
   /* ---- W3: interests, branch, start date ---- */
   // The fixed list the Contact's Interests field takes. The ids are the portal's own (membershipPlan.js).
@@ -54,7 +55,7 @@
     const q = j.liveQuote && j.liveQuote.quote;
     if (!q) return { id: 'not-quoted', label: 'Not quoted', tone: 'neutral' };
     if (j.lastQuoteInputs && fingerprint && j.lastQuoteInputs !== fingerprint) return { id: 'out-of-date', label: 'Quote out of date: an answer changed', tone: 'warn' };
-    if (q.blocked || q.payable === false) return { id: 'referred', label: 'Referred', tone: 'danger' };
+    if (q.blocked || q.payable === false || (q.staff && q.staff.referral && q.staff.referral.blocksPayment) || declarationLock(j)) return { id: 'referred', label: 'Referred', tone: 'danger' };
     if (j.paymentLink) return { id: 'link-sent', label: 'Payment link sent', tone: 'info' };
     return { id: 'verified', label: 'Verified quote', tone: 'ok' };
   }
@@ -67,11 +68,28 @@
     if (j.referralLock) return { locked: true, retry: true, reason: j.referralLock };
     if (!q) return { locked: true, reason: 'Calculate a quote first.' };
     if (j.lastQuoteInputs && fingerprint && j.lastQuoteInputs !== fingerprint) return { locked: true, reason: 'An answer changed. Recalculate the quote first.' };
+    const decl = declarationLock(j);
+    if (decl) return { locked: true, reason: decl };
+    const sv = q.staff && q.staff.referral;
+    if (sv && sv.blocksPayment) return { locked: true, reason: 'Referred' + (sv.reasons && sv.reasons.length ? ': ' + sv.reasons.join(', ') : '') + '. A manager must clear the referral in the CRM before a link can be made.' };
     if (q.blocked) return { locked: true, reason: text(q.blocked.riskMessage || q.blocked.message || (q.blocked.reasons || []).join(' ')) || 'Referred: a manager must clear the referral in the CRM before a link can be made.' };
     if (q.payable === false) return { locked: true, reason: 'This quote cannot be paid for online.' };
     if (j.discountedQuote) return { locked: true, reason: 'A voucher or waiver cannot be applied to a payment link yet. Remove it and recalculate.' };
     if (!termsConfirmed(j.answers)) return { locked: true, reason: 'The Terms of Business and Code of Ethics have not been confirmed. Go back to the declarations step.' };
     return { locked: false, reason: '' };
+  }
+  // A declaration answered No is a referral. It is shown on the review and keeps the link locked, whatever else the quote says.
+  function declarationLock(j) {
+    const S = staffRules();
+    const issues = S && S.DECLARATION_STATEMENTS ? S.declarationIssues(j.answers || {}, S.DECLARATION_STATEMENTS) : [];
+    return issues.length ? 'A declaration was answered No (' + issues.map(i => 'declaration ' + (i.index + 1)).join(', ') + '). It is a referral: a manager must clear it before a payment link can be made.' : '';
+  }
+  // The referral text for a quote, for the banner and tab chip.
+  function referralOf(q) {
+    if (!q) return '';
+    const sv = q.staff && q.staff.referral;
+    if (sv && sv.blocksPayment) return 'Referred: ' + ((sv.reasons || []).join(', ') || 'a manager must clear it');
+    return q.blocked ? text(q.blocked.riskMessage || q.blocked.message || (q.blocked.reasons || []).join(' ')) || 'Referred' : '';
   }
   // One confirmation only: the declarations step. There is no second tick on the payment panel.
   const termsConfirmed = a => !!a && (a.accepted === true || a.accepted === 'yes' || a.insEthicsAccepted === 'yes');
@@ -139,5 +157,5 @@
     return { paid: false, timedOut: true };
   }
 
-  return { INTERESTS, BRANCH_PRIORITY, branchesForInterests, branchOf, START_CAPTION, todayISO, startWindow, startIssue, workingList, purchaseTypeOf, pounds, qtyText, lineView, quoteState, linkLock, termsConfirmed, linkRequest, RECORDING, reviewSections, missingNames, pollPayment };
+  return { declarationLock, referralOf, INTERESTS, BRANCH_PRIORITY, branchesForInterests, branchOf, START_CAPTION, todayISO, startWindow, startIssue, workingList, purchaseTypeOf, pounds, qtyText, lineView, quoteState, linkLock, termsConfirmed, linkRequest, RECORDING, reviewSections, missingNames, pollPayment };
 });

@@ -83,6 +83,7 @@
         const existing = find(key);
         if (existing) {
           existing.label = text(label) || existing.label;
+          existing.referredRecord = Boolean(referred);
           existing.referred = Boolean(referred);
           existing.lastFocused = now();
           activeKey = key;
@@ -91,7 +92,7 @@
           return { ok: true, tab: existing, existed: true, warning: false };
         }
         if (tabs.length >= cap) return { ok: false, reason: 'cap' };
-        const tab = { key, entity: text(entity), id: text(id), label: text(label) || text(entity), contactId: text(contactId), colour: colourFor(contactId || id), dirty: false, referred: Boolean(referred), stale: false, openedAt: now(), lastFocused: now() };
+        const tab = { key, entity: text(entity), id: text(id), label: text(label) || text(entity), contactId: text(contactId), colour: colourFor(contactId || id), dirty: false, referred: Boolean(referred), referredRecord: Boolean(referred), stale: false, openedAt: now(), lastFocused: now() };
         tabs.push(tab);
         activeKey = key;
         save();
@@ -214,7 +215,7 @@
     );
   }
 
-  function bannerHtml({ contact, membershipType, colour, icon = () => '' }) {
+  function bannerHtml({ contact, membershipType, colour, referred = '', icon = () => '' }) {
     if (!contact) return '';
     const name = text(contact.Full_Name || [contact.First_Name, contact.Last_Name].filter(Boolean).join(' ')) || 'this customer';
     const id = esc(contact.id);
@@ -222,7 +223,7 @@
     return (
       '<div class="r2-banner" style="--tab-colour:' + (colour || colourFor(contact.id)) + '" aria-label="Acting for ' + esc(name) + '">' +
       '<div class="r2-banner-id"><small>Acting for</small><strong>' + esc(name) + '</strong>' +
-      '<span>' + (membershipType ? '<b class="r2-chip">' + esc(membershipType) + '</b>' : '') + esc(contact.Email || 'No email recorded') + ' &middot; ' + esc(contact.Mobile || contact.Phone || 'No phone recorded') + '</span></div>' +
+      '<span>' + (membershipType ? '<b class="r2-chip">' + esc(membershipType) + '</b>' : '') + (referred ? '<b class="r2-chip r2-chip--danger" title="' + esc(referred) + '">&#9650; Referred: payment blocked</b>' : '') + esc(contact.Email || 'No email recorded') + ' &middot; ' + esc(contact.Mobile || contact.Phone || 'No phone recorded') + '</span></div>' +
       '<div class="r2-banner-actions">' + btn('note', 'Add note', 'sticky-note') + btn('task', 'Create task', 'list-todo') + btn('docs-open', 'Documents', 'folder-open') +
       '<button type="button" class="button tiny primary r2-banner-btn" data-action="new-application" data-id="' + id + '">New application</button></div></div>'
     );
@@ -260,6 +261,10 @@
         const journeyOpen = Boolean(j && j.step >= 0 && j.contact && t.contactId && String(j.contact.id) === t.contactId);
         const draftOpen = Object.keys(st.reviewDrafts || {}).some(k => k.indexOf(t.key) === 0 && st.reviewDrafts[k] && Object.keys(st.reviewDrafts[k]).length);
         model.setDirty(t.key, journeyOpen || draftOpen);
+        // A journey whose quote is referred (construction, staff rules, a declaration) marks that customer's tabs, as a referred policy does.
+        const jq = journeyOpen && j.liveQuote && j.liveQuote.quote;
+        const jr = Boolean(jq && (jq.blocked || (jq.staff && jq.staff.referral && jq.staff.referral.blocksPayment)));
+        model.setReferred(t.key, jr || Boolean(t.referredRecord));
       }
     };
     const paint = () => {

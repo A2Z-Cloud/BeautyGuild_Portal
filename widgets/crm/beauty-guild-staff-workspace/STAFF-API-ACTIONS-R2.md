@@ -23,3 +23,20 @@ The widget calls the portal only through the CRM function `staff_api_call(action
 ## Nothing to add for
 
 `drafts_save`, `drafts_update`, `membership_options`, `cover`, `accreditation_submit`: unchanged.
+
+## Phase C (construction, staff rules): no new actions
+
+Phase C adds no action names. It uses the existing `quote` and `payment_link` actions with extra answers inside `insurance`, as the P1 (#217) and P2 (#218) routes read them:
+
+| Answer in `insurance` | When | Notes |
+|---|---|---|
+| `insWallMaterial`, `insRoofMaterial` | "more than 15% non-standard" is Yes | `Construction_Materials` record ids. The route resolves them against the CRM list. The widget never sends an outcome or result. |
+| `insWallInsulation`, `insRoofInsulation` | the chosen material has `Needs_Insulation_Check` | One of Rockwool, Mineral wool, Glass fibre, Asbestos, PUR, PIR, EPS, Other, Not known. |
+| `insNamedPeople` | up to 10 | |
+| `insExtraStaffApproval`, `insApprovalReference` | from the fifth person | `true` and a reference of up to 100 characters. |
+| `insExtraSalons` | 2 or 3 salons | One `{ l1, l2, town, county, postcode, country }` per extra salon. |
+| `insEquipmentAddress` | equipment kept at more than one address | The same address shape. |
+
+The response's `quote.staff` (`construction`, `referral.reasons`, `referral.blocksPayment`, `extraPremises`) is what the review, the journey notice, the tab chip and the banner show.
+
+The widget reads the `Construction_Materials` list (`Applies_To`, `Outcome`, `Needs_Insulation_Check`, `Sort_Order`, `Active`) directly through the CRM Web Tab's own `ZOHO.CRM.API.searchRecord`, not through `staff_api_call`. The staff profile needs read access to that module.

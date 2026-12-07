@@ -403,7 +403,7 @@
     }));
     if(token===state.requestId)render();
   }
-  function contextBar(actions=true){const c=state.contact;if(!c)return'';if(!window.BGR2Shell)return`<div class="context-strip"><strong>${esc(rowTitle('Contacts',c))}</strong> <small>${esc(c.Email||'No email recorded')}</small></div>`;const member=(state.lists[M.PROFILE]||[]).find(p=>String(p.Current_Membership_Status||'').toLowerCase()==='current')||(state.lists[M.PROFILE]||[])[0];return window.BGR2Shell.bannerHtml({contact:c,membershipType:member?.Current_Member_Type||'',icon});}
+  function contextBar(actions=true){const c=state.contact;if(!c)return'';if(!window.BGR2Shell)return`<div class="context-strip"><strong>${esc(rowTitle('Contacts',c))}</strong> <small>${esc(c.Email||'No email recorded')}</small></div>`;const member=(state.lists[M.PROFILE]||[]).find(p=>String(p.Current_Membership_Status||'').toLowerCase()==='current')||(state.lists[M.PROFILE]||[])[0];const jq=state.journey&&state.journey.contact&&String(state.journey.contact.id)===String(c.id)?state.journey.liveQuote?.quote:null;const referred=window.BGR2Review?window.BGR2Review.referralOf(jq):'';return window.BGR2Shell.bannerHtml({contact:c,membershipType:member?.Current_Member_Type||'',referred,icon});}
   function allFor(entity){return state.lists[entity]||[];}
   function customerProfileSnapshot(){
     const c=state.contact;if(!c||!window.BGUI)return '';
@@ -1465,7 +1465,7 @@
   function demoFind(){throw Error('Demo data is disabled');}
   function demoQueue(){throw Error('Demo data is disabled');}
   function demoSearch(){throw Error('Demo data is disabled');}
-  if(typeof window!=='undefined')window.BGR2Host={state,select,render,go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
+  if(typeof window!=='undefined')window.BGR2Host={state,select,render,confirm:confirmDialog,go(view){const b=document.querySelector('[data-view="'+view+'"]');if(b)b.click();}};
   if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{init();try{if(window.BGR2Shell&&window.BGR2Host){const r=window.BGR2Shell.init(window.BGR2Host);window.BGR2Host.opened=r.opened;window.BGR2Host.afterRender=()=>{r.paint();if(window.BGR2Shell.typeFilter)window.BGR2Shell.typeFilter(window.BGR2Host)};}}catch(_){/* the tab strip is an extra: the workspace still runs without it */}});
   if(typeof module!=='undefined'&&module.exports)module.exports={icon,membershipHubHtml,uiTone,workdriveLinkOf,sortTasks,openTasksQuery,taskDueInfo,taskRelated,isExcludedAction,customViewQuery,pageItems,SIZES,esc,asRows,matchContext,isQueueItem,refId,queryCriterion,statusClass,contactLookup,reviewKind,reviewSignals,insuranceBlocks,uatEditable,REVIEW_GROUPS,DEMO_RECORDS,M};
 })();

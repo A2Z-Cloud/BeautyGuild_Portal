@@ -1,7 +1,7 @@
 /* V1.2 staff questionnaire: reuses the exact Portal V2 insurance and accreditation definitions.
  * This is an application intake only. Without the staff-authorised Catalyst adapter it MUST NOT
  * create a quote, CRM application, payment link or imply that customer declarations were verified. */
-import {INSURANCE_STEPS,visibleSteps,stopMessages,TREATMENT_OPTIONS,toRequest as insuranceRequest} from './portal-defs/insuranceInputs.js';
+import {INSURANCE_STEPS,visibleSteps,stopMessages,TREATMENT_OPTIONS,DECLARATION_STATEMENTS,toRequest as insuranceRequest} from './portal-defs/insuranceInputs.js';
 import {accreditationSteps,resolveFields,COPY_HOME_MAP} from './portal-defs/accreditationInputs.js';
 import {validate as validatePortal} from './portal-defs/logic.js';
 import {startLimits} from './portal-defs/startDate.js';
@@ -213,6 +213,8 @@ const countries=[
   'Other',
 ];
 const R2=()=>window.BGR2Review;
+const S2=()=>window.BGR2Staff;
+if(window.BGR2Staff)window.BGR2Staff.DECLARATION_STATEMENTS=DECLARATION_STATEMENTS;
 const branchOf=a=>R2()?R2().branchOf(a):String(a?.branch||'');
 const workingOf=a=>R2()?R2().workingList(a?.working):(a?.working?[a.working]:[]);
 const branches=[['beauty','Beauty Therapists'],['holistic','Holistic Therapists'],['nails','Nail Technicians'],['hair','Hairdressers & Barbers']];
@@ -244,7 +246,7 @@ const membershipBase=[
   field('accepted','Do you agree to our Terms of Business, Privacy Policy and Guild Code of Ethics which can all be found on our website at beautyguild.com?','checkbox',true,{links:{'Terms of Business':LEGAL.terms.href,'Privacy Policy':LEGAL.privacy.href,'Guild Code of Ethics':LEGAL.ethics.href}})]}
 ];
 const INSURANCE_GROUPS={
- business:['people','standardTreatments','treatments','teaching','property'],
+ business:['business','people','standardTreatments','treatments','teaching','property'],
  cover:['equipment','el','contents','money','buildings','bi','propertyAway'],
  declarations:['declarations','demands']
 };
@@ -269,7 +271,49 @@ const insuranceAbout=[{id:'about',title:'Applicant and territory',description:'C
  field('firstName','First name','text',true),field('lastName','Surname','text',true),field('email','Email address','email',true),
  field('mobile','Mobile','tel',false),field('country','Where are you based?','select',true,{options:choices(countries.map(c=>[c,c]))})]}];
 const insuranceStart={id:'start',title:'Cover start date',description:'Requested insurance cover date, up to 30 days ahead.',fields:[field('start','Start date','date',true,{limit:'start'})]};
+// ---- W4: the staff-only fields, added after the portal questions they belong to (nothing here is shown to a customer) ----
+const materialSource={rows:[],loading:false,loaded:false,error:''};
+async function loadMaterials(crm,rerender){
+ if(materialSource.loading||materialSource.loaded)return;
+ materialSource.loading=true;materialSource.error='';rerender();
+ try{
+  if(typeof crm?.API?.searchRecord!=='function')throw Error('CRM search is unavailable for this staff account.');
+  const rows=[];let more=true;
+  for(let page=1;page<=5&&more;page++){
+   const result=await crm.API.searchRecord({Entity:'Construction_Materials',Type:'criteria',Query:'(Active:equals:true)',page,per_page:100});
+   if(result?.code==='NO_CONTENT'||result?.status===204)break;
+   if(result?.code&&result.code!=='SUCCESS'&&!Array.isArray(result?.data))throw Error(result.message||result.code);
+   const got=Array.isArray(result?.data)?result.data:Array.isArray(result)?result:[];
+   rows.push(...got);more=result?.info?.more_records===true||(result?.info?.more_records==null&&got.length===100);
+  }
+  materialSource.rows=rows;materialSource.loaded=true;
+ }catch(e){materialSource.error=String(e?.message||e);}
+ finally{materialSource.loading=false;rerender();}
+}
+const needsMaterials=j=>Boolean(j&&['membership','insurance'].includes(j.kind)&&j.step>=0&&S2()&&S2().constructionAsked(j.answers||{}));
+function staffify(steps,a){
+ const S=S2();if(!S)return steps;
+ const mat=side=>({name:side==='Wall'?'insWallMaterial':'insRoofMaterial',label:side+' material','type':'material',required:true,side,options:S.materialOptions(materialSource.rows,side),when:v=>S.constructionAsked(v)});
+ const ins=side=>({name:side==='Wall'?'insWallInsulation':'insRoofInsulation',label:side+' insulation (composite panels)','type':'insulation',required:true,side,when:v=>{if(!S.constructionAsked(v))return false;const row=materialSource.rows.find(r=>String(r.id)===String(v[side==='Wall'?'insWallMaterial':'insRoofMaterial']));return S.needsInsulation(row);}});
+ const after={
+  insNonStandardOver15:[mat('Wall'),ins('Wall'),mat('Roof'),ins('Roof'),{name:'constructionResult',label:'Construction result',type:'constructionresult',when:v=>S.constructionAsked(v)}],
+  insMultipleAddresses:[{name:'insEquipmentAddress',label:'Second address where the equipment is kept',type:'address1',required:true,when:v=>S.equipmentAddressNeeded(v)}],
+  insSalonCount:[{name:'insExtraSalons',label:'Addresses of the additional salons',type:'salons',required:true,when:v=>S.extraSalonsNeeded(v)>0}],
+  insNamedPeople:[{name:'insExtraStaffApproval',label:'I have approval from management and Hiscox for the people above the fourth',type:'checkbox',required:true,when:v=>S.approvalNeeded(v)},{name:'insApprovalReference',label:'Approval reference',type:'text',required:true,when:v=>S.approvalNeeded(v)}]
+ };
+ const done=new Set();
+ return steps.map(step=>({...step,fields:(step.fields||[]).flatMap(f=>{
+  const f2=f.name==='insNamedPeople'?{...f,max:S.MAX_PEOPLE_STAFF,hint:'',hintWhen:undefined}:f;
+  const extra=after[f.name];
+  if(!extra||done.has(f.name)||(a&&f.when&&!f.when(a)))return [f2];
+  done.add(f.name);return [f2,...extra];
+ })}));
+}
 function config(kind,answers){
+ const steps=configBase(kind,answers);
+ return kind==='accreditation'?steps:staffify(steps,answers);
+}
+function configBase(kind,answers){
  if(kind==='membership')return membershipSteps(answers);
  if(kind==='insurance')return [...insuranceAbout,...INSURANCE_STEPS,insuranceStart];
  if(kind==='accreditation')return accreditationSteps(countries);
@@ -344,12 +388,12 @@ function fieldHtml(f,v,errors){
  }else if(f.type==='people'||f.type==='tutors'){
    const rows=Array.isArray(raw)?raw:[];
    const count=f.countFrom?Math.min(20,Number(v[f.countFrom])||0):rows.length;
-   control='<div class="v12-repeat">'+rows.slice(0,f.type==='people'?4:Math.max(1,count)).map((p,i)=>{
+   control='<div class="v12-repeat">'+rows.slice(0,f.type==='people'?(f.max||4):Math.max(1,count)).map((p,i)=>{
      const keys=f.type==='people'?['type','firstName','lastName']:['firstName','surname','email'];
      return '<fieldset class="v12-person"><legend>'+(f.type==='people'?'Named person ':'Tutor ')+(i+1)+'</legend>'+
        keys.map(k=>'<label>'+esc(k==='type'?'Employee / subcontractor':k)+(k==='type'?'<select data-v12-row="'+esc(name)+'" data-v12-index="'+i+'" data-v12-key="'+esc(k)+'"><option value="employee" '+(p?.type!=='subcontractor'?'selected':'')+'>Employee</option><option value="subcontractor" '+(p?.type==='subcontractor'?'selected':'')+'>Subcontractor</option></select>':'<input type="text" data-v12-row="'+esc(name)+'" data-v12-index="'+i+'" data-v12-key="'+esc(k)+'" value="'+esc(p?.[k]||'')+'">')+'</label>').join('')+
        '<button type="button" class="v12-link" data-v12-remove="'+esc(name)+'" data-v12-index="'+i+'">Remove</button></fieldset>';
-   }).join('')+'<button class="button secondary" type="button" data-v12-add="'+esc(name)+'" '+(rows.length>=(f.type==='people'?4:20)?'disabled':'')+'>Add '+(f.type==='people'?'person':'tutor')+'</button></div>';
+   }).join('')+'<button class="button secondary" type="button" data-v12-add="'+esc(name)+'" '+(rows.length>=(f.type==='people'?(f.max||4):20)?'disabled':'')+'>Add '+(f.type==='people'?'person':'tutor')+'</button></div>';
   }else if(f.type==='courses'){
    if(courseSource.loading)control='<p class="v12-muted">Loading active GTi courses from the CRM Courses module…</p>';
    else if(courseSource.error)control='<p class="v12-warning">GTi courses unavailable: '+esc(courseSource.error)+'. Do not substitute free-text course names.</p>';
@@ -360,7 +404,27 @@ function fieldHtml(f,v,errors){
      const selected=Array.isArray(raw)?raw:[];
      control='<div class="v12-choice-grid">'+courseSource.items.map(c=>'<label class="v12-choice"><input type="checkbox" '+base+' value="'+esc(c.id)+'" '+(selected.includes(c.id)?'checked':'')+'><span><strong>'+esc(c.name)+'</strong>'+(c.category?'<small> · '+esc(c.category)+'</small>':'')+'</span></label>').join('')+'</div>';
    }
-}else if(f.type==='addresslookup'){
+}else if(f.type==='material'){
+   const S=S2();
+   if(materialSource.loading)control='<p class="v12-muted" role="status"><span class="r2-spin" aria-hidden="true"></span> Loading the construction list from the CRM…</p>';
+   else if(materialSource.error)control='<p class="v12-warning" role="alert">The construction list is unavailable: '+esc(materialSource.error)+'. Construction cannot be chosen until it loads. Do not guess it.</p>';
+   else if(!materialSource.loaded)control='<p class="v12-muted">Waiting for the construction list…</p>';
+   else{
+    const cur=(f.options||[]).find(o=>String(o.value)===String(raw||''));
+    control='<div class="r2-material"><select id="'+fid+'"'+base+'><option value="">Choose the '+esc(f.side.toLowerCase())+' material</option>'+(f.options||[]).map(o=>'<option value="'+esc(o.value)+'" '+(String(raw||'')===String(o.value)?'selected':'')+'>'+esc(o.label)+' ('+esc(o.outcome)+')</option>').join('')+'</select>'+(cur?'<span class="r2-chip r2-chip--'+esc(cur.tone)+'">'+esc(cur.outcome)+'</span>':'')+'</div>';
+   }
+ }else if(f.type==='insulation'){
+   control='<select id="'+fid+'"'+base+'><option value="">Choose the insulation</option>'+(S2()?S2().INSULATION_VALUES:[]).map(v=>'<option value="'+esc(v)+'" '+(String(raw||'')===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select><p class="v12-muted">Composite panels and linings need the insulation material. Rockwool, mineral wool, glass fibre and asbestos count as standard; anything else is referred.</p>';
+ }else if(f.type==='constructionresult'){
+   const S=S2();const rows=materialSource.rows;const w=rows.find(r=>String(r.id)===String(v.insWallMaterial)),r=rows.find(x=>String(x.id)===String(v.insRoofMaterial));
+   const p=S&&w&&r?S.previewConstruction(w,r,v.insWallInsulation,v.insRoofInsulation):null;
+   control=p?'<div class="r2-result r2-result--'+esc(S.resultLine(p.result).tone)+'" role="status"><strong>'+esc(p.result)+'</strong> '+esc(S.resultLine(p.result).message)+'<small>Preview only. The quote works the result out again from the CRM list.</small></div>':'<p class="v12-muted">Choose the wall and roof material to see the result.</p>';
+ }else if(f.type==='address1'||f.type==='salons'){
+   const S=S2();const n=f.type==='salons'?S.extraSalonsNeeded(v):1;
+   const get=i=>f.type==='salons'?((Array.isArray(raw)?raw:[])[i]||{}):(raw||{});
+   control='<div class="r2-addrs">'+Array.from({length:n},(_,i)=>'<fieldset class="v12-person r2-addr-panel"><legend>'+(f.type==='salons'?'Additional salon '+(i+1):'Equipment location')+'</legend>'+
+     [['l1','Address line 1'],['l2','Address line 2'],['town','Town or city'],['county','County'],['postcode','Postcode']].map(([k,l])=>'<label>'+esc(l)+(k==='l1'||k==='postcode'?' *':'')+'<input type="text" data-v12-addr-field="'+esc(name)+'" data-v12-addr-index="'+i+'" data-v12-addr-key="'+k+'" value="'+esc(get(i)[k]||'')+'" /></label>').join('')+'</fieldset>').join('')+'</div>';
+ }else if(f.type==='addresslookup'){
    const ad=window.__bgAddr||{};
    control='<div class="r2-addr"><div class="r2-addr-row"><input id="'+fid+'" type="text" data-v12-addr-text value="'+esc(ad.text||'')+'" placeholder="Start typing a postcode or street" autocomplete="off" /><button type="button" class="button secondary" data-v12-addr="find" '+(ad.busy?'disabled':'')+'>Find address</button></div>'+
      (ad.busy?'<p class="v12-muted" role="status"><span class="r2-spin" aria-hidden="true"></span> Searching…</p>':'')+
@@ -376,7 +440,7 @@ function fieldHtml(f,v,errors){
    if(type==='number'){attr+=' min="'+(f.min??0)+'"';if(f.max)attr+=' max="'+f.max+'"';}
    control='<input id="'+fid+'" type="'+type+'"'+base+attr+' value="'+esc(raw??'')+'" />';
  }
- const triggered=(f.stopOn!==undefined&&raw===f.stopOn)||(f.stopAbove!==undefined&&Number(raw)>f.stopAbove);const info=introText(f.info)+introText(f.note)+(raw==='yes'?introText(f.yesNote):'')+(f.hint?'<p class="v12-muted">'+esc(f.hint)+'</p>':'')+(f.noMessage&&raw==='no'?'<p class="v12-warning">'+esc(f.noMessage)+'</p>':'')+(triggered?'<p class="v12-warning">'+esc(f.stopMessage||'Please contact the Guild before proceeding.')+'</p>':'');
+ const triggered=(f.stopOn!==undefined&&raw===f.stopOn)||(f.stopAbove!==undefined&&Number(raw)>f.stopAbove);const info=introText(f.info)+introText(f.note)+(raw==='yes'?introText(f.yesNote):'')+(f.hint?'<p class="v12-muted">'+esc(f.hint)+'</p>':'')+(f.noMessage&&raw==='no'?'<p class="v12-warning">'+esc(f.noMessage)+'</p>':'')+(triggered&&name==='insWageRollOver125k'&&S2()?'<p class="v12-warning r2-flag-note">'+esc(S2().WAGE_ROLL_FLAG_TEXT)+'</p>':triggered?'<p class="v12-warning">'+esc(f.stopMessage||'Please contact the Guild before proceeding.')+'</p>':'')+(name==='insNamedPeople'&&S2()&&S2().approvalNeeded(v)?'<p class="v12-warning r2-flag-note">'+esc(S2().APPROVAL_TEXT)+'.</p>':'');
  return '<div class="v12-form-field '+(errors?.[name]?'invalid':'')+'">'+(f.type==='checkbox'?'':'<label for="'+fid+'">'+label+'</label>')+control+(f.caption?'<p class="v12-muted r2-caption">'+esc(f.caption)+'</p>':'')+info+err+'</div>';
 }
 function prefill(j){
@@ -471,6 +535,22 @@ function pricingAside(j,review){
 
 // ---- W5: the review, quote and payment page ----
 function fingerprintOf(j){try{return JSON.stringify(apiRequest(j));}catch(_){return '';}}
+function staffQuoteHtml(q){
+ const S=S2();const v=S&&S.staffQuoteView(q);if(!v)return '';
+ return (v.construction?'<p class="r2-result r2-result--'+esc(v.construction.line.tone)+'"><strong>Construction: '+esc(v.construction.result)+'</strong> '+esc(v.construction.line.message)+(v.construction.reason?'<small>'+esc(v.construction.reason)+'</small>':'')+'</p>':'')+
+  (v.reasons.length?'<p class="v12-warning r2-referral-reasons" role="status"><strong>Referral reason'+(v.reasons.length>1?'s':'')+':</strong> '+esc(v.reasons.join(', '))+'. Payment is blocked until a manager clears it in the CRM.</p>':'')+
+  (v.extraPremises.length?'<p class="v12-muted">Extra premises recorded with the policy: '+esc(v.extraPremises.join(', '))+'.</p>':'');
+}
+function declarationsHtml(j){
+ const S=S2();if(!S)return '';
+ const issues=S.declarationIssues(j.answers||{},DECLARATION_STATEMENTS);
+ if(!issues.length)return '';
+ return '<section class="r2-sec r2-sec--danger" aria-label="Declarations answered No"><header><h4>Declarations answered No</h4><button type="button" class="r2-edit" data-action="journey-jump" data-step="'+Math.max(0,(config(j.kind,j.answers).filter(s=>show(s,j.answers)).findIndex(s=>s.id==='declarations')))+'">Edit</button></header><ul class="r2-decl">'+issues.map(i=>'<li><span class="r2-chip r2-chip--danger">No</span> '+esc(i.statement)+'</li>').join('')+'</ul><p class="v12-warning">A declaration answered No is a referral. The quote continues, but the payment link stays locked until a manager clears it.</p></section>';
+}
+function flagsHtml(j){
+ const S=S2();if(!S)return '';const a=j.answers||{};
+ return (S.wageRollFlag(a)?'<p class="v12-warning r2-flag-note">'+esc(S.WAGE_ROLL_FLAG_TEXT)+'</p>':'')+(S.approvalNeeded(a)?'<p class="v12-muted">Extra staff approval confirmed'+(S.approvalIssue(a)?' <strong>(incomplete: '+esc(S.approvalIssue(a))+')</strong>':' with reference '+esc(a.insApprovalReference||'')+'.')+'</p>':'');
+}
 function quoteBlock(j){
  const q=j.liveQuote?.quote;if(!q)return '<p class="v12-muted">No quote yet. Press <strong>Calculate quote</strong> in the bar below.</p>';
  const R=window.BGR2Review;
@@ -478,7 +558,7 @@ function quoteBlock(j){
  const decision=q.decision;
  return '<section class="r2-quote" aria-label="Quote">'+
   (decision?.level?'<p class="r2-quote-type"><strong>Membership: '+esc(String(decision.level).replaceAll('_',' '))+'</strong>'+(decision.message?' · '+esc(decision.message):'')+'</p>':'')+
-  (q.blocked?'<p class="v12-warning">'+esc(q.blocked.riskMessage||q.blocked.message||(q.blocked.reasons||[]).join(' ')||'Referral or assessment required before payment.')+'</p>':'')+
+  (q.blocked?'<p class="v12-warning">'+esc(q.blocked.riskMessage||q.blocked.message||(q.blocked.reasons||[]).join(' ')||'Referral or assessment required before payment.')+'</p>':'')+staffQuoteHtml(q)+
   '<div class="r2-quote-lines" role="table">'+lines.map(l=>{const v=R.lineView(l);return '<div class="r2-quote-line" role="row"><span>'+esc(v.name)+'</span><span class="r2-qty">'+esc(v.qty)+'</span><strong>'+esc(v.total)+'</strong></div>';}).join('')+'</div>'+
   '<p class="r2-quote-total"><span>Quoted total</span><strong>'+esc(pounds(q.totalPence))+'</strong></p>'+
   (q.plan?'<p class="v12-muted">First payment '+esc(pounds(q.plan.firstPaymentPence))+'; then '+esc(pounds(q.plan.laterPaymentPence))+' a month; year-one total '+esc(pounds(q.plan.yearOneTotalPence))+'.</p>':'')+
@@ -514,7 +594,7 @@ function reviewHtml(j,steps){
  }
  return '<h3>Review and quote</h3><p class="v12-muted">Check each section with the customer. Use Edit to change an answer; the quote then needs recalculating. Answers entered by staff are not the customer’s own declarations.</p>'+
   '<p class="r2-state r2-state--'+st.tone+'" role="status" aria-live="polite"><span class="r2-state-dot" aria-hidden="true"></span>'+esc(st.label)+'</p>'+
-  sectionsHtml(j,steps)+billingToggle(j)+
+  sectionsHtml(j,steps)+declarationsHtml(j)+flagsHtml(j)+billingToggle(j)+
   (j.quotePending?'<p class="v12-muted" role="status"><span class="r2-spin" aria-hidden="true"></span> Calculating the quote…</p>':'')+
   (j.quoteError?'<p class="v12-warning" role="alert">'+esc(j.quoteError)+'</p>':'')+
   quoteBlock(j)+paymentBlock(j,fp)+
@@ -527,6 +607,7 @@ function sectionsHtml(j,steps){
 }
 function render(j){
  if(!j?.kind||j.step<0)return '';
+ if(needsMaterials(j)&&!materialSource.loaded&&!materialSource.loading&&!materialSource.error&&window.ZOHO?.CRM)setTimeout(()=>loadMaterials(window.ZOHO.CRM,()=>{try{window.BGR2Host&&window.BGR2Host.render();}catch(_){/* cosmetic */}}),0);
  const steps=config(j.kind,j.answers).filter(s=>show(s,j.answers));
  const idx=Math.min(j.step,steps.length),step=steps[idx],review=idx===steps.length;
  const names=['Customer',...steps.map(s=>s.title),'Review / Payment'];
@@ -545,7 +626,7 @@ function render(j){
  }
  return '<section class="v12-journey"><header><span class="process-kicker">STAFF-ASSISTED APPLICATION</span><h2>'+esc(j.kind[0].toUpperCase()+j.kind.slice(1))+'</h2></header>'+
    '<p class="v12-muted">Take this application with the customer. It is saved to CRM as a draft, and the customer can continue it in the Portal.</p>' +
-  ctx+crumb+
+  (window.BGR2Review&&window.BGR2Review.referralOf(j.liveQuote?.quote)?'<div class="r2-referral-banner" role="status"><span aria-hidden="true">&#9650;</span> <strong>Referred:</strong> '+esc(window.BGR2Review.referralOf(j.liveQuote.quote).replace(/^Referred: /,''))+'. The quote continues. The payment link is locked until a manager clears it.</div>':'')+ctx+crumb+
   (j.kind==='membership'&&j.step>=0&&Array.isArray(j.membershipChoices)&&j.membershipChoices.length?'<section class="v12-journey-tools"><strong>Existing membership</strong><p class="v12-muted">If this customer already has a membership, choose it to see what can be renewed or upgraded.</p>'+membershipPicker(j)+(j.optionsError?'<p role="alert" class="v12-warning">'+esc(j.optionsError)+'</p>':'')+(j.membershipOptions?'<div class="v12-quote-output">'+readable(j.membershipOptions)+'</div>':'')+'</section>':'')+
   '<div class="staff-journey-grid"><div class="staff-journey-primary"><div class="v12-journey-body">'+body+'</div></div>'+pricingAside(j,review)+'</div>'+
   (j.draftsMessage?'<p role="status" class="v12-muted">'+esc(j.draftsMessage)+'</p>':'')+(j.accreditationSubmitted?nextLinks(j):'')+
@@ -576,11 +657,24 @@ function setField(j,el){
   if(k==='country'&&!isUk(el.value)){j.answers.insuranceRequired='';j.answers.working=[];j.answers.insWorking=[];j.answers.billing='annual';}
   if(k==='insuranceRequired'&&el.value!=='yes'){j.answers.working=[];j.answers.insWorking=[];}
  }
- invalidateQuote(j);delete j.v12Errors?.[k];j.formError='';
+ invalidateQuote(j);
+ j.v12Errors=j.v12Errors||{};
+ const lim=S2()?S2().limitIssue(f,el.value):'';
+ if(lim&&!(k==='insWageRollOver125k'))j.v12Errors[k]=lim;else delete j.v12Errors[k];
+ if(k==='insWallMaterial'){j.answers.insWallInsulation='';}
+ if(k==='insRoofMaterial'){j.answers.insRoofInsulation='';}
+ j.formError=lim||'';
  return true;
 }
 function input(j,el){
  if(!j||j.step<0)return false;
+ if(el.dataset?.v12AddrField){
+  const name=el.dataset.v12AddrField,i=Number(el.dataset.v12AddrIndex)||0,key=el.dataset.v12AddrKey;
+  if(!['insEquipmentAddress','insExtraSalons'].includes(name)||!['l1','l2','town','county','postcode'].includes(key)||i<0||i>2)return false;
+  if(name==='insEquipmentAddress')j.answers[name]={...(j.answers[name]||{}),[key]:el.value};
+  else{const a=Array.isArray(j.answers[name])?[...j.answers[name]]:[];while(a.length<=i)a.push({});a[i]={...a[i],[key]:el.value};j.answers[name]=a;}
+  invalidateQuote(j);j.formError='';delete j.v12Errors?.[name];return true;
+ }
  if(el.dataset?.v12Field)return setField(j,el);
  if(el.dataset?.v12Row){
   const name=el.dataset.v12Row,index=Number(el.dataset.v12Index),key=el.dataset.v12Key;
@@ -626,10 +720,19 @@ function click(j,el){
  const add=el.dataset?.v12Add,remove=el.dataset?.v12Remove;
  const name=add||remove;if(!['insNamedPeople','tutors'].includes(name))return false;
  const a=Array.isArray(j.answers[name])?[...j.answers[name]]:[];
+ if(add&&name==='insNamedPeople'&&S2()){
+  const can=S2().addPerson(a.length);
+  if(!can.ok){j.formError=can.reason;return true;}
+  const push=()=>{const b=Array.isArray(j.answers[name])?[...j.answers[name]]:[];b.push({type:'employee',firstName:'',lastName:''});j.answers[name]=b;invalidateQuote(j);try{window.BGR2Host&&window.BGR2Host.render();}catch(_){/* cosmetic */}};
+  // From the fifth person a pop-up asks every time, and the person is added only once it is acknowledged.
+  if(can.needsPopup&&window.BGR2Host&&window.BGR2Host.confirm){window.BGR2Host.confirm({title:'Approval needed',body:S2().APPROVAL_TEXT+'.',yes:'I have the approval',no:'Cancel'}).then(ok=>{if(ok)push();});return true;}
+  push();return true;
+ }
  if(add&&a.length<(name==='insNamedPeople'?4:20))a.push(name==='insNamedPeople'?{type:'employee',firstName:'',lastName:''}:{firstName:'',surname:'',email:''});
  if(remove){const i=Number(el.dataset.v12Index);if(Number.isInteger(i)&&i>=0&&i<a.length)a.splice(i,1);}
  j.answers[name]=a;invalidateQuote(j);return true;
 }
+const yesLike=v=>v===true||v==='yes';
 function advance(j,delta){
  const steps=config(j.kind,j.answers).filter(s=>show(s,j.answers));
  if(delta<0){j.step=Math.max(-1,j.step-1);j.v12Errors={};j.formError='';return true;}
@@ -637,7 +740,17 @@ function advance(j,delta){
  const fields=resolveFields((section.fields||[]).filter(f=>show(f,j.answers)),j.answers);
  const errors=validatePortal(fields.filter(f=>f.type!=='courses'),j.answers);
  if(fields.some(f=>f.type==='courses'&&f.required)&&(!courseSource.loaded||courseSource.error||courseSource.incomplete))errors.courseIds='A complete, authorised GTi course catalogue is required before continuing.';
- const stops=j.kind!=='accreditation'?stopMessages(j.answers):[];
+ const stops=j.kind!=='accreditation'?(S2()?S2().staffStops(stopMessages,j.answers):stopMessages(j.answers)):[];
+ if(S2()&&j.kind!=='accreditation'){
+  const S=S2(),a2=j.answers;
+  const problems=[];
+  if(S.constructionAsked(a2)&&(section.fields||[]).some(f=>f.name==='insWallMaterial')){
+   if(!a2.insWallMaterial)errors.insWallMaterial='Choose the wall material.';
+   if(!a2.insRoofMaterial)errors.insRoofMaterial='Choose the roof material.';
+  }
+  if((section.fields||[]).some(f=>f.name==='insExtraStaffApproval')){const m=S.approvalIssue(a2);if(m){if(!yesLike(a2.insExtraStaffApproval))errors.insExtraStaffApproval=m;else errors.insApprovalReference=m;}}
+  if((section.fields||[]).some(f=>f.name==='insExtraSalons'||f.name==='insEquipmentAddress')){for(const m of S.addressIssues(a2))problems.push(m);if(problems.length)errors[(section.fields||[]).find(f=>f.name==='insExtraSalons'||f.name==='insEquipmentAddress').name]=problems[0];}
+ }
  if(stops.length&&j.kind!=='membership' || stops.length&&requestedInsurance(j.answers))j.formError=stops[0];
  if(Object.keys(errors).length){j.v12Errors=errors;const names=fields.filter(f=>errors[f.name]).map(f=>String(f.label||f.name).replace(/\s*\*$/,'')).slice(0,4);j.formError=j.formError||('Please complete: '+names.join(', ')+(Object.keys(errors).length>names.length?' and more':'')+'. The fields are highlighted.');return false;}
  if(stops.length&&(j.kind!=='membership'||requestedInsurance(j.answers)))return false;
@@ -695,10 +808,10 @@ function apiRequest(j){
      if(requestedInsurance(a))base.answers.working=workingOf(a);
    }
    delete base.level;
-   if(requestedInsurance(a))base.insurance=insuranceRequest({...a,insWorking:workingOf(a)});
+   if(requestedInsurance(a))base.insurance={...insuranceRequest({...a,insWorking:workingOf(a)}),...(S2()?S2().staffRequestFields({...a,insWorking:workingOf(a)}):{})};
  }else if(kind==='insurance'){
-   base.insurance=insuranceRequest(a);
+   base.insurance={...insuranceRequest(a),...(S2()?S2().staffRequestFields(a):{})};
  }
  return base;
 }
-window.BGJourney12={TREATMENT_OPTIONS,apiRequest,draftAnswers,restoreAnswers,config,prefill,render,advance,input,click,loadCourses,courseSource,INSURANCE_STEPS,accreditationSteps};
+window.BGJourney12={materialSource,loadMaterials,TREATMENT_OPTIONS,apiRequest,draftAnswers,restoreAnswers,config,prefill,render,advance,input,click,loadCourses,courseSource,INSURANCE_STEPS,accreditationSteps};
