@@ -4,13 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { withApp } = require('./helpers/world');
 const { STAFF, withStaff } = require('./helpers/staff-harness');
-const {
-  staffInsuranceWorld,
-  ids,
-  INS_NONSTD,
-  quoteBody,
-  MATERIALS,
-} = require('./helpers/staff-insurance-world');
+const { staffInsuranceWorld, ids, INS_NONSTD, quoteBody, MATERIALS } = require('./helpers/staff-insurance-world');
 const insurance = require('../src/insurance');
 const construction = require('../src/construction');
 
