@@ -1,0 +1,46 @@
+Name,Applies_To,Outcome,Needs_Insulation_Check,Underwriter_Note,Sort_Order,Active
+Brick and block,Wall,Standard,No,,1,Yes
+Cob (old construction method),Wall,Non standard,No,,2,Yes
+"Composite panels/linings - insulation materials of Polyurethane (PUR), Polyisocyanurate (PIR) and/expanded Polystyrene (EPS)",Wall,Refer,Yes,"Note - insulation materials of rockwool, mineral wool, glass fibre, asbestos, can be regarded as standard",3,Yes
+Concrete,Wall,Standard,No,,4,Yes
+Flint,Wall,Non standard,No,,5,Yes
+Glass,Wall,Refer,No,,6,Yes
+Lathe and plaster,Wall,Non standard,No,,7,Yes
+Mundic block,Wall,Refer,No,,8,Yes
+Pre fab -combustible materials,Wall,Non standard,No,,9,Yes
+Pre fab-non combustible materials,Wall,Standard,No,,10,Yes
+"Steel frame with brick block, stone outer",Wall,Standard,No,,11,Yes
+Steel frame with tiles hung outer,Wall,Standard,No,,12,Yes
+Steel frame with wood shiplap outer,Wall,Non standard,No,,13,Yes
+Steel frame with other outer,Wall,Non standard,No,,14,Yes
+Stone,Wall,Standard,No,,15,Yes
+Stramit,Wall,Refer,No,,16,Yes
+Straw bale,Wall,Decline,No,,17,Yes
+"Timber frame with brick, block, stone outer",Wall,Non standard,No,,18,Yes
+Timber frame with timber outer,Wall,Non standard,No,,19,Yes
+Timber frame with other,Wall,Non standard,No,,20,Yes
+Wattle and daub,Wall,Non standard,No,,21,Yes
+Other,Wall,Refer,No,,22,Yes
+Asbestos,Roof,Standard,No,,1,Yes
+Asphalt,Roof,Non standard,No,,2,Yes
+Asphalt shingle,Roof,Non standard,No,,3,Yes
+"Composite panels/linings - insulation materials of Polyurethane (PUR), Polyisocyanurate (PIR) and/expanded Polystyrene (EPS)",Roof,Refer,Yes,"Note - insulation materials of rockwool, mineral wool, glass fibre, asbestos, can be regarded as standard",4,Yes
+Concrete,Roof,Standard,No,,5,Yes
+Copper,Roof,Standard,No,,6,Yes
+Corrugated metal,Roof,Standard,No,,7,Yes
+Felt on timber,Roof,Non standard,No,,8,Yes
+Fibreglass,Roof,Non standard,No,,9,Yes
+Glass,Roof,Non standard,No,,10,Yes
+Green roofs,Roof,Refer,No,,11,Yes
+Lead,Roof,Non standard,No,due to theft risk,12,Yes
+"Metal (zinc, aluminium)",Roof,Standard,No,,13,Yes
+Polycarbonate roofs,Roof,Non standard,No,,14,Yes
+Rubber,Roof,Non standard,No,,15,Yes
+Rubber shingle,Roof,Non standard,No,,16,Yes
+Slate,Roof,Standard,No,,17,Yes
+Stramit,Roof,Refer,No,,18,Yes
+Structural insulated panel (SIP) systems,Roof,Refer,No,,19,Yes
+Thatched (reed or fibre),Roof,Decline,No,,20,Yes
+Tile (concrete or clay),Roof,Standard,No,,21,Yes
+Turnerised (hessian & liquid bitumen),Roof,Refer,No,,22,Yes
+Wood/timber,Roof,Non standard,No,,23,Yes

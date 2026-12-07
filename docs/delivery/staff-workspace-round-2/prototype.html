@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff Workspace round 2 prototype</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{--text-secondary:#666}
+body{margin:0;background:#f5f3f6;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#222}
+.page{max-width:760px;margin:0 auto;padding:16px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.note{font-size:13px;color:#555;margin:0 0 12px}
+.w{position:relative;background:#fff;border:0.5px solid #d8d4dc;border-radius:10px;overflow:hidden;color:#222;font-size:12px;min-height:560px}
+.w *{box-sizing:border-box}
+.z{background:#fff;border-bottom:0.5px solid #ddd;padding:6px 10px;font-weight:500;color:#222}
+.b{display:flex;min-height:520px}
+.sb{width:44px;background:#FDEEF4;padding:8px 0;flex:none;border-right:0.5px solid #f3cfe0;display:flex;flex-direction:column;align-items:center;gap:4px;color:#555}
+.sb i{font-size:16px;padding:6px;border-radius:6px;cursor:pointer;transition:background .15s}.sb i:hover{background:#fff}.sb i.on{background:#fff;color:#C2185B}
+.ct{flex:1;min-width:0;background:#fafafa;display:flex;flex-direction:column}
+.ts{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;background:#f1edf3;border-bottom:0.5px solid #ddd;overflow:hidden}
+.tt{display:flex;align-items:center;gap:5px;padding:5px 8px;font-size:11px;color:#555;border-radius:6px 6px 0 0;white-space:nowrap;border-top:2px solid transparent;cursor:pointer;transition:background .15s}
+.tt:hover{background:#e8e2ec}.tt.on{background:#fff;color:#222;font-weight:500;border:0.5px solid #ddd;border-bottom:0.5px solid #fff;margin-bottom:-0.5px}
+.tt .x{opacity:.5;font-size:12px}.tt .x:hover{opacity:1;color:#C2185B}
+.dd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.cnt{margin-left:auto;font-size:10px;color:#777;padding:0 4px 5px;white-space:nowrap}
+.bn{display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:11px;border-bottom:0.5px solid #ddd;transition:background .25s}
+.bn .sp{flex:1}
+.chip{display:inline-block;font-size:10px;padding:2px 7px;border-radius:10px;white-space:nowrap}
+.c-g{background:#DDF1E6;color:#1E6B47}.c-a{background:#FFF0D0;color:#7A4B00}.c-r{background:#FBE0E0;color:#8E1F1F}.c-b{background:#E3EEFB;color:#0C447C}
+.st{display:flex;gap:3px;padding:8px 10px 2px;flex-wrap:wrap}
+.s{font-size:10px;padding:3px 8px;border-radius:10px;background:#eee;color:#666;cursor:default;transition:all .2s}.s.ok{background:#DDF1E6;color:#1E6B47;cursor:pointer}.s.ok:hover{background:#c7e8d4}.s.on{background:#FBD3E3;color:#9C1A52;font-weight:500}
+.pg{height:3px;background:#eee;margin:4px 10px 0;border-radius:2px;overflow:hidden}.pg i{display:block;height:100%;background:#E8317E;transition:width .4s}
+.g{display:flex;gap:10px;padding:8px 10px;align-items:flex-start;flex:1}
+.fm{flex:1;min-width:0}.sm{width:160px;flex:none;background:#FDF1F6;border:0.5px solid #f3cfe0;border-radius:8px;padding:8px 10px;font-size:11px;color:#444}
+.h3{font-weight:500;font-size:13px;margin:0 0 5px;color:#222}.lab{font-size:11px;font-weight:500;color:#333;margin-top:4px}
+.nt{font-size:11px;color:#6b6b6b;margin:2px 0 6px}
+.f{width:100%;border:0.5px solid #ccc;border-radius:6px;padding:5px 8px;background:#fff;color:#333;font-size:11px;margin:3px 0 6px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.f:hover{border-color:#999}.f:focus{outline:none;border-color:#E8317E;box-shadow:0 0 0 2px #FBD3E3}
+.rd{display:flex;gap:6px;margin:3px 0 6px;flex-wrap:wrap}.rd span{flex:1;min-width:60px;text-align:center;border:0.5px solid #ccc;border-radius:6px;padding:5px 8px;background:#fff;font-size:11px;cursor:pointer;transition:all .15s}
+.rd span:hover{border-color:#E8317E;transform:translateY(-1px)}.rd span.on{border-color:#E8317E;background:#FDEBF3;font-weight:500;color:#9C1A52}
+.pn{border:0.5px solid #ddd;border-radius:8px;background:#fff;margin:0 0 7px;overflow:hidden;animation:in .25s}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ph{background:#F1E8F6;padding:5px 9px;font-weight:500;font-size:11px;display:flex;justify-content:space-between;color:#222}
+.pb{padding:6px 9px;font-size:11px;color:#444}
+.ln{display:flex;justify-content:space-between;gap:6px;margin:4px 0;align-items:center}
+.ed{color:#C2185B;cursor:pointer;font-weight:400}.ed:hover{text-decoration:underline}
+.btn{font-family:inherit;font-size:11px;font-weight:500;border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;border:1px solid transparent;transition:transform .12s,box-shadow .15s,background .15s;white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.12)}.btn:active{transform:scale(.97)}
+.b-pri{background:#E8317E;color:#fff}.b-pri:hover{background:#D12370}
+.b-back{background:#fff;color:#555;border-color:#bbb}.b-back:hover{border-color:#E8317E;color:#C2185B}
+.b-calc{background:#0F7A6A;color:#fff}.b-calc:hover{background:#0B6457}
+.b-pay{background:#1E8E5A;color:#fff}.b-pay:hover{background:#177449}
+.b-lock{background:#FBE9E9;color:#8E1F1F;border-color:#E9A9A9}
+.b-add{background:#F1E8F6;color:#534AB7;border-color:#C9BDF0}.b-add:hover{background:#E6DAF6}
+.b-save{background:#EAF2FB;color:#0C447C;border-color:#B5D4F4}.b-save:hover{background:#D9E8F8}
+.b-ghost{background:#fff;color:#222;border-color:#ccc}
+.pulse{animation:pl 1.2s infinite}@keyframes pl{0%{box-shadow:0 0 0 0 rgba(15,122,106,.5)}70%{box-shadow:0 0 0 7px rgba(15,122,106,0)}100%{box-shadow:0 0 0 0 rgba(15,122,106,0)}}
+.shake{animation:sh .35s}@keyframes sh{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.ab{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-top:0.5px solid #ddd;flex-wrap:wrap}.ab .sp{flex:1}
+.ov{position:absolute;inset:0;background:rgba(20,10,20,.45);display:flex;align-items:center;justify-content:center;z-index:5;animation:in .2s}
+.md{background:#fff;border-radius:12px;padding:16px 18px;width:300px;font-size:12px;color:#222}
+.tst{position:absolute;right:12px;bottom:64px;background:#222;color:#fff;font-size:11px;padding:7px 12px;border-radius:8px;z-index:6;animation:in .2s}
+.dg{background:#FBE9E9;color:#8E1F1F;padding:5px 9px;border-radius:6px;font-size:11px;margin:4px 0}.wn{background:#FFF4DD;color:#7A4B00;padding:5px 9px;border-radius:6px;font-size:11px;margin:4px 0}.ok{background:#DDF1E6;color:#1E6B47;padding:5px 9px;border-radius:6px;font-size:11px;margin:4px 0}
+.dm{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;font-size:11px;color:var(--text-secondary)}
+.spin{width:11px;height:11px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;display:inline-block;animation:rot .7s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="page">
+<h1 style="font-size:18px;font-weight:500;margin:0 0 4px">Staff Workspace round 2: clickable prototype</h1>
+<p class="note">A sketch, not the product. Prices are illustrative. Use the buttons under the frame to jump to the review step, clear a referral, open more tabs or reset.</p>
+<h2 class="sr-only">A clickable prototype of the Staff Workspace journey: tabs, steps, construction outcomes, quote recalculation and the payment link flow with call recording reminders.</h2>
+
+<div class="w" id="app">
+<div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb"><i class="ti ti-layout-dashboard" aria-label="Overview"></i><i class="ti ti-users on" aria-label="Customers"></i><i class="ti ti-clipboard-list" aria-label="Applications"></i><i class="ti ti-checklist" aria-label="My tasks"></i><i class="ti ti-id-badge" aria-label="Memberships"></i><i class="ti ti-school" aria-label="Accreditation"></i></div>
+<div class="ct"><div class="ts" id="tabs"></div><div id="banner"></div><div id="steps"></div><div id="main" style="flex:1;display:flex;flex-direction:column"></div></div></div>
+</div>
+<div class="dm"><span>Try it:</span><button class="btn b-ghost" onclick="jump()">Jump to review</button><button class="btn b-ghost" onclick="clearRef()">Manager clears referral</button><button class="btn b-ghost" onclick="openRec()">Open another record</button><button class="btn b-ghost" onclick="resetDemo()">Reset</button><span>Prices are illustrative.</span></div>
+</div>
+
+<script>
+var W=[["Brick and block","Standard"],["Stone","Standard"],["Cob (old construction method)","Non standard"],["Timber frame with timber outer","Non standard"],["Glass","Refer"],["Composite panels/linings","Refer"],["Straw bale","Decline"]];
+var R=[["Slate","Standard"],["Tile (concrete or clay)","Standard"],["Asphalt","Non standard"],["Lead","Non standard"],["Green roofs","Refer"],["Thatched (reed or fibre)","Decline"]];
+var RK={"Standard":0,"Non standard":1,"Refer":2,"Decline":3};
+var PEOPLE=[["Claude Review Test","#378ADD"],["Jonas Okafor","#D85A30"],["Amira Patel","#1D9E75"],["Priya Shah","#7F77DD"]];
+var RECS=[["Amira Patel","contact",2],["Policy BG000167","policy",2],["Glow Academy","school",2],["Priya Shah","contact",3],["Membership, Jonas Okafor","membership",1],["ACC-0201","accreditation",3],["Policy BG000161","policy",1],["Dani Test5","contact",0]];
+var S,TO;
+function init(){S={step:1,tabs:[{id:"s",t:"search"},{id:"app",t:"app",w:0},{id:"r1",t:"rec",w:1,l:"Jonas Okafor",k:"contact"}],act:"app",ints:["Hair"],ins:1,std:0,over:1,wall:3,roof:5,addr:0,eq:5000,el:0,freq:"Annual",lines:{mm:1,eq:1,disc:0},quoted:0,cleared:0,pay:"none",saved:"Saved to CRM 14:02"}}
+function worst(){if(!S.over)return"Standard";var a=W[S.wall][1],b=R[S.roof][1];return RK[a]>=RK[b]?a:b}
+function refd(){var r=worst();return r=="Refer"||r=="Decline"}
+function blocked(){return refd()&&!S.cleared}
+function stale(){S.quoted=0}
+function toast(x){clearTimeout(TO);var o=document.getElementById("tst");if(o)o.remove();var e=document.createElement("div");e.id="tst";e.className="tst";e.textContent=x;document.getElementById("app").appendChild(e);TO=setTimeout(function(){e.remove()},2600)}
+function lines(){var l=[["Full member (non-salon), annual",55],["Joining fee",10]];var ins=0;if(S.lines.mm){l.push(["Medical malpractice",32.5]);ins+=32.5}if(S.lines.eq){var p=worst()=="Non standard"?80:65;l.push(["Business equipment"+(p==80?" (non-standard rate)":""),p]);ins+=p}if(S.lines.disc)l.push(["Staff discount",-10]);var t=l.reduce(function(a,b){return a+b[1]},0)+ins*0.12;return{l:l,tax:ins*0.12,t:t}}
+function m(n){return"£"+n.toFixed(2)}
+function cur(){return S.tabs.filter(function(x){return x.id==S.act})[0]}
+function tabs(){var h="";S.tabs.forEach(function(t){var on=t.id==S.act?" on":"";if(t.t=="search"){h+='<div class="tt'+on+'" onclick="act(\''+t.id+'\')"><i class="ti ti-search" aria-hidden="true"></i>Search</div>';return}var c=PEOPLE[t.w][1];var lb=t.t=="app"?"New application":t.l;var ch=(t.t=="app"&&refd())?' <span class="chip c-r">Referred</span>':"";h+='<div class="tt'+on+'" style="border-top-color:'+c+'" onclick="act(\''+t.id+'\')"><span class="dd" style="background:'+c+'"></span>'+lb+ch+' <span class="x" onclick="event.stopPropagation();cls(\''+t.id+'\')">&times;</span></div>'});h+='<div class="tt" onclick="openRec()" aria-label="Open another record"><i class="ti ti-plus" aria-hidden="true"></i></div>';h+='<div class="cnt">'+(S.tabs.length-1)+' of 10 open</div>';document.getElementById("tabs").innerHTML=h}
+function act(i){S.act=i;draw()}
+function cls(i){S.tabs=S.tabs.filter(function(t){return t.id!=i});if(S.act==i)S.act=S.tabs[S.tabs.length-1].id;draw()}
+function openRec(){var n=S.tabs.length-1;if(n>=10){toast("10 of 10 open. Close one you have finished with.");return}var r=RECS[Math.floor(Math.random()*RECS.length)];var id="r"+Date.now();S.tabs.push({id:id,t:"rec",w:r[2],l:r[0],k:r[1]});S.act=id;draw();if(n+1>=8)toast((n+1)+" of 10 open. Close one you have finished with.")}
+function banner(){var t=cur();var el=document.getElementById("banner");if(!t||t.t=="search"){el.innerHTML="";return}var c=PEOPLE[t.w];var h='<div class="bn" style="background:'+c[1]+'22"><span class="dd" style="background:'+c[1]+'"></span><b>Acting for '+c[0]+'</b><span class="sp"></span>';if(t.t=="app"){if(S.pay=="paid")h+='<span class="chip c-g">Paid</span>';else if(S.step==8)h+='<span class="chip '+(S.quoted?"c-g":"c-a")+'">'+(S.quoted?"Verified quote":"Not quoted")+'</span>';if(refd())h+=S.cleared?' <span class="chip c-g">Referral cleared</span>':' <span class="chip c-r">Referred: Construction</span>'}el.innerHTML=h+'</div>'}
+function steps(){var el=document.getElementById("steps");var t=cur();if(!t||t.t!="app"){el.innerHTML="";return}var n=["About you","How you work","Business","Cover","Declarations","Your details","Branches","Review and pay"];var h='<div class="st">';n.forEach(function(x,i){var k=i+1,c=k==S.step?"on":(k<S.step?"ok":"");h+='<span class="s '+c+'" '+(k<S.step?'onclick="go('+k+')"':"")+'>'+k+" "+x+"</span>"});h+='</div><div class="pg"><i style="width:'+(S.step/8*100)+'%"></i></div>';el.innerHTML=h}
+function go(k){S.step=k;draw()}
+function jump(){S.act="app";S.step=8;draw()}
+function set(k,v){S[k]=v;S.saved="Unsaved changes";if(k!="ins")stale();draw()}
+function ti(x){var i=S.ints.indexOf(x);if(i<0)S.ints.push(x);else S.ints.splice(i,1);S.saved="Unsaved changes";draw()}
+function rd(k,opts,c){return'<div class="rd">'+opts.map(function(o){return'<span class="'+(o[0]==c?"on":"")+'" onclick="set(\''+k+'\','+o[0]+')">'+o[1]+"</span>"}).join("")+"</div>"}
+function sel(k,arr,c){return'<select class="f" onchange="set(\''+k+'\',+this.value)">'+arr.map(function(o,i){return'<option value="'+i+'"'+(i==c?" selected":"")+">"+o[0]+" ("+o[1]+")</option>"}).join("")+"</select>"}
+function side(){var q=lines(),h='<div class="sm"><b>Price summary</b><div class="ln"><span>Quote</span><span class="chip '+(S.quoted?"c-g":"c-a")+'">'+(S.quoted?"Verified":"Not quoted")+"</span></div>";if(S.quoted)h+='<div style="font-size:15px;font-weight:500;margin:4px 0">'+m(S.freq=="Annual"?q.t:Math.ceil((q.t+1.5)/12*100)/100)+(S.freq=="Annual"?"":" x 12")+"</div>";else h+='<div style="margin:5px 0">Answer the questions, then recalculate.</div>';if(refd())h+='<div class="'+(S.cleared?"ok":"dg")+'">'+(S.cleared?"Referral cleared":"Referred: Construction")+"</div>";return h+'<b>Documents</b><div style="margin-top:3px">Terms of Business<br>Privacy Policy<br>Code of Ethics</div></div>'}
+function bar(){var h='<div class="ab">';if(S.step>1)h+='<button class="btn b-back" onclick="go('+(S.step-1)+')"><i class="ti ti-arrow-left" aria-hidden="true"></i>Back</button>';if(S.step<8){h+='<span style="font-size:11px;color:'+(S.saved.charAt(0)=="S"?"#1E6B47":"#7A4B00")+'">'+S.saved+'</span><span class="sp"></span><button class="btn b-save" onclick="save()"><i class="ti ti-device-floppy" aria-hidden="true"></i>Save to CRM</button><button class="btn b-pri" onclick="nxt()">Continue<i class="ti ti-arrow-right" aria-hidden="true"></i></button>'}else{var q=lines();h+='<b>'+m(q.t)+'</b><span class="sp"></span>';if(S.pay=="paid"){h+='<span class="chip c-g">Paid</span>'}else{h+='<button class="btn b-calc'+(S.quoted?"":" pulse")+'" onclick="calc()" id="calc"><i class="ti ti-calculator" aria-hidden="true"></i>Recalculate quote</button>';if(S.pay=="none"){if(blocked())h+='<button class="btn b-lock" id="pay" onclick="pay()"><i class="ti ti-lock" aria-hidden="true"></i>Create payment link</button>';else h+='<button class="btn b-pay" id="pay" onclick="pay()"><i class="ti ti-send" aria-hidden="true"></i>Create payment link</button>'}else{h+='<span class="chip c-b"><span class="spin" style="border-color:#0C447C;border-top-color:transparent"></span> Waiting for payment</span><button class="btn b-ghost" onclick="modal(\'rec2\')">Simulate: customer pays</button>'}}}h+="</div>";if(S.step==8&&S.pay=="none"&&blocked())h+='<div style="padding:0 10px 8px;font-size:11px;color:#8E1F1F;text-align:right;background:#fff">Blocked: referral not cleared. A manager clears it in the CRM.</div>';return h}
+function save(){S.saved="Saved to CRM "+new Date().toTimeString().slice(0,5);toast("Saved to CRM");draw()}
+function nxt(){if(S.step<8){S.step++;draw()}}
+function calc(){var b=document.getElementById("calc");if(b){b.innerHTML='<span class="spin"></span>Calculating'}setTimeout(function(){S.quoted=1;toast("Quote recalculated");draw()},800)}
+function pay(){if(!S.quoted){toast("Recalculate the quote first");var c=document.getElementById("calc");if(c)c.classList.add("shake");return}if(blocked()){var p=document.getElementById("pay");p.classList.remove("shake");void p.offsetWidth;p.classList.add("shake");toast("Blocked: construction referral not cleared");return}modal("rec1")}
+function modal(k){var o=document.createElement("div");o.className="ov";o.id="ov";var who=PEOPLE[0][0];var c={rec1:['<i class="ti ti-phone-off" aria-hidden="true"></i> Create payment link for '+who,"Please remember to turn off the call recording.","OK, create link","linkSent()"],rec2:['<i class="ti ti-phone" aria-hidden="true"></i> Payment received',"Please remember to turn the call recording back on.","OK","paid()"]}[k];o.innerHTML='<div class="md"><div style="font-weight:500;font-size:13px;margin-bottom:6px">'+c[0]+'</div><p style="margin:0 0 12px;color:#555">'+c[1]+'</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn b-back" onclick="closeM()">Cancel</button><button class="btn b-pri" onclick="'+c[3]+'">'+c[2]+"</button></div></div>";document.getElementById("app").appendChild(o)}
+function closeM(){var o=document.getElementById("ov");if(o)o.remove()}
+function linkSent(){closeM();S.pay="sent";toast("Payment link sent to the customer");draw()}
+function paid(){closeM();S.pay="paid";toast("Payment recorded");draw()}
+function clearRef(){if(!refd()){toast("No referral to clear. Choose a Refer or Decline material first.");return}S.cleared=1;toast("Referral cleared by M. Reid");draw()}
+function resetDemo(){init();draw()}
+function stub(t){return'<div class="h3">'+t+'</div><div class="nt">This step follows the portal wording and layout.</div><div class="lab">Question one</div><div class="f" style="color:#888">Answer</div><div class="lab">Question two</div><div class="rd"><span>Yes</span><span>No</span></div>'}
+function main(){var t=cur();var el=document.getElementById("main");if(!t||t.t=="search"){el.innerHTML='<div class="g"><div class="fm"><div class="h3">Search</div><input class="f" placeholder="Search name, email, membership number or school"><div class="nt">Recent</div><div class="rd"><span onclick="openRec()">Amira Patel</span><span onclick="openRec()">Priya Shah</span><span onclick="openRec()">Glow Academy</span></div></div></div>';return}if(t.t=="rec"){var c=PEOPLE[t.w];el.innerHTML='<div class="g"><div class="fm"><div class="h3">'+t.l+'</div><div class="nt">'+t.k+' record for '+c[0]+'</div><div class="pn"><div class="ph"><span>Summary</span><span class="ed">Edit in CRM</span></div><div class="pb"><div class="ln"><span>Status</span><span class="chip c-g">Active</span></div><div class="ln"><span>Renews</span><span>22 Nov 2027</span></div><div class="ln"><span>Payment</span><span>Paid</span></div></div></div><button class="btn b-pri">New application</button> <button class="btn b-add"><i class="ti ti-plus" aria-hidden="true"></i>Add note</button> <button class="btn b-save">Create task</button></div></div>';return}var h='<div class="g"><div class="fm">';var s=S.step;if(s==1){h+='<div class="h3">About you</div><div class="lab">Where are you based? *</div><select class="f"><option>United Kingdom</option><option>Channel Islands</option><option>Isle of Man</option></select><div class="lab">Do you require insurance? *</div>'+rd("ins",[[1,"Yes"],[0,"No"]],S.ins)+'<div class="lab">Interests</div><div class="rd">'+["Hair","Beauty","Nails","Holistic"].map(function(x){return'<span class="'+(S.ints.indexOf(x)>=0?"on":"")+'" onclick="ti(\''+x+'\')">'+x+"</span>"}).join("")+'</div><div class="lab">Start date *</div><input class="f" type="date" value="2026-12-08"><div class="nt">This can only be amended with management approval. Up to 30 days ahead.</div>'}else if(s==4){h+='<div class="h3">Insurance cover options</div><div class="lab">Business equipment sum insured *</div><select class="f"><option>Up to £5,000</option><option>Up to £10,000</option></select><div class="nt">Covers damage to your business stock and equipment from fire, flood or theft up to the value chosen.</div><div class="lab">Is the building of standard construction? *</div>'+rd("std",[[1,"Yes"],[0,"No"]],S.std)+'<div class="lab">Is more than 15% of the building non-standard? *</div>'+rd("over",[[1,"Yes"],[0,"No"]],S.over);if(S.over){var r=worst();h+='<div class="pn"><div class="ph"><span>Construction</span><span style="font-weight:400">Staff only</span></div><div class="pb"><div class="lab">Walls</div>'+sel("wall",W,S.wall)+'<div class="lab">Roof</div>'+sel("roof",R,S.roof)+'<div class="'+(r=="Standard"?"ok":(r=="Non standard"?"wn":"dg"))+'"><b>Result: '+(r=="Refer"?"Referred":(r=="Decline"?"Declined":r))+".</b> "+(r=="Standard"?"Normal rates.":(r=="Non standard"?"Non-standard rates apply. The quote carries on.":"The quote can continue. Payment stays blocked until a manager clears it."))+"</div></div></div>"}h+='<div class="lab">Is the equipment kept at more than one address? *</div>'+rd("addr",[[1,"Yes"],[0,"No"]],S.addr);if(S.addr)h+='<div class="pn"><div class="ph"><span>Second address</span><span style="font-weight:400">Saved as an equipment location</span></div><div class="pb"><input class="f" placeholder="Address line 1"><input class="f" placeholder="Town or city"><input class="f" placeholder="Postcode"></div></div>';h+='<div class="lab">Do you need Employers\' Liability? *</div>'+rd("el",[[1,"Yes"],[0,"No"]],S.el)+'<div class="nt">Employers\' Liability covers the compensation and legal costs you must pay if an employee is injured or becomes ill because of the work they do for you.</div>'}else if(s==8){var q=lines();if(S.pay=="paid")h+='<div class="ok"><i class="ti ti-circle-check" aria-hidden="true"></i> Payment received. Policy active from 8 Dec 2026.</div>';h+='<div class="h3">Review the application</div><div class="pn"><div class="ph"><span>About you</span><span class="ed" onclick="go(1)">Edit</span></div><div class="pb">United Kingdom. Insurance: '+(S.ins?"yes":"no")+". Interests: "+(S.ints.join(", ")||"none")+'. Start 8 Dec 2026.</div></div><div class="pn"><div class="ph"><span>Cover</span><span class="ed" onclick="go(4)">Edit</span></div><div class="pb">Business equipment up to £5,000. '+(S.el?"With":"No")+" Employers\' Liability."+(S.over?" Walls "+W[S.wall][0].toLowerCase()+", roof "+R[S.roof][0].toLowerCase()+" ("+worst()+").":"")+'</div></div><div class="pn"><div class="ph"><span>Quote</span><span style="font-weight:400;color:#777">Pay: '+["Annual","Monthly"].map(function(f){return'<span class="ed" style="font-weight:'+(S.freq==f?500:400)+';color:'+(S.freq==f?"#9C1A52":"#777")+'" onclick="set(\'freq\',\''+f+'\')">'+f+"</span>"}).join(" | ")+'</span></div><div class="pb">';q.l.forEach(function(x){var key=/malpractice/.test(x[0])?"mm":(/equipment/i.test(x[0])?"eq":(/discount/.test(x[0])?"disc":""));h+='<div class="ln"><span>'+x[0]+"</span><span>1 x "+m(x[1])+(key?' <i class="ti ti-trash" style="cursor:pointer;color:#8E1F1F" aria-label="Remove" onclick="S.lines.'+key+'=0;stale();draw()"></i>':"")+"</span></div>"});h+='<div class="ln"><span>Insurance premium tax (12%)</span><span>1 x '+m(q.tax)+'</span></div><div class="ln" style="border-top:0.5px solid #ddd;padding-top:5px"><b>Total</b><b>'+m(q.t)+'</b></div>'+(S.freq=="Monthly"?'<div class="nt">Illustrative: '+m(Math.ceil((q.t+1.5)/12*100)/100)+" a month for 12 months, including the admin fee.</div>":"")+'<button class="btn b-add" onclick="S.lines.disc=S.lines.disc?0:1;stale();draw()"><i class="ti ti-plus" aria-hidden="true"></i>'+(S.lines.disc?"Remove discount":"Add item, discount or waiver")+"</button></div></div>"}else{h+=stub(["","About you","How you work","Business and treatments","Cover","Declarations","Your details","Branches and add-ons"][s])}h+="</div>"+side()+"</div>"+bar();el.innerHTML=h}
+function draw(){tabs();banner();steps();main()}
+init();draw();
+</script>
+</body>
+</html>
