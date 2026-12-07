@@ -386,6 +386,16 @@ function registerStaffRoutes(
   // Portal parity, group G3 (spec W9): the customer's documents list, and an upload on their behalf. Registered by PORTAL_STAFF_DOCUMENTS_ENABLED.
   router.get('/documents', authenticate, requireStaff, reads('/documents', 'staffDocumentsList'));
   router.post('/documents/upload', authenticate, requireStaff, priced('/documents/upload', 'staffDocumentUpload'));
+  // Portal parity, group G4 (spec W9): sign-in help. Whether the customer has a portal account, the sign-up email, a password reset.
+  // Registered by PORTAL_STAFF_ACCOUNT_ENABLED. See staffAccount.js for what Catalyst Authentication can and cannot do.
+  router.get('/account', authenticate, requireStaff, reads('/account', 'staffAccountStatus'));
+  router.post('/account/signup-email', authenticate, requireStaff, priced('/account/signup-email', 'staffSignupEmail'));
+  router.post(
+    '/account/password-reset',
+    authenticate,
+    requireStaff,
+    priced('/account/password-reset', 'staffPasswordReset'),
+  );
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.

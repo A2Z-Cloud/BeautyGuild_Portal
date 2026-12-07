@@ -19,6 +19,10 @@ module.exports = createApp({
         .toLowerCase(),
     };
   },
+  // Catalyst Authentication's user management, for the staff sign-in help routes (src/staffAccount.js).
+  getUserManagement(req) {
+    return catalyst.initialize(req).userManagement();
+  },
   async getWorkdriveHeaders(req) {
     const { headers } = await catalyst
       .initialize(req)

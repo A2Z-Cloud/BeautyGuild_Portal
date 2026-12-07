@@ -22,6 +22,7 @@ const { createStaffAudit } = require('./staffAudit');
 const { createStaffProfile } = require('./staffProfile');
 const { createStaffRenewals } = require('./staffRenewals');
 const { createStaffDocuments } = require('./staffDocuments');
+const { createStaffAccount } = require('./staffAccount');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -54,6 +55,7 @@ function createApp({
   addressWindowMs = 60 * 1000,
   getCurrentUser,
   getWorkdriveHeaders,
+  getUserManagement,
   getCreatorHeaders,
   getAnalyticsHeaders,
   accreditationSleep,
@@ -367,6 +369,15 @@ function createApp({
           workdriveApiDomain: config.workdriveApiDomain,
           getWorkdriveHeaders,
           fetchImpl,
+        })
+      : {}),
+    ...(config.staffAccountEnabled && getUserManagement
+      ? createStaffAccount({
+          getUserManagement,
+          staffContact: checkout.staffContact,
+          audit: staffAudit,
+          publicOrigin: config.portalPublicOrigin,
+          now,
         })
       : {}),
     staffCancellationQuote,
