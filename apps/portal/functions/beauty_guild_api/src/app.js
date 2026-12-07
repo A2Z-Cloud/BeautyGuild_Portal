@@ -19,6 +19,7 @@ const { registerDraftRoutes } = require('./crmDrafts');
 const { registerSchoolRoutes, createSchoolRouter } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
 const { createStaffAudit } = require('./staffAudit');
+const { createStaffTabs } = require('./staffTabs');
 const { createStaffSchools } = require('./staffSchools');
 const { createStaffProfile } = require('./staffProfile');
 const { createStaffRenewals } = require('./staffRenewals');
@@ -59,6 +60,7 @@ function createApp({
   getCurrentUser,
   getWorkdriveHeaders,
   getUserManagement,
+  getTabStore,
   getCreatorHeaders,
   getAnalyticsHeaders,
   accreditationSleep,
@@ -451,6 +453,13 @@ function createApp({
           workdriveApiDomain: config.workdriveApiDomain,
           getWorkdriveHeaders,
           fetchImpl,
+        })
+      : {}),
+    ...(config.staffTabsEnabled && getTabStore
+      ? createStaffTabs({
+          // The store is opened per request, so the Catalyst cache sees that request's credentials.
+          getStore: getTabStore,
+          now,
         })
       : {}),
     ...(config.staffAccountEnabled && getUserManagement
