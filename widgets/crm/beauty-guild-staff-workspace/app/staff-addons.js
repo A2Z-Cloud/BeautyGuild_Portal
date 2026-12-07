@@ -10,6 +10,14 @@ const $=id=>document.getElementById(id);
 const PREVIEW=()=>state.mode==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
 const PREVIEW_FOR=m=>m==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
 const previewBanner=()=>!PREVIEW()?'':'<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how this process will look. Nothing is quoted, saved, charged or sent yet.</div>';
+const DECL_EXPECTED=['no','no','no','no','no','yes','yes'];
+function declarationRows(){
+ const texts=(global.BGR2Staff&&global.BGR2Staff.DECLARATION_STATEMENTS)||[];
+ return DECL_EXPECTED.map((_,i)=>'<label for="staff-mta-decl-'+(i+1)+'">'+esc(texts[i]||('Declaration '+(i+1)))+'</label><select id="staff-mta-decl-'+(i+1)+'"><option value="">Select</option><option value="agree">Customer agrees</option><option value="disagree">Customer does not agree</option></select>').join('');
+}
+function declarationAnswers(){
+ return DECL_EXPECTED.map((expected,i)=>{const a=$('staff-mta-decl-'+(i+1))?.value;return a==='agree'?expected:a==='disagree'?(expected==='yes'?'no':'yes'):'';});
+}
 function field(id,label,extra=''){return '<label for="'+id+'">'+label+'</label><input id="'+id+'" '+extra+' />';}
 function note(text){return '<p class="staff-addon-info">'+esc(text)+'</p>';}
 function action(entity,record){
@@ -58,7 +66,7 @@ function mtaFields(){
    field('staff-effective-date','Requested effective date','type="date"')+
    '<label for="staff-mta-type">Change type</label><select id="staff-mta-type"><option value="">Choose a change</option><option value="person">Add named person</option><option value="treatment">Add treatment</option><option value="teaching">Teaching cover</option><option value="equipment">Equipment cover increase</option><option value="el">Employers Liability change</option></select>'+
    '<div id="staff-mta-specific"></div>'+
-   '<fieldset class="staff-mta-declarations"><legend>Customer declarations and evidence</legend><label for="staff-mta-qualified">Qualified to perform requested treatment or service</label><select id="staff-mta-qualified"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select><label for="staff-mta-patch">Patch testing where required</label><select id="staff-mta-patch"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select><label><input type="checkbox" id="staff-mta-information" /> Customer confirmed information is accurate</label><label><input type="checkbox" id="staff-mta-ethics" /> Customer confirmed Code of Ethics</label><label><input type="checkbox" id="staff-mta-demands" /> Customer confirmed demands and needs</label><label><input type="checkbox" id="staff-mta-nonadvised" /> Customer confirmed non-advised cover</label></fieldset>'+
+   '<fieldset class="staff-mta-declarations"><legend>Customer declarations and evidence</legend><label for="staff-mta-qualified">Qualified to perform requested treatment or service</label><select id="staff-mta-qualified"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select><label for="staff-mta-patch">Patch testing where required</label><select id="staff-mta-patch"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>'+declarationRows()+'<label><input type="checkbox" id="staff-mta-information" /> Customer confirmed information is accurate</label><label><input type="checkbox" id="staff-mta-ethics" /> Customer confirmed Code of Ethics</label><label><input type="checkbox" id="staff-mta-demands" /> Customer confirmed demands and needs</label><label><input type="checkbox" id="staff-mta-nonadvised" /> Customer confirmed non-advised cover</label></fieldset>'+
    note('Record actual customer confirmations. Underwriting and eligibility are determined by the existing service.')+
    '<div class="staff-mta-step-actions"><button type="button" class="button secondary" data-staff-addon="mta-tab" data-step="policy">← Current policy</button><button type="button" class="button primary" data-staff-addon="mta-tab" data-step="quote">Review & quote →</button></div>'+
  '</section>'+
@@ -139,6 +147,7 @@ function payload(){
  if(type==='teaching')change.teaching=$('staff-teaching').value;
  if(type==='equipment')change.equipmentTier=Number($('staff-equipment').value);
  if(type==='el')change.elTier=Number($('staff-el').value);
+ change.declarations=declarationAnswers();
  change.qualified=$('staff-mta-qualified')?.value||'';
  change.patchTesting=$('staff-mta-patch')?.value||'';
  change.insInformationAccurate=$('staff-mta-information')?.checked?'yes':'';

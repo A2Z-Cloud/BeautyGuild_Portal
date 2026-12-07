@@ -404,3 +404,10 @@ test('the upgrade action itself checks UK, not only the button that shows it',()
   const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
   assert.match(w,/upgrade is for customers based in the UK/);
 });
+
+test('the MTA form asks all seven declarations and sends them in the portal order',()=>{
+  const a=fs.readFileSync(path.join(app,'staff-addons.js'),'utf8');
+  assert.match(a,/DECL_EXPECTED=\['no','no','no','no','no','yes','yes'\]/);
+  assert.match(a,/change\.declarations=declarationAnswers\(\)/);
+  assert.match(a,/staff-mta-decl-/);
+});
