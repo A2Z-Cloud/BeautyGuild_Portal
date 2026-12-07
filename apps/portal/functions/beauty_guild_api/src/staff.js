@@ -21,10 +21,20 @@ const MAX_UPLOAD_BODY_BYTES = 8 * 1024 * 1024;
 const sha256Hex = data => crypto.createHash('sha256').update(data).digest('hex');
 const notAuthorised = () => new HttpError(401, 'STAFF_AUTH_FAILED', 'Not authorised.');
 
-// What is signed: six lines, in this order. `path` is the path and query exactly as this function receives them (no
+// What is signed: six lines, in this order. `path` is the path and query as this function receives them (the query pairs are put in sorted order before signing) (no
 // /server/beauty_guild_api prefix), `body` the raw request body (empty for a GET).
+// The query parameters are signed in sorted order (each `key=value` pair compared as plain text, lowest first), because the Zoho invokeurl
+// call can send them in a different order from the one the CRM function built. Only the order is ignored: every key and value is still signed.
+function sortedQueryPath(path) {
+  const text = String(path);
+  const at = text.indexOf('?');
+  if (at < 0) return text;
+  const query = text.slice(at + 1);
+  return text.slice(0, at) + '?' + (query === '' ? '' : query.split('&').sort().join('&'));
+}
+
 function canonicalString({ method, path, body, time, nonce, userId }) {
-  return [String(method).toUpperCase(), path, sha256Hex(Buffer.from(body || '')), String(time), nonce, userId].join(
+  return [String(method).toUpperCase(), sortedQueryPath(path), sha256Hex(Buffer.from(body || '')), String(time), nonce, userId].join(
     '\n',
   );
 }
