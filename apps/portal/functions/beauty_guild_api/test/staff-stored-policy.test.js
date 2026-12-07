@@ -315,15 +315,54 @@ test('role check, own switch, and an unchanged ordinary link', async () => {
     },
     ENV,
   );
+  // With the switch off a policyId is not paid from storage: the link is the ordinary one (answers priced, new records), or handled by the
+  // referral block (P3) when that is on.
   const off = build();
   await withStaff(
     off,
     async ({ call }) => {
-      const r = await call('/staff/payment-link', BODY());
-      assert.equal(r.status, 503);
-      assert.equal(r.body.code, 'NOT_AVAILABLE');
+      const r = await call('/staff/payment-link', BODY({ accepted: 'yes' }));
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.equal(r.body.storedPolicy, undefined);
     },
     { PORTAL_STAFF_PAYMENT_LINKS_ENABLED: 'true' },
+  );
+  assert.notEqual(
+    off.stripePosts[0].params.get('metadata[insurance_extension_ids]'),
+    'e1,e2',
+    'the stored rows were not used',
+  );
+  assert.ok(
+    off.crmPosts.some(c => c.module === 'Insurance_Policy'),
+    'new records were created as for an ordinary link',
+  );
+  const block = build({ policy: { Referral_Cleared_On: null } });
+  await withStaff(
+    block,
+    async ({ call }) => {
+      const r = await call('/staff/payment-link', BODY({ accepted: 'yes' }));
+      assert.equal(r.status, 422);
+      assert.equal(
+        r.body.code,
+        'REFERRAL_NOT_CLEARED',
+        'the referral block (P3) answers when the stored-policy switch is off',
+      );
+    },
+    { PORTAL_STAFF_PAYMENT_LINKS_ENABLED: 'true', PORTAL_STAFF_REFERRAL_BLOCK_ENABLED: 'true' },
+  );
+  const both = build();
+  await withStaff(
+    both,
+    async ({ call }) => {
+      const r = await call('/staff/payment-link', BODY());
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.equal(
+        r.body.storedPolicy.storedPence,
+        10920,
+        'the stored-policy path takes precedence when both switches are on',
+      );
+    },
+    { ...ENV, PORTAL_STAFF_REFERRAL_BLOCK_ENABLED: 'true' },
   );
   const guest = build({}, {});
   const denied = staffWorld(
@@ -335,7 +374,7 @@ test('role check, own switch, and an unchanged ordinary link', async () => {
     async ({ call }) => assert.equal((await call('/staff/payment-link', BODY())).status, 401),
     ENV,
   );
-  assert.equal(w.stripePosts.length + off.stripePosts.length + denied.stripePosts.length + guest.stripePosts.length, 0);
+  assert.equal(w.stripePosts.length + denied.stripePosts.length + guest.stripePosts.length, 0);
   // Without a policyId the ordinary staff link is as before: the answers are priced and the records are created.
   const ordinary = staffWorld({
     deals: [FULL_DEAL],
