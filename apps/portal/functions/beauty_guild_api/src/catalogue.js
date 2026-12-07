@@ -393,6 +393,8 @@ async function insuranceLines({
   start,
   end,
   monthly = false,
+  // Staff routes only ({ rules }); customers never have it. See checkout.js (resolveStaffRules).
+  staffMode = null,
 }) {
   // Section 10 item 1: one checkbox, framed as opting out, unticked by default so auto-renewal stays on (D9) unless the member ticks it.
   const renewOptOut = Boolean(autoRenewOptOut?.enabled && input.renewOptOut === 'yes');
@@ -402,7 +404,7 @@ async function insuranceLines({
   if (!country) bad('Tell us where you are based.');
   const ins = insurance.clean(input.insurance);
   const quote = insurance.calculateQuote(ins, country);
-  const rules = insurance.evaluateRules(ins, country, { complete: !input.quote });
+  const rules = insurance.evaluateRules(ins, country, { complete: !input.quote, staff: staffMode });
   // Risk checks (sanctions, flood, subsidence) add findings to the rules; one that cannot run is a REFER.
   const screening = risk
     ? await risk.screen({
@@ -432,6 +434,38 @@ async function insuranceLines({
         .slice(0, 1900)
     : '';
   if (!quote.rows.length && !blocked) bad('Choose the insurance cover you need.');
+  // Staff routes only: why this is a referral, and the extra records written beside the policy.
+  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results) : [];
+  const staffRules = staffMode?.rules || null;
+  const extraPremises = staffRules
+    ? [
+        ...(ins.insRoute === 'salon'
+          ? staffRules.extraSalons.map(address => ({ role: 'Additional salon', address }))
+          : []),
+        ...(staffRules.equipmentAddress ? [{ role: 'Equipment location', address: staffRules.equipmentAddress }] : []),
+      ]
+    : [];
+  const staffRecords = staffRules
+    ? {
+        reasonField: staffRules.fields.reasonField,
+        reasons: staffReasons,
+        approval: staffRules.extraStaffApproval
+          ? {
+              confirmedField: staffRules.fields.approvalConfirmedField,
+              referenceField: staffRules.fields.approvalReferenceField,
+              reference: staffRules.approvalReference,
+            }
+          : null,
+        roleField: staffRules.fields.premisesRoleField,
+        extraPremises,
+      }
+    : null;
+  const staffView = staffRules
+    ? {
+        referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
+        extraPremises: extraPremises.map(p => p.role),
+      }
+    : null;
   /** @type {{ name: string, unitPence?: number, priceItem?: string, quantity: number, sku: string }[]} */
   const inline = quote.rows.map(r => ({
     name: 'Insurance - ' + r.label,
@@ -455,7 +489,8 @@ async function insuranceLines({
     inline,
     blocked,
     quote,
-    fingerprint: JSON.stringify([country, ins, start]),
+    fingerprint: JSON.stringify([country, ins, start, staffRules ? staffRules.fingerprint : '']),
+    staff: staffView,
     beforePay: (create, extra = {}) =>
       insurance.createRecords(create, {
         contactId: contact?.id || '',
@@ -471,6 +506,7 @@ async function insuranceLines({
         exclusionFlags,
         autoRenewConfig: autoRenewOptOut,
         renewOptOut,
+        staffRecords,
         ...extra,
       }),
     // A REFER or STOP is recorded in the CRM for the Insurance team, never sent to Stripe (INCOMPLETE is the member's to fix).
@@ -490,6 +526,7 @@ async function insuranceLines({
               frequency: monthly ? 'Monthly' : 'Annual',
               exclusionFlags,
               referral: { status: blocked.status === 'STOP' ? 'Stopped' : 'Referred', summary },
+              staffRecords,
             })
         : null,
     metadata: (ids, fees = { count: 0, grossPence: 0, netPence: 0 }) => ({
@@ -562,7 +599,7 @@ const fullName = (contact, input) =>
 SERVICES.insurance = {
   title: 'Insurance',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, risk, exclusionFlags, autoRenewOptOut }) {
+  async prepare({ req, crm, contact, input, risk, exclusionFlags, autoRenewOptOut, staffMode = null }) {
     if (!input.insurance) bad('Tell us about the cover you need.');
     if (!input.quote && input.accepted !== 'yes') bad('Please accept the Code of Ethics and terms to continue.');
     const name = fullName(contact, input);
@@ -588,6 +625,7 @@ SERVICES.insurance = {
       autoRenewOptOut,
       start,
       end,
+      staffMode,
     });
     const territory = territoryOf(input.country),
       vatTreatment = vatTreatmentFor(input.country);
@@ -599,6 +637,7 @@ SERVICES.insurance = {
       beforePay: ins.beforePay,
       refer: ins.refer,
       fingerprint: ins.fingerprint,
+      staff: ins.staff,
       noContact: !contact,
       // The policy's own start and term end (auto-renewals-spec.md, decision D2): a monthly subscription's billing anchor and its fixed
       // 12-payment cancel date (checkout.js) read these, not today, so cover bought up to 30 days ahead bills from its real start date.
@@ -639,6 +678,7 @@ SERVICES.membership = {
     autoRenewOptOut,
     discounts,
     upgradeCredit = null,
+    staffMode = null,
   }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
@@ -737,6 +777,7 @@ SERVICES.membership = {
           start,
           end: expiry,
           monthly: billing === 'monthly',
+          staffMode,
         })
       : null;
     return {
@@ -753,6 +794,7 @@ SERVICES.membership = {
       beforePay: ins?.beforePay,
       refer: ins?.refer,
       fingerprint: ins?.fingerprint,
+      staff: ins?.staff || null,
       // What the checkout needs to price, show and record the code (see checkout.js).
       joiningFee: discounts ? { due: feeDue } : null,
       // For the discount engine: the day this joining fee began to apply (for the once-per-person waiver) and the membership type being bought.

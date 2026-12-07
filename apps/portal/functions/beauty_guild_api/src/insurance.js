@@ -171,8 +171,13 @@ function clean(raw) {
   }));
   const decl = Array.isArray(r.insDeclarations) ? r.insDeclarations : [];
   ins.insDeclarations = DECLARATION_EXPECTED.map((_, i) => yesNo(decl[i]));
-  const a = r.insPremisesAddress && typeof r.insPremisesAddress === 'object' ? r.insPremisesAddress : {};
-  ins.insPremisesAddress = {
+  ins.insPremisesAddress = cleanAddress(r.insPremisesAddress);
+  return ins;
+}
+// An address from the browser, in the fixed shape (also used for the extra premises staff can enter).
+function cleanAddress(raw) {
+  const a = raw && typeof raw === 'object' ? raw : {};
+  return {
     l1: text(a.l1),
     l2: text(a.l2),
     town: text(a.town),
@@ -180,7 +185,6 @@ function clean(raw) {
     postcode: text(a.postcode, 12),
     country: text(a.country),
   };
-  return ins;
 }
 
 const salonMedMal = turnover => {
@@ -311,7 +315,9 @@ function calculateQuote(ins, country) {
 
 // STOP and REFER findings (V1). With {complete: true} (paying, not just quoting) the confirmations
 // and declarations must also all have been answered: V1 left that to its wizard, the server asks too.
-function evaluateRules(ins, country, { complete = false } = {}) {
+function evaluateRules(ins, country, { complete = false, staff = null } = {}) {
+  // Staff routes only (PORTAL_STAFF_RULES_ENABLED): the rules a staff member may carry past, each as a flagged REFER instead of a stop.
+  const staffRules = staff?.rules || null;
   const results = [];
   const push = (status, code, customerMessage) => results.push({ status, code, customerMessage });
   if (!offersFullJourney(territory(country)))
@@ -319,15 +325,19 @@ function evaluateRules(ins, country, { complete = false } = {}) {
   if (namedPeople(ins).length > 4)
     push(
       'REFER',
-      'NAMED_PEOPLE_LIMIT',
+      staffRules ? 'NAMED_PEOPLE_STAFF' : 'NAMED_PEOPLE_LIMIT',
       'The Insurance team needs to review the number of people working in your business.',
     );
   if (ins.insRoute === 'salon') {
     if (ins.insTurnover > 250000)
       push('STOP', 'SALON_TURNOVER_LIMIT', 'Your annual turnover is above the current online quotation limit.');
     // The wage roll is asked as a yes/no (over £125,000); the figure itself is only collected with Employers' Liability (UAT AL-INS-044, AL-INS-049).
-    if (ins.insWageRollOver125k === 'yes' || ins.insWageRoll > 125000)
-      push('STOP', 'WAGE_ROLL_LIMIT', 'Please call the office to discuss your application.');
+    if (ins.insWageRollOver125k === 'yes' || ins.insWageRoll > 125000) {
+      // A staff member may take a wage roll over £125,000: it is flagged for a manager and Hiscox to review, not refused.
+      if (staffRules)
+        push('REFER', 'WAGE_ROLL_FLAGGED', 'A wage roll over £125,000 needs review by a manager and Hiscox.');
+      else push('STOP', 'WAGE_ROLL_LIMIT', 'Please call the office to discuss your application.');
+    }
     // One salon passes, two or three go to the Insurance team, more than three cannot be quoted online (UAT AL-INS-045).
     if (ins.insSalonCount > 3)
       push('STOP', 'SALON_COUNT_LIMIT', 'The number of salons is above the current online quotation limit.');
@@ -447,6 +457,22 @@ function evaluateRules(ins, country, { complete = false } = {}) {
   }
   return summarise(results);
 }
+// The CRM Referral_Reason picklist values behind a set of findings (staff routes). Every REFER carries a reason, so none can be paid for
+// before a manager clears it (docs: Staff Workspace round 2 spec, W4); a REFER with no specific value is 'Other'.
+const STAFF_REASON_BY_CODE = Object.freeze({
+  WAGE_ROLL_FLAGGED: 'Wage roll over 125,000',
+  NAMED_PEOPLE_STAFF: 'More than 4 employees or subcontractors',
+});
+function referralReasonsOf(results) {
+  const reasons = new Set();
+  for (const r of results) {
+    if (r.status !== 'REFER') continue;
+    if (/^DECLARATION_\d+$/.test(r.code)) reasons.add('Declaration answered No');
+    else if (/^CONSTRUCTION_/.test(r.code)) reasons.add('Construction');
+    else reasons.add(STAFF_REASON_BY_CODE[r.code] || 'Other');
+  }
+  return [...reasons];
+}
 // Joins findings (the rules above and the risk checks) into one outcome: STOP, then REFER, then INCOMPLETE, else PASS.
 function summarise(results) {
   const stop = results.filter(r => r.status === 'STOP'),
@@ -520,6 +546,9 @@ async function createRecords(
     exclusionFlags = null,
     autoRenewConfig = null,
     renewOptOut = false,
+    // Staff routes only: { reasonField, reasons, approval, roleField, extraPremises }. Records the referral reasons and the extra staff
+    // approval on the policy, and the extra salons and equipment location as further premises rows with a role.
+    staffRecords = null,
     now = Date.now,
   },
 ) {
@@ -551,6 +580,15 @@ async function createRecords(
     // What was quoted (gross, with IPT) and, for a payable quote, the day its Stripe session runs out.
     Quoted_Amount: money2(quote.totalPence + feesPence),
     Quote_Expiry: expiresAt ? expiresAt.toISOString().slice(0, 10) : undefined,
+    ...(staffRecords?.reasons?.length ? { [staffRecords.reasonField]: staffRecords.reasons } : {}),
+    ...(staffRecords?.approval
+      ? {
+          [staffRecords.approval.confirmedField]: true,
+          ...(staffRecords.approval.reference
+            ? { [staffRecords.approval.referenceField]: staffRecords.approval.reference }
+            : {}),
+        }
+      : {}),
     ...(referral
       ? { Risk_Status: referral.status, Risk_Summary: referral.summary }
       : audits.length
@@ -592,6 +630,22 @@ async function createRecords(
       Previous_Subsidence: yn(ins.insSubsidenceHistory),
       Basement_or_Semi_Basement: yn(ins.insBasement),
       Buildings_Subsidence_Declaration: yn(ins.insBuildingsSubsidenceDeclaration),
+      ...(staffRecords ? { [staffRecords.roleField]: 'Main premises' } : {}),
+    });
+  }
+  // Extra salons (2 or 3 salons) and a second equipment address are premises rows of their own, with the role that says why they are there.
+  for (const extra of staffRecords?.extraPremises || []) {
+    const a = extra.address;
+    await create('Insured_Premises', {
+      Policy: policyId,
+      Name: a.l1 || a.postcode || 'Premises - ' + policyId,
+      Address_Line_1: a.l1 || undefined,
+      Address_Line_2: a.l2 || undefined,
+      Town: a.town || undefined,
+      County: a.county || undefined,
+      Postcode: a.postcode || undefined,
+      Country: a.country || undefined,
+      [staffRecords.roleField]: extra.role,
     });
   }
   const people = namedPeople(ins),
@@ -690,6 +744,7 @@ module.exports = {
   AD_HOC_COVER_TYPE,
   sumInsured,
   IPT_RATE,
+  MAX_PEOPLE,
   IPT_SKU,
   TREATMENT_EXTENSIONS,
   clean,
@@ -699,6 +754,8 @@ module.exports = {
   summarise,
   createRecords,
   propertyRequired,
+  cleanAddress,
+  referralReasonsOf,
   floodPostcodeNeeded,
   subsidencePostcodeNeeded,
   territory,

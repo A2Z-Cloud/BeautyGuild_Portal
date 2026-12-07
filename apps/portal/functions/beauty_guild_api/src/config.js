@@ -82,6 +82,32 @@ function loadConfig(env = process.env) {
       .filter(Boolean),
     // Staff can create a Stripe Checkout link for a customer (POST /staff/payment-link). Off unless 'true'. Test mode only, like all checkout.
     staffPaymentLinksEnabled: env.PORTAL_STAFF_PAYMENT_LINKS_ENABLED === 'true',
+    // Staff-mode underwriting rules (insurance.js evaluateRules, checkout.js resolveStaffRules), staff routes only: a salon wage roll over 125,000
+    // and 5 to 10 named people are accepted and flagged (Referral_Reason), extra salons and a second equipment address are stored as further
+    // premises rows. Customers keep today's rules. Off unless 'true'. Field names are the CRM construction fields note's own.
+    staffRules: Object.freeze({
+      enabled: env.PORTAL_STAFF_RULES_ENABLED === 'true',
+      reasonField: safeName(
+        env.PORTAL_STAFF_REFERRAL_REASON_FIELD,
+        'Referral_Reason',
+        'PORTAL_STAFF_REFERRAL_REASON_FIELD',
+      ),
+      approvalConfirmedField: safeName(
+        env.PORTAL_STAFF_EXTRA_APPROVAL_FIELD,
+        'Extra_Staff_Approval_Confirmed',
+        'PORTAL_STAFF_EXTRA_APPROVAL_FIELD',
+      ),
+      approvalReferenceField: safeName(
+        env.PORTAL_STAFF_APPROVAL_REFERENCE_FIELD,
+        'Approval_Reference',
+        'PORTAL_STAFF_APPROVAL_REFERENCE_FIELD',
+      ),
+      premisesRoleField: safeName(
+        env.PORTAL_STAFF_PREMISES_ROLE_FIELD,
+        'Premises_Role',
+        'PORTAL_STAFF_PREMISES_ROLE_FIELD',
+      ),
+    }),
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',
