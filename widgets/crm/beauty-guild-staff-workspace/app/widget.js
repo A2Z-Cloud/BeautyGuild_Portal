@@ -8,7 +8,7 @@
   // but are inaccessible from its navigation and delegated actions.
   const OPERATIONAL_UAT=true;
   if(typeof window!=='undefined')window.BG_OPERATIONAL_UAT=OPERATIONAL_UAT;
-  // New applications are re-enabled now that portal pricing and checkout are stable. MTAs, vouchers, cancellations, renewals and upgrades stay out.
+  // New applications, renewals and upgrades are live for staff (December 2026): they use the same quote, draft and payment routes as the portal. Only the voucher and waiver screens stay gated (EXCLUDED_ACTION).
   const NEW_APPLICATIONS=true;
   // PREVIEW_COMPONENTS covers MTA and cancellation (now false = live). PREVIEW_VOUCHERS covers the voucher and waiver screens (still a preview).
   const PREVIEW_COMPONENTS=false;
