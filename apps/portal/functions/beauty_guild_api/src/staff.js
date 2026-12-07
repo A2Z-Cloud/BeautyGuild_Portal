@@ -491,8 +491,6 @@ function registerStaffRoutes(
   // The renewal rating route (auto-renewals-spec.md, section 8): CRM's own re-rate job calls this, sending the policy's current answers; nothing
   // is saved here, CRM stores the premium it gets back. Read only, in the sense that it charges and saves nothing.
   router.post('/renewal/rate', authenticate, requireStaff, priced('/renewal/rate', 'staffRenewalRate'));
-  // The hold hand-off (auto-renewals-spec.md, decision D8): pauses or resumes collection on an existing Stripe subscription.
-  router.post('/renewal/hold', authenticate, requireStaff, priced('/renewal/hold', 'staffRenewalHold'));
 
   app.use('/staff', router);
 }
