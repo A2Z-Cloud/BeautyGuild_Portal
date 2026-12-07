@@ -228,5 +228,8 @@ test('the customer routes are unchanged: still list and download only, no upload
     ).status,
     405,
   );
-  assert.equal((await asCustomer(w, { path: '/portal/documents/upload', env: ON })).status, 404);
+  assert.equal(
+    (await asCustomer(w, { path: '/portal/documents/upload', env: { PORTAL_DOCUMENTS_ENABLED: 'true' } })).status,
+    404,
+  );
 });
