@@ -4,7 +4,7 @@
 
 ## 1. What this is
 
-`round-4-test-cases.csv` is the test sheet. It has 108 cases taken straight from the Round 4 specifications, one row per case, with empty columns for the result. Open it in Google Sheets or Excel. The Creator tests are the same cases as `creator-pack/04-tests.md`, with the steps and the expected result for Creator, the CRM and Books joined into one row. Use that file for the detailed steps.
+`round-4-test-cases.csv` is the test sheet. It has 109 cases taken straight from the Round 4 specifications, one row per case, with empty columns for the result. Open it in Google Sheets or Excel. The Creator tests are the same cases as `creator-pack/04-tests.md`, with the steps and the expected result for Creator, the CRM and Books joined into one row. Use that file for the detailed steps.
 
 | Area | ID prefix | Cases | Spec |
 |---|---|---|---|
@@ -15,7 +15,7 @@
 | Professional Register | REG | 14 | `professional-register-spec.md` |
 | Flood and subsidence | FLD | 16 | `flood-subsidence-rules-spec.md` |
 | Register to WordPress | WP | 11 | `professional-register-spec.md`, section 10 |
-| Creator renewals (Stripe test clock) | CRE | 10 | `creator-pack/04-tests.md` |
+| Creator renewals (Stripe test clock) | CRE | 11 | `creator-pack/04-tests.md` |
 
 ## 2. Columns
 

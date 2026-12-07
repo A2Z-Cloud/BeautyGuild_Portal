@@ -23,8 +23,8 @@ Counts come from `round-4-test-cases.csv` (count the Result column by Area).
 | Professional Register (REG) | 14 | | | | | |
 | Flood and subsidence (FLD) | 16 | | | | | |
 | Register to WordPress (WP) | 11 | | | | | |
-| Creator renewals (CRE) | 10 | | | | | |
-| **Total** | **108** | | | | | |
+| Creator renewals (CRE) | 11 | | | | | |
+| **Total** | **109** | | | | | |
 
 ## 3. Defects found
 

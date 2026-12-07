@@ -70,7 +70,7 @@ The CRM records the metadata points to (Contact, policy, Deal) must exist in the
 
 **Tests that cannot run without a test clock:** the monthly instalment tests (payments 12, 13, 14, 25) and early renewal. They are in section 4 (T4) and need the test-clock route in section 2. Until a customer can be attached to a clock, test the annual renewal path only.
 
-## 4. Renewals tests T1 to T10
+## 4. Renewals tests T1 to T11
 
 | # | Scenario | Steps | Expected: Stripe | Expected: Creator and CRM | Expected: Books and ledger |
 |---|---|---|---|---|---|
@@ -84,6 +84,7 @@ The CRM records the metadata points to (Contact, policy, Deal) must exist in the
 | **T8** | Monthly Associate | A monthly Associate membership | One Stripe line, £6.09 | Records normal | Books shows **two** lines (the item and `MEM-ADMIN` £1.50 gross, £1.25 net), total £6.09 |
 | **T9** | Channel Islands renewal | A `ci` member renews | No VAT in the gross, no `INS-IPT` line | `Vat_Treatment` none and Territory `ci` stored on the Invoice Record | Posted to the `-ZERO` item at the full amount, no 38/55 split, no VAT. Ledger row has IPT 0 and the Bdx Rates commission for `ci` |
 | **T10** | Same event twice, or out of order | Replay a `invoice.paid` log row and an `invoice.payment_failed` row (set the row back to Received). Deliver an `invoice.paid` before its subscription record exists | Nothing new | No second term, extension, voucher, Invoice Record or Payment. Status unchanged | No second Books invoice or payment. Still **one** ledger row |
+| **T11** | Accreditation purchase, no territory (D13) | Pay a Standard Accreditation checkout (annual) for a UK school, then an International school, then a Channel Islands school. The session metadata carries no `territory` | Nothing changes | Accreditation recorded as today | Posts exactly as today: no territory error, no no-VAT marking, the zero-rated international code unchanged |
 
 
 ## 5. Endpoint and safety checks (run with T5 to T7)
