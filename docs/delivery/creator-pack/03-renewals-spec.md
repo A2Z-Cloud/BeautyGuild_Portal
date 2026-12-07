@@ -34,7 +34,7 @@ None of these is a blocker. Build the default, and we change one place if the an
 | CR6 | `Creator.set_renewal_price` (09) | CRM A5 | New phase from the renewal date, no proration, current cycle untouched | Stripe, Subscription |
 | CR7 | `Creator.write_renewal_ledger_row` (03) | From CR1 | One row per renewed policy, keyed `Renewal\|<policy id>`. Figures come from the policy's **active** Insurance_Extension rows, the same source Analytics reads | Transaction Ledger |
 | CR8 | `Books.expand_combined_lines` (10) | Before `Books.build_invoice_lines` (P6, P7, P8) | One Stripe monthly line becomes the item and `MEM-ADMIN` (£1.50 gross, £1.25 net). Total equals Stripe | Books |
-| CR9 | same function | Same | For `none` VAT treatment, post on the `-ZERO` item at the full amount (no 38/55 split) | Books |
+| CR9 | same function | Same | For `none` VAT treatment, post on the `-ZERO` item at the full amount (no 38/55 split) Applies to membership and insurance lines only: accreditation (`ACC-`) keeps today's treatment and needs no territory (D13). | Books |
 
 The ledger defaults (Q8, Q9): commission = net premium × the dated rate; net payable to Hiscox = net premium less commission plus IPT; total payable by the client = net premium plus IPT, with no fees.
 
