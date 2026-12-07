@@ -156,7 +156,14 @@ const DEMANDS_INTRO =
 export function demandsAndNeeds(v) {
   const salon = isSalon(v),
     items = ['Public, Products and Professional Treatment liability risks'];
-  if (salon ? v.insSalonEL === 'yes' : v.insNonSalonEL === 'yes') items.push('Employers Liability');
+  if (salon ? v.insSalonEL === 'yes' : v.insNonSalonEL === 'yes') {
+    // A non-salon member picks how many employees the cover is for (1, 3 or 5); the statement says so (Helen, row 13).
+    const staff = salon ? 0 : Number(v.insNonSalonELTier) || 0;
+    items.push(
+      'Employers Liability' +
+        (staff > 0 ? ' covering up to ' + staff + (staff === 1 ? ' employee' : ' employees') : ''),
+    );
+  }
   if (salon) {
     if (v.insContents === 'yes')
       items.push(
@@ -176,7 +183,7 @@ export function demandsAndNeeds(v) {
     if (v.insBuildingsCover === 'yes') items.push('Buildings Cover');
     if (v.insBiCover === 'yes') items.push('Business Interruption Cover');
     if (v.insPropertyAwayCover === 'yes') items.push('Property Away and in Transit Cover');
-  } else if (Number(v.insEquipmentTier) > 0) items.push('Contents up to ' + gbp(v.insEquipmentTier));
+  } else if (Number(v.insEquipmentTier) > 0) items.push('Business Equipment up to ' + gbp(v.insEquipmentTier));
   return { intro: DEMANDS_INTRO, items };
 }
 const PATCH_TEST_INFO = [

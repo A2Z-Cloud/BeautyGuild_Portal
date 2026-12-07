@@ -84,11 +84,16 @@ test('AL-INS-037 and 046: the demands and needs statement lists only the covers 
     demandsAndNeeds({
       ...NON,
       insNonSalonEL: 'yes',
+      insNonSalonELTier: '3',
       insEquipmentTier: '10000',
       insTreatmentExtensions: ['spmu'],
       insTeachingCover: 'standard',
     }).items,
-    ['Public, Products and Professional Treatment liability risks', 'Employers Liability', 'Contents up to £10,000.00'],
+    [
+      'Public, Products and Professional Treatment liability risks',
+      'Employers Liability covering up to 3 employees',
+      'Business Equipment up to £10,000.00',
+    ],
   );
   assert.deepEqual(
     demandsAndNeeds({
@@ -374,4 +379,19 @@ test('the maximum of 5 note shows only when four people are listed', () => {
   const f = visibleFields({ ...NON, insNamedPeopleCover: 'yes' }).find(x => x.name === 'insNamedPeople');
   assert.equal(f.hintWhen([{}, {}, {}]), false);
   assert.equal(f.hintWhen([{}, {}, {}, {}]), true);
+});
+test('P6: non-salon wording says how many employees EL covers and Business Equipment, never Contents', () => {
+  const items = tier =>
+    demandsAndNeeds({ ...NON, insNonSalonEL: 'yes', insNonSalonELTier: tier, insEquipmentTier: '5000' }).items;
+  assert.ok(items('1').includes('Employers Liability covering up to 1 employee'));
+  assert.ok(items('5').includes('Employers Liability covering up to 5 employees'));
+  assert.ok(items('5').every(i => !i.startsWith('Contents')));
+  // No tier known (a change to an existing policy): no number is invented.
+  assert.ok(demandsAndNeeds({ ...NON, insNonSalonEL: 'yes' }).items.includes('Employers Liability'));
+  // Salons are unchanged: their Contents cover is real Contents.
+  assert.ok(
+    demandsAndNeeds({ ...SALON, insSalonEL: 'yes', insContents: 'yes', insStock: '100' }).items.includes(
+      'Employers Liability',
+    ),
+  );
 });
