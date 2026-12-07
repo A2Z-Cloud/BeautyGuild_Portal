@@ -207,7 +207,7 @@ const employeeCount = ins => namedPeople(ins).filter(p => p.type !== 'subcontrac
 // Islands and the Isle of Man: territory-ipt-vat-spec.md, decisions D1, D2), rounded once. Same tables
 // and formulas as V1. `country` defaults to the UK rate so existing callers that quote before a country
 // is known (e.g. insuranceChange.js's re-rating of an existing UK policy) are unaffected.
-function calculateQuote(ins, country) {
+function calculateQuote(ins, country, { construction = null } = {}) {
   const rows = [];
   const add = (code, label, premium, extra = {}) => {
     const pence = Math.round(Number(premium || 0) * 100);
@@ -245,7 +245,10 @@ function calculateQuote(ins, country) {
   if (!salon) {
     // The higher rates apply only when more than 15% of the premises is non-standard (and that case is referred). Up to 15% is rated as
     // standard (Guild, 5 November 2026: a No to the 15% question must not get the non-standard rates).
-    const nonStandard = ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes';
+    // Staff pick wall and roof materials instead (construction.js): Standard keeps the standard rates; anything else takes the non-standard rate.
+    const nonStandard = construction
+      ? construction.nonStandard
+      : ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes';
     const equipment = (nonStandard ? NON_SALON_EQUIPMENT_NON_STANDARD : NON_SALON_EQUIPMENT).find(
       t => t.value === ins.insEquipmentTier,
     );
@@ -311,7 +314,10 @@ function calculateQuote(ins, country) {
 
 // STOP and REFER findings (V1). With {complete: true} (paying, not just quoting) the confirmations
 // and declarations must also all have been answered: V1 left that to its wizard, the server asks too.
-function evaluateRules(ins, country, { complete = false } = {}) {
+function evaluateRules(ins, country, { complete = false, staff = null } = {}) {
+  // Staff routes only: the construction resolved from the CRM list (construction.js). With it, today's flat REFER for non-standard
+  // construction is replaced by the result: Non standard carries on, Refer and Decline are referrals.
+  const construction = staff?.construction || null;
   const results = [];
   const push = (status, code, customerMessage) => results.push({ status, code, customerMessage });
   if (!offersFullJourney(territory(country)))
@@ -345,7 +351,7 @@ function evaluateRules(ins, country, { complete = false } = {}) {
       if (total > 250000) push('STOP', 'CONTENTS_LIMIT', 'Your Contents sum insured is above £250,000.');
       if (ins.insSoleOccupation === 'no')
         push('REFER', 'SOLE_OCCUPATION', 'The Insurance team needs to review sole occupation of your premises.');
-      if (ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes')
+      if (!construction && ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes')
         push(
           'REFER',
           'NON_STANDARD_CONSTRUCTION_CONTENTS',
@@ -382,7 +388,7 @@ function evaluateRules(ins, country, { complete = false } = {}) {
         'The Insurance team needs to review premises that may be empty for more than 30 days in a row.',
       );
   } else if (ins.insEquipmentTier > 0) {
-    if (ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes')
+    if (!construction && ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes')
       push(
         'REFER',
         'NON_STANDARD_CONSTRUCTION',
@@ -395,6 +401,14 @@ function evaluateRules(ins, country, { complete = false } = {}) {
         'Cover across multiple addresses needs to be reviewed by the Insurance team.',
       );
   }
+  if (construction && construction.refer && constructionAsked(ins))
+    push(
+      'REFER',
+      construction.outcome === 'Decline' ? 'CONSTRUCTION_DECLINED' : 'CONSTRUCTION_REFERRED',
+      'Construction: ' +
+        construction.reason +
+        '. The quote can go ahead, but a manager must clear this referral before a payment link can be made.',
+    );
   // Asked of every application, whether or not an additional treatment is chosen.
   if (ins.insQualifiedForTreatments === 'no')
     push(
@@ -447,6 +461,18 @@ function evaluateRules(ins, country, { complete = false } = {}) {
   }
   return summarise(results);
 }
+// Does this application ask the construction question at all? It is asked only where the old rule would have applied: a salon with Contents
+// cover, or a non-salon application with business equipment, and only when more than 15% of the premises is non-standard.
+function constructionAsked(ins) {
+  const covered = ins.insRoute === 'salon' ? Boolean(ins.insContents) : ins.insEquipmentTier > 0;
+  return covered && ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes';
+}
+// The CRM Referral_Reason picklist values behind a set of findings (staff routes). Only construction here; other reasons are added by their own rules.
+function referralReasonsOf(results) {
+  const reasons = [];
+  if (results.some(r => /^CONSTRUCTION_/.test(r.code))) reasons.push('Construction');
+  return reasons;
+}
 // Joins findings (the rules above and the risk checks) into one outcome: STOP, then REFER, then INCOMPLETE, else PASS.
 function summarise(results) {
   const stop = results.filter(r => r.status === 'STOP'),
@@ -460,6 +486,18 @@ function summarise(results) {
   };
 }
 
+// The construction fields of the premises row (field names are settings, construction.fields). The materials are lookups to Construction_Materials.
+function constructionFields(c) {
+  const f = c.fields;
+  return {
+    [f.wallMaterial]: c.wallId,
+    [f.roofMaterial]: c.roofId,
+    ...(c.wallInsulation ? { [f.wallInsulation]: c.wallInsulation } : {}),
+    ...(c.roofInsulation ? { [f.roofInsulation]: c.roofInsulation } : {}),
+    [f.result]: c.result,
+    ...(c.reason ? { [f.reason]: c.reason } : {}),
+  };
+}
 const yn = v => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : undefined);
 const money2 = pence => Math.round(pence) / 100;
 
@@ -520,6 +558,9 @@ async function createRecords(
     exclusionFlags = null,
     autoRenewConfig = null,
     renewOptOut = false,
+    // Staff routes only: { construction, fields, reasonField, reasons }. Adds the construction fields to the premises row (made even for a
+    // non-salon application, which has no premises row otherwise) and the Referral Reason to the policy.
+    staffRecords = null,
     now = Date.now,
   },
 ) {
@@ -551,6 +592,7 @@ async function createRecords(
     // What was quoted (gross, with IPT) and, for a payable quote, the day its Stripe session runs out.
     Quoted_Amount: money2(quote.totalPence + feesPence),
     Quote_Expiry: expiresAt ? expiresAt.toISOString().slice(0, 10) : undefined,
+    ...(staffRecords?.reasons?.length ? { [staffRecords.reasonField]: staffRecords.reasons } : {}),
     ...(referral
       ? { Risk_Status: referral.status, Risk_Summary: referral.summary }
       : audits.length
@@ -572,7 +614,8 @@ async function createRecords(
       : {}),
   });
   let premisesId = null;
-  if (propertyRequired(ins)) {
+  const staffConstruction = staffRecords?.construction || null;
+  if (propertyRequired(ins) || staffConstruction) {
     const a = ins.insPremisesAddress;
     premisesId = await create('Insured_Premises', {
       Policy: policyId,
@@ -592,6 +635,7 @@ async function createRecords(
       Previous_Subsidence: yn(ins.insSubsidenceHistory),
       Basement_or_Semi_Basement: yn(ins.insBasement),
       Buildings_Subsidence_Declaration: yn(ins.insBuildingsSubsidenceDeclaration),
+      ...(staffConstruction ? constructionFields(staffConstruction) : {}),
     });
   }
   const people = namedPeople(ins),
@@ -699,6 +743,8 @@ module.exports = {
   summarise,
   createRecords,
   propertyRequired,
+  constructionAsked,
+  referralReasonsOf,
   floodPostcodeNeeded,
   subsidencePostcodeNeeded,
   territory,

@@ -393,6 +393,8 @@ async function insuranceLines({
   start,
   end,
   monthly = false,
+  // Staff routes only ({ construction }); customers never have it. See construction.js.
+  staffMode = null,
 }) {
   // Section 10 item 1: one checkbox, framed as opting out, unticked by default so auto-renewal stays on (D9) unless the member ticks it.
   const renewOptOut = Boolean(autoRenewOptOut?.enabled && input.renewOptOut === 'yes');
@@ -401,8 +403,8 @@ async function insuranceLines({
     .slice(0, 60);
   if (!country) bad('Tell us where you are based.');
   const ins = insurance.clean(input.insurance);
-  const quote = insurance.calculateQuote(ins, country);
-  const rules = insurance.evaluateRules(ins, country, { complete: !input.quote });
+  const quote = insurance.calculateQuote(ins, country, { construction: staffMode?.construction || null });
+  const rules = insurance.evaluateRules(ins, country, { complete: !input.quote, staff: staffMode });
   // Risk checks (sanctions, flood, subsidence) add findings to the rules; one that cannot run is a REFER.
   const screening = risk
     ? await risk.screen({
@@ -432,6 +434,27 @@ async function insuranceLines({
         .slice(0, 1900)
     : '';
   if (!quote.rows.length && !blocked) bad('Choose the insurance cover you need.');
+  // What a staff quote tells the widget, and what is written to the CRM beside the premises and the policy.
+  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results) : [];
+  const staffRecords = staffMode?.construction
+    ? {
+        construction: staffMode.construction,
+        fields: staffMode.construction.fields,
+        reasonField: staffMode.construction.reasonField,
+        reasons: staffReasons,
+      }
+    : null;
+  const staffView = staffMode?.construction
+    ? {
+        construction: {
+          result: staffMode.construction.result,
+          reason: staffMode.construction.reason,
+          nonStandard: staffMode.construction.nonStandard,
+          parts: staffMode.construction.parts,
+        },
+        referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
+      }
+    : null;
   /** @type {{ name: string, unitPence?: number, priceItem?: string, quantity: number, sku: string }[]} */
   const inline = quote.rows.map(r => ({
     name: 'Insurance - ' + r.label,
@@ -454,8 +477,10 @@ async function insuranceLines({
   return {
     inline,
     blocked,
+    hasIncomplete: merged.results.some(r => r.status === 'INCOMPLETE'),
     quote,
-    fingerprint: JSON.stringify([country, ins, start]),
+    fingerprint: JSON.stringify([country, ins, start, staffMode?.construction?.result || '']),
+    staff: staffView,
     beforePay: (create, extra = {}) =>
       insurance.createRecords(create, {
         contactId: contact?.id || '',
@@ -471,6 +496,7 @@ async function insuranceLines({
         exclusionFlags,
         autoRenewConfig: autoRenewOptOut,
         renewOptOut,
+        staffRecords,
         ...extra,
       }),
     // A REFER or STOP is recorded in the CRM for the Insurance team, never sent to Stripe (INCOMPLETE is the member's to fix).
@@ -490,6 +516,7 @@ async function insuranceLines({
               frequency: monthly ? 'Monthly' : 'Annual',
               exclusionFlags,
               referral: { status: blocked.status === 'STOP' ? 'Stopped' : 'Referred', summary },
+              staffRecords,
             })
         : null,
     metadata: (ids, fees = { count: 0, grossPence: 0, netPence: 0 }) => ({
@@ -562,7 +589,7 @@ const fullName = (contact, input) =>
 SERVICES.insurance = {
   title: 'Insurance',
   allowNoContact: true,
-  async prepare({ req, crm, contact, input, risk, exclusionFlags, autoRenewOptOut }) {
+  async prepare({ req, crm, contact, input, risk, exclusionFlags, autoRenewOptOut, staffMode = null }) {
     if (!input.insurance) bad('Tell us about the cover you need.');
     if (!input.quote && input.accepted !== 'yes') bad('Please accept the Code of Ethics and terms to continue.');
     const name = fullName(contact, input);
@@ -588,6 +615,7 @@ SERVICES.insurance = {
       autoRenewOptOut,
       start,
       end,
+      staffMode,
     });
     const territory = territoryOf(input.country),
       vatTreatment = vatTreatmentFor(input.country);
@@ -596,9 +624,11 @@ SERVICES.insurance = {
       lines: [],
       inline: ins.inline,
       blocked: ins.blocked,
+      hasIncomplete: ins.hasIncomplete,
       beforePay: ins.beforePay,
       refer: ins.refer,
       fingerprint: ins.fingerprint,
+      staff: ins.staff,
       noContact: !contact,
       // The policy's own start and term end (auto-renewals-spec.md, decision D2): a monthly subscription's billing anchor and its fixed
       // 12-payment cancel date (checkout.js) read these, not today, so cover bought up to 30 days ahead bills from its real start date.
@@ -639,6 +669,7 @@ SERVICES.membership = {
     autoRenewOptOut,
     discounts,
     upgradeCredit = null,
+    staffMode = null,
   }) {
     const level = String(input.level || ''),
       branch = String(input.branch || '');
@@ -737,6 +768,7 @@ SERVICES.membership = {
           start,
           end: expiry,
           monthly: billing === 'monthly',
+          staffMode,
         })
       : null;
     return {
@@ -750,9 +782,11 @@ SERVICES.membership = {
       expiry,
       inline: ins?.inline || [],
       blocked: ins?.blocked || null,
+      hasIncomplete: ins?.hasIncomplete || false,
       beforePay: ins?.beforePay,
       refer: ins?.refer,
       fingerprint: ins?.fingerprint,
+      staff: ins?.staff || null,
       // What the checkout needs to price, show and record the code (see checkout.js).
       joiningFee: discounts ? { due: feeDue } : null,
       // For the discount engine: the day this joining fee began to apply (for the once-per-person waiver) and the membership type being bought.

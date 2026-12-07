@@ -341,6 +341,7 @@ export default function InsuranceChange() {
     return demandsAndNeeds({
       insWorking: ['insMobile'],
       insNonSalonEL: el ? 'yes' : 'no',
+      insNonSalonELTier: Math.max(0, ...changes.map(c => Number(c.elTier) || 0)),
       insEquipmentTier: Math.max(Number(eq && eq.sumInsured) || 0, ...changes.map(c => c.equipmentTier)),
     });
   }, [value, changes]);
