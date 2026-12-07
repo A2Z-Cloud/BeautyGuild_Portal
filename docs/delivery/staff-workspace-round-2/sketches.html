@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff Workspace round 2 sketches</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{--bg-neutral:#efecf1}
+body{margin:0;background:#f5f3f6;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#222}
+.page{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:18px;font-weight:500;margin:0 0 4px}h2{font-size:15px;font-weight:500;margin:22px 0 4px}
+.note{font-size:13px;color:#555;margin:0 0 10px}
+.lb{font-size:14px;font-weight:500;margin:14px 0 6px}
+.mk{background:var(--bg-neutral);border-radius:12px;padding:10px;margin:0 0 1.25rem}
+.w{background:#fff;border:0.5px solid #d8d4dc;border-radius:8px;overflow:hidden;color:#222;font-size:12px}
+.z{background:#fff;border-bottom:0.5px solid #ddd;padding:6px 10px;font-weight:500;font-size:12px;color:#222}
+.b{display:flex}
+.sb{width:118px;background:#FDEEF4;padding:8px 6px;flex:none;font-size:11px;color:#333;border-right:0.5px solid #f3cfe0}
+.sb .lg{font-family:Georgia,serif;font-size:13px;margin:2px 4px 8px;color:#222}.sb .lg b{color:#E8317E;font-weight:400}
+.si{padding:5px 7px;border-radius:6px;margin:1px 0;color:#444}.si.on{background:#fff;color:#C2185B;font-weight:500}
+.sb.ic{width:44px;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:4px;color:#555}
+.sb.ic i{font-size:16px;padding:6px;border-radius:6px}.sb.ic i.on{background:#fff;color:#C2185B}
+.ct{flex:1;min-width:0;background:#fafafa;display:flex;flex-direction:column}
+.hd{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-bottom:0.5px solid #eee}
+.hd .t{font-weight:500;font-size:14px;color:#222;flex:none}.hd .s{flex:1;border:0.5px solid #ddd;border-radius:6px;padding:4px 8px;color:#888;font-size:11px}
+.bt{border:0.5px solid #ccc;border-radius:6px;padding:3px 8px;background:#fff;font-size:11px;color:#222;white-space:nowrap}.bt.p{background:#E8317E;border-color:#E8317E;color:#fff;font-weight:500}
+.ts{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;background:#f1edf3;border-bottom:0.5px solid #ddd;overflow:hidden}
+.tt{display:flex;align-items:center;gap:5px;padding:5px 8px;font-size:11px;color:#555;border-radius:6px 6px 0 0;white-space:nowrap;border-top:2px solid transparent}
+.tt.on{background:#fff;color:#222;font-weight:500;border:0.5px solid #ddd;border-bottom:0.5px solid #fff;margin-bottom:-0.5px}
+.dd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.bn{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#EAF2FB;color:#0C447C;font-size:11px;border-bottom:0.5px solid #c9dff3}.bn .sp{flex:1}
+.chip{display:inline-block;font-size:10px;padding:2px 7px;border-radius:10px}
+.c-g{background:#DDF1E6;color:#1E6B47}.c-a{background:#FFF0D0;color:#7A4B00}.c-r{background:#FBE0E0;color:#8E1F1F}
+.st{display:flex;gap:3px;padding:8px 10px 0;flex-wrap:wrap}
+.s{font-size:10px;padding:3px 7px;border-radius:10px;background:#eee;color:#666}.s.on{background:#FBD3E3;color:#9C1A52;font-weight:500}.s.ok{background:#DDF1E6;color:#1E6B47}
+.cd{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 10px}
+.c1{border:0.5px solid #bfe3cf;background:#E9F6EF;border-radius:8px;padding:6px 8px;color:#1E6B47;font-size:11px}.c1 b{display:block;font-size:13px}
+.c1.n{background:#fff;border-color:#ddd;color:#555}
+.pn{border:0.5px solid #ddd;border-radius:8px;background:#fff;margin:0 0 7px;overflow:hidden}
+.ph{background:#F1E8F6;padding:5px 9px;font-weight:500;font-size:11px;display:flex;justify-content:space-between;color:#222}
+.pb{padding:6px 9px;font-size:11px;color:#444}
+.ln{display:flex;justify-content:space-between;gap:6px;margin:3px 0}
+.g{display:flex;gap:10px;padding:8px 10px;align-items:flex-start}
+.fm{flex:1;min-width:0}.sm{width:158px;flex:none;background:#FDF1F6;border:0.5px solid #f3cfe0;border-radius:8px;padding:8px 10px;font-size:11px;color:#444}
+.h3{font-weight:500;font-size:13px;margin:0 0 4px;color:#222}
+.f{border:0.5px solid #ccc;border-radius:6px;padding:5px 8px;background:#fff;color:#333;font-size:11px;margin:3px 0 7px}
+.lab{font-size:11px;font-weight:500;color:#333}
+.rd{display:flex;gap:6px;margin:3px 0 7px}.rd span{flex:1;border:0.5px solid #ccc;border-radius:6px;padding:5px 8px;background:#fff;font-size:11px}.rd span.on{border-color:#E8317E;background:#FDEBF3;font-weight:500}
+.ab{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#fff;border-top:0.5px solid #ddd}.ab .sp{flex:1}
+.nt{font-size:11px;color:#6b6b6b;margin:-4px 0 6px}
+.wn{background:#FFF4DD;color:#7A4B00;padding:5px 9px;border-radius:6px;font-size:11px;margin:4px 0}
+.dg{background:#FBE9E9;color:#8E1F1F;padding:5px 9px;border-radius:6px;font-size:11px;margin:4px 0}
+.mn{margin:0 8px;width:170px;background:#fff;border:0.5px solid #ccc;border-radius:8px;padding:4px;font-size:11px;color:#222}
+.mn div{padding:4px 6px;display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Staff Workspace round 2: sketches</h1>
+<p class="note">Static mockups of the agreed layout (option C: tab strip under the title, a colour per customer, one "Acting for" banner). The clickable version is <a href="prototype.html">prototype.html</a>. Names and prices are made up.</p>
+
+<h2>A. Option C in the real Beauty Guild look</h2>
+<p class="lb">1. Customer profile with tabs: identity and actions appear once</p>
+<div class="mk"><div class="w"><div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb"><div class="lg">Beauty <b>Guild</b></div><div class="si">Overview</div><div class="si on">Customers</div><div class="si">Applications</div><div class="si">My tasks</div><div class="si">Membership</div><div class="si">Insurance</div><div class="si">Accreditation</div><div class="si">New application</div></div>
+<div class="ct">
+<div class="hd"><span class="t">Customers</span><span class="s">Search name, email or reference</span><span class="bt">Refresh</span></div>
+<div class="ts"><div class="tt">Search</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Dani Test5 &times;</div><div class="tt" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Membership</div><div class="tt" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>ACC-0201</div><div class="tt" style="border-top-color:#D85A30"><span class="dd" style="background:#D85A30"></span>Paul UAT-Archer</div><div class="tt"><i class="ti ti-plus" aria-label="Open another record"></i></div><div style="margin-left:auto;font-size:10px;color:#777;padding:0 4px 5px">4 of 10</div></div>
+<div class="bn"><span class="dd" style="background:#378ADD"></span><b>Acting for Dani Test5</b><span>Associate Member</span><span>dani_tester_23_11@a2zcloud.eu.com</span><span class="sp"></span><span class="bt">Add note</span><span class="bt">Create task</span><span class="bt">Documents</span><span class="bt p">New application</span></div>
+<div class="cd"><div class="c1">Membership<b>Associate Member</b>Current, 1 transaction</div><div class="c1 n">Insurance<b>No linked policy</b>0 policies</div><div class="c1">Accreditation<b>ACC-0201</b>Paid, 2 applications</div></div>
+<div class="pn" style="margin:0 10px 8px"><div class="ph"><span>Latest activity</span><span style="font-weight:400;color:#C2185B">See the full timeline</span></div><div class="pb">7 Dec, 06:47 3 fields updated, automatic<br>23 Nov, 12:39 Workdrive Link updated</div></div>
+</div></div></div></div>
+
+<p class="lb">2. Membership tab: membership and insurance on one page, New application in the banner</p>
+<div class="mk"><div class="w"><div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb"><div class="lg">Beauty <b>Guild</b></div><div class="si">Overview</div><div class="si">Customers</div><div class="si">Applications</div><div class="si">My tasks</div><div class="si on">Memberships</div><div class="si">Accreditation</div><div class="si">New application</div></div>
+<div class="ct">
+<div class="hd"><span class="t">Membership</span><span class="s">Search name, email or reference</span><span class="bt">Refresh</span></div>
+<div class="ts"><div class="tt">Search</div><div class="tt" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Dani Test5</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Membership &times;</div><div class="tt"><i class="ti ti-plus" aria-label="Open another record"></i></div><div style="margin-left:auto;font-size:10px;color:#777;padding:0 4px 5px">3 of 10</div></div>
+<div class="bn"><span class="dd" style="background:#378ADD"></span><b>Acting for Dani Test5</b><span>Associate Member</span><span class="sp"></span><span class="bt">Add note</span><span class="bt">Create task</span><span class="bt p">New application</span></div>
+<div class="cd" style="grid-template-columns:repeat(4,1fr)"><div class="c1">Status<b>Current</b></div><div class="c1">Payment<b>Paid</b></div><div class="c1">Renewal<b>350 days left</b></div><div class="c1 n">Insurance<b>None</b></div></div>
+<div style="display:flex;gap:8px;padding:0 10px 8px"><div class="pn" style="margin:0;flex:1"><div class="ph"><span>Membership</span><span>1</span></div><div class="pb"><b>Dani Test5 - Membership</b> Paid, Active<br>Expires 22 Nov 2027<br><span class="bt" style="display:inline-block;margin-top:5px">View member profile</span></div></div><div class="pn" style="margin:0;flex:1"><div class="ph"><span>Insurance</span><span>0</span></div><div class="pb">No insurance yet<br><span class="bt p" style="display:inline-block;margin-top:5px">Start an application</span></div></div></div>
+</div></div></div></div>
+
+<p class="lb">3. Tab behaviours: the states and the limit</p>
+<div class="mk"><div class="w" style="padding-bottom:8px">
+<div class="ts"><div class="tt">Search</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Dani Test5</div><div class="tt" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>Policy <span class="dd" style="background:#EF9F27"></span></div><div class="tt" style="border-top-color:#D85A30"><span class="dd" style="background:#D85A30"></span>New application <i class="ti ti-alert-triangle" style="color:#A32D2D" aria-label="Referred"></i></div><div class="tt" style="border-top-color:#1D9E75"><span class="dd" style="background:#1D9E75"></span>Glow Academy <i class="ti ti-refresh" aria-label="Changed elsewhere"></i></div><div class="tt" style="border-top-color:#7F77DD"><span class="dd" style="background:#7F77DD"></span>ACC-0196</div><div class="tt"><i class="ti ti-chevron-down" aria-hidden="true"></i>+2</div><div class="tt"><i class="ti ti-plus" aria-label="Open another record"></i></div><div style="margin-left:auto;font-size:10px;color:#777;padding:0 4px 5px">8 of 10</div></div>
+<div class="wn">8 of 10 open. Close one you've finished with.</div>
+<div style="display:flex;gap:14px;padding:8px 10px 0;align-items:flex-start"><div class="mn"><div style="font-size:10px;color:#777">More open records</div><div><span class="dd" style="background:#D85A30"></span>Jonas Okafor</div><div><span class="dd" style="background:#1D9E75"></span>Policy, R. Lin</div></div>
+<div style="font-size:11px;color:#444;line-height:1.7"><span class="dd" style="background:#EF9F27"></span> unsaved changes<br><i class="ti ti-alert-triangle" style="color:#A32D2D" aria-hidden="true"></i> referred, payment blocked<br><i class="ti ti-refresh" aria-hidden="true"></i> changed elsewhere, refresh on open<br>Colour = customer. Same colour, same person.</div></div>
+</div></div>
+
+<h2>B. Journey and review in the improved layout</h2>
+<p class="lb">4. About you: interests and start date added, primary branch removed, all eight steps visible</p>
+<div class="mk"><div class="w"><div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb ic"><i class="ti ti-layout-dashboard" aria-label="Overview"></i><i class="ti ti-users on" aria-label="Customers"></i><i class="ti ti-clipboard-list" aria-label="Applications"></i><i class="ti ti-checklist" aria-label="My tasks"></i><i class="ti ti-id-badge" aria-label="Memberships"></i><i class="ti ti-school" aria-label="Accreditation"></i></div>
+<div class="ct">
+<div class="hd"><span class="t">New application</span><span class="s">Search name, email or reference</span></div>
+<div class="ts"><div class="tt">Search</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>New application &times;</div><div class="tt" style="border-top-color:#D85A30"><span class="dd" style="background:#D85A30"></span>Jonas Okafor</div><div class="tt"><i class="ti ti-plus" aria-label="Open another record"></i></div><div style="margin-left:auto;font-size:10px;color:#777;padding:0 4px 4px">2 of 10</div></div>
+<div class="bn"><span class="dd" style="background:#378ADD"></span><b>Acting for Claude Review Test</b><span>New member, UK</span><span class="sp"></span><span class="bt">Add note</span><span class="bt">Create task</span></div>
+<div class="st"><span class="s on">1 About you</span><span class="s">2 How you work</span><span class="s">3 Business</span><span class="s">4 Cover</span><span class="s">5 Insurance declarations</span><span class="s">6 Your details</span><span class="s">7 Branches</span><span class="s">8 Review and pay</span></div>
+<div class="g"><div class="fm"><div class="h3">About you</div>
+<div class="lab">Where are you based? *</div><div class="f">United Kingdom</div>
+<div class="lab">Do you require insurance? *</div><div class="rd"><span class="on">Yes</span><span>No</span></div>
+<div class="lab">Interests</div><div class="rd"><span class="on">Hair</span><span>Beauty</span><span class="on">Nails</span><span>Holistic</span></div>
+<div class="lab">Start date *</div><div class="f">08/12/2026</div><div class="nt">This can only be amended with management approval. Up to 30 days ahead.</div></div>
+<div class="sm"><b>Price summary</b><div class="ln"><span>Quote</span><span class="chip c-a">Not quoted</span></div><div style="margin:6px 0">Membership and insurance prices appear once the questions are answered.</div><b>Documents</b><div style="margin-top:3px">Terms of Business<br>Privacy Policy<br>Code of Ethics</div></div></div>
+<div class="ab"><span class="bt">Back</span><span style="font-size:11px;color:#1E6B47">Saved to CRM 14:02</span><span class="sp"></span><span class="bt">Save to CRM</span><span class="bt p">Continue</span></div>
+</div></div></div></div>
+
+<p class="lb">5. Cover options: construction materials, outcome shown as you choose</p>
+<div class="mk"><div class="w"><div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb ic"><i class="ti ti-layout-dashboard" aria-label="Overview"></i><i class="ti ti-users on" aria-label="Customers"></i><i class="ti ti-clipboard-list" aria-label="Applications"></i><i class="ti ti-checklist" aria-label="My tasks"></i><i class="ti ti-id-badge" aria-label="Memberships"></i><i class="ti ti-school" aria-label="Accreditation"></i></div>
+<div class="ct">
+<div class="ts"><div class="tt">Search</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>New application <span class="chip c-r">Referred</span></div></div>
+<div class="bn"><span class="dd" style="background:#378ADD"></span><b>Acting for Claude Review Test</b><span class="sp"></span><span class="chip c-r">Payment blocked until cleared</span></div>
+<div class="st"><span class="s ok">1 About you</span><span class="s ok">2 How you work</span><span class="s ok">3 Business</span><span class="s on">4 Cover</span><span class="s">5 Declarations</span><span class="s">6 Your details</span><span class="s">7 Branches</span><span class="s">8 Review and pay</span></div>
+<div class="g"><div class="fm"><div class="h3">Insurance cover options</div>
+<div class="lab">Business equipment sum insured *</div><div class="f">Up to £5,000</div><div class="nt">Covers damage to your business stock and equipment from fire, flood or theft up to the value chosen.</div>
+<div class="lab">Is the building of standard construction? *</div><div class="rd"><span>Yes</span><span class="on">No</span></div>
+<div class="lab">Is more than 15% of the building non-standard? *</div><div class="rd"><span class="on">Yes</span><span>No</span></div>
+<div class="pn"><div class="ph"><span>Construction</span><span style="font-weight:400">Staff only</span></div><div class="pb">
+<div class="lab">Walls</div><div class="f">Timber frame with timber outer <span class="chip c-a">Non standard</span></div>
+<div class="lab">Roof</div><div class="f">Thatched (reed or fibre) <span class="chip c-r">Decline</span></div>
+<div class="dg"><b>Result: Declined.</b> The quote can continue. Payment stays blocked until a manager clears it.</div></div></div>
+<div class="lab">Is the equipment kept at more than one address? *</div><div class="rd"><span class="on">Yes</span><span>No</span></div>
+<div class="pn"><div class="ph"><span>Second address</span><span style="font-weight:400">Saved as an equipment location</span></div><div class="pb"><div class="f">Address line 1</div><div class="f">Town or city</div><div class="f">Postcode</div></div></div>
+<div class="lab">Do you need Employers' Liability? *</div><div class="rd"><span>Yes</span><span class="on">No</span></div><div class="nt">Employers' Liability covers the compensation and legal costs you must pay if an employee is injured or becomes ill because of the work they do for you.</div></div>
+<div class="sm"><b>Price summary</b><div class="ln"><span>Quote</span><span class="chip c-a">Not quoted</span></div><div class="wn">Referred: Construction</div><div style="margin-top:4px">Policy documents included:<br>Medical malpractice<br>Non-salon contents<br>Property definitions</div></div></div>
+<div class="ab"><span class="bt">Back</span><span style="font-size:11px;color:#7A4B00">Unsaved changes</span><span class="sp"></span><span class="bt">Save to CRM</span><span class="bt p">Continue</span></div>
+</div></div></div></div>
+
+<p class="lb">6. Review and quote: readable, editable, one quote, fixed action bar</p>
+<div class="mk"><div class="w"><div class="z">Staff Workspace V2</div>
+<div class="b"><div class="sb ic"><i class="ti ti-layout-dashboard" aria-label="Overview"></i><i class="ti ti-users on" aria-label="Customers"></i><i class="ti ti-clipboard-list" aria-label="Applications"></i><i class="ti ti-checklist" aria-label="My tasks"></i><i class="ti ti-id-badge" aria-label="Memberships"></i><i class="ti ti-school" aria-label="Accreditation"></i></div>
+<div class="ct">
+<div class="ts"><div class="tt">Search</div><div class="tt on" style="border-top-color:#378ADD"><span class="dd" style="background:#378ADD"></span>New application</div></div>
+<div class="bn"><span class="dd" style="background:#378ADD"></span><b>Acting for Claude Review Test</b><span class="sp"></span><span class="chip c-g">Verified quote</span><span class="chip c-r">Referred: Construction</span></div>
+<div class="st"><span class="s ok">1</span><span class="s ok">2</span><span class="s ok">3</span><span class="s ok">4</span><span class="s ok">5</span><span class="s ok">6</span><span class="s ok">7</span><span class="s on">8 Review and pay</span></div>
+<div class="g"><div class="fm"><div class="h3">Review the application</div>
+<div class="pn"><div class="ph"><span>About you</span><span style="color:#C2185B;font-weight:400">Edit</span></div><div class="pb">United Kingdom. Insurance: yes. Works from home. Start 8 Dec 2026.</div></div>
+<div class="pn"><div class="ph"><span>Cover</span><span style="color:#C2185B;font-weight:400">Edit</span></div><div class="pb">Business equipment up to £5,000. No Employers' Liability. Walls timber, roof thatched (Declined).</div></div>
+<div class="pn"><div class="ph"><span>Declarations</span><span style="color:#C2185B;font-weight:400">Edit</span></div><div class="pb">All agreed. Terms of Business, Privacy Policy and Code of Ethics confirmed.</div></div>
+<div class="pn"><div class="ph"><span>Quote</span><span style="font-weight:400;color:#777">Pay: <b>Annual</b> | Monthly</span></div><div class="pb">
+<div class="ln"><span>Full member (non-salon), annual</span><span>1 x £55.00</span></div>
+<div class="ln"><span>Joining fee</span><span>1 x £10.00</span></div>
+<div class="ln"><span>Medical malpractice</span><span>1 x £32.50 <i class="ti ti-trash" aria-label="Remove"></i></span></div>
+<div class="ln"><span>Business equipment</span><span>1 x £65.00 <i class="ti ti-trash" aria-label="Remove"></i></span></div>
+<div class="ln"><span>Insurance premium tax (12%)</span><span>1 x £11.70</span></div>
+<div class="ln" style="border-top:0.5px solid #ddd;padding-top:4px"><b>Total</b><b>£174.20</b></div>
+<span class="bt" style="display:inline-block;margin-top:4px">Add item, discount or waiver</span></div></div>
+</div>
+<div class="sm"><b>Status</b><div style="margin:5px 0"><span class="chip c-g">Verified quote</span></div><div class="dg"><b>Referred.</b> Construction. A manager must clear it before a payment link can be sent.</div><b>Documents</b><div style="margin-top:3px">Terms of Business<br>Privacy Policy<br>Code of Ethics</div></div></div>
+<div class="ab"><span class="bt">Back</span><span style="font-weight:500">Total £174.20</span><span style="font-size:11px;color:#1E6B47">Quote up to date</span><span class="sp"></span><span class="bt">Recalculate quote</span><span class="bt"><i class="ti ti-lock" aria-hidden="true"></i> Create payment link</span></div>
+<div style="padding:0 10px 8px;font-size:11px;color:#8E1F1F;text-align:right">Blocked: referral not cleared. Ask a manager to clear it in the CRM.</div>
+</div></div></div></div>
+</div>
+</body>
+</html>
