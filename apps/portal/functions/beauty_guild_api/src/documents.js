@@ -24,12 +24,10 @@ function parsePath(input) {
   if (p.length > 8 || p.some(x => !FOLDER.test(x))) throw new HttpError(400, 'INVALID_PATH', 'Invalid folder path.');
   return p;
 }
-function registerDocumentRoutes(
-  app,
-  { enabled, getCurrentUser, getCrmHeaders, getWorkdriveHeaders, crmApiDomain, workdriveApiDomain, fetchImpl = fetch },
-) {
-  const router = express.Router(),
-    crm = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
+// The folder logic, shared by the customer's routes below and the staff routes (staffDocuments.js): every function takes the Contact it acts for,
+// so the customer passes the signed-in member and staff pass the customer they chose. Nothing here reads a record id the Contact does not own.
+function createDocuments({ getCrmHeaders, getWorkdriveHeaders, crmApiDomain, workdriveApiDomain, fetchImpl = fetch }) {
+  const crm = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
   const workdrive = async (req, path) => {
     let r;
     try {
@@ -41,13 +39,6 @@ function registerDocumentRoutes(
       throw new HttpError(502, 'DOCUMENT_UNAVAILABLE', 'Documents are unavailable.');
     }
     return r;
-  };
-  const safe = fn => async (req, res, next) => {
-    try {
-      await fn(req, res);
-    } catch (e) {
-      next(e);
-    }
   };
   async function children(req, folder) {
     const r = await workdrive(req, 'files/' + encodeURIComponent(folder) + '/files');
@@ -67,11 +58,11 @@ function registerDocumentRoutes(
   }
   // "My documents": the folder on the member's own membership Deal that has a Workdrive_Link, the active one first. Not the first
   // record in the list, which may be a draft with no folder (V1 took the first Deal that had a link).
-  async function currentMembershipRoot(req) {
+  async function currentMembershipRoot(req, contactId) {
     const rows = await crm.call(
       req,
       'Deals/search?criteria=' +
-        encodeURIComponent('(Contact_Name:equals:' + req.portalContact.id + ')') +
+        encodeURIComponent('(Contact_Name:equals:' + contactId + ')') +
         '&fields=' +
         encodeURIComponent('Workdrive_Link,Stage,Created_Time'),
     );
@@ -80,26 +71,57 @@ function registerDocumentRoutes(
       .filter(r => r.folder);
     return (linked.find(r => r.active) || linked[0] || {}).folder || null;
   }
-  async function authorisedRoot(req) {
-    const { kind, id } = req.params;
-    if (kind === 'membership' && id === 'current') return currentMembershipRoot(req);
+  async function authorisedRoot(req, contactId, kind, id) {
+    if (kind === 'membership' && id === 'current') return currentMembershipRoot(req, contactId);
     if (!ID.test(id) || !DEFINITIONS[kind]) throw new HttpError(404, 'NOT_FOUND', 'Record not found.');
     const d = DEFINITIONS[kind],
       result = await crm.call(req, d.module + '/' + id + '?fields=' + encodeURIComponent(d.owner + ',Workdrive_Link'));
     const row = result[0];
-    if (!row || !row[d.owner]?.id || String(row[d.owner]?.id) !== String(req.portalContact.id))
+    if (!row || !row[d.owner]?.id || String(row[d.owner]?.id) !== String(contactId))
       throw new HttpError(404, 'NOT_FOUND', 'Record not found.');
     return folderIdFromLink(row.Workdrive_Link);
   }
-  async function verifiedFolder(req, root) {
+  async function verifiedFolder(req, root, pathInput) {
     let current = root;
-    for (const id of parsePath(req.query.path)) {
+    for (const id of parsePath(pathInput)) {
       const items = await children(req, current);
       if (!items.some(x => x.id === id && x.isFolder)) throw new HttpError(404, 'NOT_FOUND', 'Folder not found.');
       current = id;
     }
     return current;
   }
+  // The listing a customer sees for one of their records (and folder path), exactly as the route returns it.
+  async function listFor(req, { contactId, kind, id, path }) {
+    const root = await authorisedRoot(req, contactId, kind, id);
+    if (!root)
+      return {
+        items: [],
+        folderId: null,
+        message: 'Your documents will appear here once the Guild has added them.',
+      };
+    const folder = await verifiedFolder(req, root, path);
+    const items = await children(req, folder);
+    return { folderId: folder, items, ...(items.length ? {} : { empty: true }) };
+  }
+  return { workdrive, children, authorisedRoot, verifiedFolder, listFor, crm };
+}
+
+function registerDocumentRoutes(
+  app,
+  { enabled, getCurrentUser, getCrmHeaders, getWorkdriveHeaders, crmApiDomain, workdriveApiDomain, fetchImpl = fetch },
+) {
+  const router = express.Router();
+  const docs = createDocuments({ getCrmHeaders, getWorkdriveHeaders, crmApiDomain, workdriveApiDomain, fetchImpl });
+  const { crm, workdrive, children } = docs;
+  const authorisedRoot = req => docs.authorisedRoot(req, req.portalContact.id, req.params.kind, req.params.id);
+  const verifiedFolder = (req, root) => docs.verifiedFolder(req, root, req.query.path);
+  const safe = fn => async (req, res, next) => {
+    try {
+      await fn(req, res);
+    } catch (e) {
+      next(e);
+    }
+  };
   router.use(async (req, res, next) => {
     try {
       if (!enabled) throw new HttpError(503, 'DOCUMENTS_DISABLED', 'Document access is not configured.');
@@ -113,16 +135,14 @@ function registerDocumentRoutes(
   router.get(
     '/:kind/:id',
     safe(async (req, res) => {
-      const root = await authorisedRoot(req);
-      if (!root)
-        return res.json({
-          items: [],
-          folderId: null,
-          message: 'Your documents will appear here once the Guild has added them.',
-        });
-      const folder = await verifiedFolder(req, root);
-      const items = await children(req, folder);
-      res.json({ folderId: folder, items, ...(items.length ? {} : { empty: true }) });
+      res.json(
+        await docs.listFor(req, {
+          contactId: req.portalContact.id,
+          kind: req.params.kind,
+          id: req.params.id,
+          path: req.query.path,
+        }),
+      );
     }),
   );
   router.get(
@@ -177,4 +197,4 @@ function registerDocumentRoutes(
   );
   app.use('/portal/documents', router);
 }
-module.exports = { registerDocumentRoutes, folderIdFromLink, parsePath };
+module.exports = { registerDocumentRoutes, createDocuments, folderIdFromLink, parsePath, FOLDER };

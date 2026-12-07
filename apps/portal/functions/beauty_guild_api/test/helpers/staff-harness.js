@@ -25,6 +25,7 @@ async function withStaff(w, fn, env = {}) {
     getCrmHeaders: async () => ({ Authorization: 'Bearer test' }),
     getAnalyticsHeaders: async () => ({}),
     getCreatorHeaders: async () => ({}),
+    getWorkdriveHeaders: async () => ({ Authorization: 'Bearer wd-test' }),
     fetchImpl: w.fetchImpl,
   });
   const server = await new Promise(resolve => {

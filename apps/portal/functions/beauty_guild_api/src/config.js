@@ -127,6 +127,8 @@ function loadConfig(env = process.env) {
     staffContactEnabled: env.PORTAL_STAFF_CONTACT_ENABLED === 'true',
     // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffRenewalsEnabled: env.PORTAL_STAFF_RENEWALS_ENABLED === 'true',
+    // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
+    staffDocumentsEnabled: env.PORTAL_STAFF_DOCUMENTS_ENABLED === 'true',
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',
