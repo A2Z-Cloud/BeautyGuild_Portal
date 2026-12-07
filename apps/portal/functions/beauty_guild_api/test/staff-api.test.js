@@ -109,7 +109,10 @@ test('the query is signed in sorted order: a reordered query still verifies, a c
   const sorted = signStaffRequest({ secret: SECRET, ...base, path: '/staff/cover?contactId=1&recordId=2' });
   assert.equal(signStaffRequest({ secret: SECRET, ...base, path: '/staff/cover?recordId=2&contactId=1' }), sorted);
   assert.notEqual(signStaffRequest({ secret: SECRET, ...base, path: '/staff/cover?recordId=3&contactId=1' }), sorted);
-  assert.notEqual(signStaffRequest({ secret: SECRET, ...base, path: '/staff/cover?recordId=2&contactId=1&extra=x' }), sorted);
+  assert.notEqual(
+    signStaffRequest({ secret: SECRET, ...base, path: '/staff/cover?recordId=2&contactId=1&extra=x' }),
+    sorted,
+  );
   assert.notEqual(signStaffRequest({ secret: SECRET, ...base, path: '/staff/other?contactId=1&recordId=2' }), sorted);
   // A path with no query, or an empty one, is left alone.
   assert.equal(canonicalString({ ...base, path: '/staff/me' }).split('\n')[1], '/staff/me');

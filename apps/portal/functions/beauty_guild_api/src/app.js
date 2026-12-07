@@ -277,6 +277,7 @@ function createApp({
     staffRules: config.staffRules,
     staffReferralBlock: config.staffReferralBlock,
     staffPaymentsEnabled: config.staffPaymentsEnabled,
+    staffVouchersEnabled: config.staffVouchersEnabled,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,
     creatorReader: createCreatorReader({

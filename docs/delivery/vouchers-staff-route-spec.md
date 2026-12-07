@@ -2,6 +2,8 @@
 
 Written 27 October 2026 for A2Z Cloud. This is the staff side of the vouchers plan in [vouchers-review.md](vouchers-review.md). It is a specification for the Staff Workspace (the CRM Web Tab widget on branch `feature/beauty-guild-staff-workspace-slate`) and the staff API it needs. The staff API is built **last**, with all its dependencies, so nothing here is built yet. The pricing logic is already built: the discount engine (`discountEngine.js`, PR 79) takes the actor as a parameter and has no idea how anyone signed in.
 
+**Status (7 December 2026), P5 built:** a waiver can go on a staff payment link (`POST /staff/payment-link` with `waivers` and an `applicationId`). The link writes a Pending `Waive_Logs` row with the Checkout Session id once the session exists, and expires the session if the row cannot be written. Switch: `PORTAL_STAFF_VOUCHERS_ENABLED` (off unless `true`; also needs `PORTAL_DISCOUNTS_ENABLED`). A **voucher** code is still refused on a link (`DISCOUNTS_NOT_ON_LINKS`) because where the Reserved row lives is undecided (section 7); a voucher can be quoted. Open: marking an abandoned link's waiver Void (nothing does it yet, so an abandoned joining fee waiver blocks a second one unless the same `applicationId` is reused).
+
 ## 1. Where this fits
 
 The Staff Workspace V1.2 brief describes `/staff/applications`, `/staff/applications/:id`, `/assess`, `/quote` and an unbuilt `/payment-link`, and says the widget stops at a quote until Creator's payment handling is ready. Discounts are **not** a separate endpoint. They are inputs to that staff API:

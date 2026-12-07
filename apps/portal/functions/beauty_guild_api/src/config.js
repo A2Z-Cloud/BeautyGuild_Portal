@@ -144,6 +144,8 @@ function loadConfig(env = process.env) {
     websiteSyncEnabled: env.PORTAL_WEBSITE_SYNC_ENABLED === 'true',
     // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffPaymentsEnabled: env.PORTAL_STAFF_PAYMENTS_ENABLED === 'true',
+    // A waiver on a staff payment link (P5), which writes the Waive_Logs row. Off unless 'true'; also needs PORTAL_DISCOUNTS_ENABLED.
+    staffVouchersEnabled: env.PORTAL_STAFF_VOUCHERS_ENABLED === 'true',
     // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffSchoolsEnabled: env.PORTAL_STAFF_SCHOOLS_ENABLED === 'true',
     // The address lookup for staff (Loqate). Off unless 'true'.
