@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('node:crypto');
 // What members can pay for. Books is the source of truth for prices and keeps Stripe in step, so
 // nothing here holds an amount: each ITEM points at a Stripe price by its lookup key (the price list code),
 // and the checkout reads the live amount from Stripe. To add a new item, add it here and give its Stripe
@@ -438,6 +439,29 @@ async function insuranceLines({
   // rules (P2) each contribute when their own switch is on; both can be on in the same quote.
   const staffConstruction = staffMode?.construction || null;
   const staffRules = staffMode?.rules || null;
+  // The answers a staff referral is recorded for, as one hash: country, the cleaned answers the rules read (route included), the start date, the
+  // chosen construction materials and the staff-rule extras. A cleared referral is honoured only for the same hash (checkout.js).
+  const answersHash = crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify([
+        country,
+        ins,
+        start,
+        staffConstruction
+          ? [
+              staffConstruction.result,
+              staffConstruction.wallId,
+              staffConstruction.roofId,
+              staffConstruction.wallInsulation,
+              staffConstruction.roofInsulation,
+            ]
+          : '',
+        staffRules ? staffRules.fingerprint : '',
+      ]),
+    )
+    .digest('hex');
+  const referralHash = staffMode?.answersHashField ? { field: staffMode.answersHashField, value: answersHash } : null;
   const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results, { all: Boolean(staffRules) }) : [];
   const extraPremises = staffRules
     ? [
@@ -508,6 +532,7 @@ async function insuranceLines({
     inline,
     blocked,
     hasIncomplete: merged.results.some(r => r.status === 'INCOMPLETE'),
+    answersHash,
     quote,
     fingerprint: JSON.stringify([
       country,
@@ -553,6 +578,7 @@ async function insuranceLines({
               exclusionFlags,
               referral: { status: blocked.status === 'STOP' ? 'Stopped' : 'Referred', summary },
               staffRecords,
+              referralHash,
             })
         : null,
     metadata: (ids, fees = { count: 0, grossPence: 0, netPence: 0 }) => ({
@@ -661,6 +687,7 @@ SERVICES.insurance = {
       inline: ins.inline,
       blocked: ins.blocked,
       hasIncomplete: ins.hasIncomplete,
+      answersHash: ins.answersHash,
       beforePay: ins.beforePay,
       refer: ins.refer,
       fingerprint: ins.fingerprint,
@@ -819,6 +846,7 @@ SERVICES.membership = {
       inline: ins?.inline || [],
       blocked: ins?.blocked || null,
       hasIncomplete: ins?.hasIncomplete || false,
+      answersHash: ins?.answersHash || '',
       beforePay: ins?.beforePay,
       refer: ins?.refer,
       fingerprint: ins?.fingerprint,
