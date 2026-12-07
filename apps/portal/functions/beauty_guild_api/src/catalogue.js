@@ -434,27 +434,57 @@ async function insuranceLines({
         .slice(0, 1900)
     : '';
   if (!quote.rows.length && !blocked) bad('Choose the insurance cover you need.');
-  // What a staff quote tells the widget, and what is written to the CRM beside the premises and the policy.
-  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results) : [];
-  const staffRecords = staffMode?.construction
-    ? {
-        construction: staffMode.construction,
-        fields: staffMode.construction.fields,
-        reasonField: staffMode.construction.reasonField,
-        reasons: staffReasons,
-      }
-    : null;
-  const staffView = staffMode?.construction
-    ? {
-        construction: {
-          result: staffMode.construction.result,
-          reason: staffMode.construction.reason,
-          nonStandard: staffMode.construction.nonStandard,
-          parts: staffMode.construction.parts,
-        },
-        referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
-      }
-    : null;
+  // What a staff quote tells the widget, and what is written to the CRM beside the premises and the policy. Construction (P1) and the staff-mode
+  // rules (P2) each contribute when their own switch is on; both can be on in the same quote.
+  const staffConstruction = staffMode?.construction || null;
+  const staffRules = staffMode?.rules || null;
+  const staffReasons = staffMode ? insurance.referralReasonsOf(merged.results, { all: Boolean(staffRules) }) : [];
+  const extraPremises = staffRules
+    ? [
+        ...(ins.insRoute === 'salon'
+          ? staffRules.extraSalons.map(address => ({ role: 'Additional salon', address }))
+          : []),
+        ...(staffRules.equipmentAddress ? [{ role: 'Equipment location', address: staffRules.equipmentAddress }] : []),
+      ]
+    : [];
+  const staffRecords =
+    staffConstruction || staffRules
+      ? {
+          reasonField: staffRules ? staffRules.fields.reasonField : staffConstruction.reasonField,
+          reasons: staffReasons,
+          ...(staffConstruction ? { construction: staffConstruction, fields: staffConstruction.fields } : {}),
+          ...(staffRules
+            ? {
+                approval: staffRules.extraStaffApproval
+                  ? {
+                      confirmedField: staffRules.fields.approvalConfirmedField,
+                      referenceField: staffRules.fields.approvalReferenceField,
+                      reference: staffRules.approvalReference,
+                    }
+                  : null,
+                roleField: staffRules.fields.premisesRoleField,
+                extraPremises,
+              }
+            : {}),
+        }
+      : null;
+  const staffView =
+    staffConstruction || staffRules
+      ? {
+          ...(staffConstruction
+            ? {
+                construction: {
+                  result: staffConstruction.result,
+                  reason: staffConstruction.reason,
+                  nonStandard: staffConstruction.nonStandard,
+                  parts: staffConstruction.parts,
+                },
+              }
+            : {}),
+          referral: { reasons: staffReasons, blocksPayment: staffReasons.length > 0 },
+          ...(staffRules ? { extraPremises: extraPremises.map(p => p.role) } : {}),
+        }
+      : null;
   /** @type {{ name: string, unitPence?: number, priceItem?: string, quantity: number, sku: string }[]} */
   const inline = quote.rows.map(r => ({
     name: 'Insurance - ' + r.label,
@@ -479,7 +509,13 @@ async function insuranceLines({
     blocked,
     hasIncomplete: merged.results.some(r => r.status === 'INCOMPLETE'),
     quote,
-    fingerprint: JSON.stringify([country, ins, start, staffMode?.construction?.result || '']),
+    fingerprint: JSON.stringify([
+      country,
+      ins,
+      start,
+      staffConstruction?.result || '',
+      staffRules ? staffRules.fingerprint : '',
+    ]),
     staff: staffView,
     beforePay: (create, extra = {}) =>
       insurance.createRecords(create, {

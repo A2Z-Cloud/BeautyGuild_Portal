@@ -74,6 +74,7 @@ function registerCheckoutRoutes(
     staffPaymentLinksEnabled = false,
     staffPaymentReturn = null,
     staffConstruction = null,
+    staffRules = null,
     staffReferralBlock = null,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
@@ -472,6 +473,59 @@ function registerCheckoutRoutes(
       reasonField: staffConstruction.reasonField,
     };
   }
+  // The staff-mode answers, cleaned (insurance.js clean drops anything it does not know), and what a payment needs but a quote can do without:
+  //  - up to 10 named people; the 5th onward need `insExtraStaffApproval` (the agent's confirmation that management and Hiscox agreed) and
+  //    record `insApprovalReference`;
+  //  - an address for every additional salon (`insExtraSalons`) and for the second equipment address (`insEquipmentAddress`).
+  // The limits on cover are untouched (insurance.js still stops above them). Customers never reach this.
+  function resolveStaffRules(raw, quote) {
+    const ins = insuranceModule.clean(raw);
+    const submitted = Array.isArray(raw.insNamedPeople) ? raw.insNamedPeople.length : 0;
+    if (ins.insNamedPeopleCover && submitted > insuranceModule.MAX_PEOPLE)
+      throw new HttpError(
+        422,
+        'TOO_MANY_PEOPLE',
+        'No more than ' + insuranceModule.MAX_PEOPLE + ' named people can be added.',
+      );
+    const people = ins.insNamedPeopleCover ? ins.insNamedPeople.length : 0;
+    const extraStaffApproval =
+      people > 4 && (raw.insExtraStaffApproval === true || raw.insExtraStaffApproval === 'yes');
+    if (people > 4 && !quote && !extraStaffApproval)
+      throw new HttpError(
+        422,
+        'EXTRA_STAFF_APPROVAL_REQUIRED',
+        'Please ensure you have had approval from management and Hiscox before adding another employee or subcontractor to this policy.',
+      );
+    const addressOk = a => Boolean(a.l1 && a.postcode);
+    const salons = ins.insRoute === 'salon' ? ins.insSalonCount : 0;
+    const extraSalons =
+      salons > 1 && salons <= 3 && Array.isArray(raw.insExtraSalons)
+        ? raw.insExtraSalons.slice(0, salons - 1).map(insuranceModule.cleanAddress)
+        : [];
+    if (salons > 1 && salons <= 3 && !quote && extraSalons.filter(addressOk).length < salons - 1)
+      throw new HttpError(422, 'SALON_ADDRESS_REQUIRED', 'Please enter the address of every additional salon.');
+    const equipmentAsked = ins.insRoute !== 'salon' && ins.insEquipmentTier > 0 && ins.insMultipleAddresses === 'yes';
+    const equipmentAddress = equipmentAsked ? insuranceModule.cleanAddress(raw.insEquipmentAddress) : null;
+    if (equipmentAsked && !quote && !addressOk(equipmentAddress))
+      throw new HttpError(
+        422,
+        'EQUIPMENT_ADDRESS_REQUIRED',
+        'Please enter the second address where the equipment is kept.',
+      );
+    return {
+      fields: staffRules,
+      extraStaffApproval,
+      approvalReference: extraStaffApproval
+        ? String(raw.insApprovalReference || '')
+            .trim()
+            .slice(0, 100)
+        : '',
+      extraSalons: extraSalons.filter(a => a.l1 || a.postcode),
+      equipmentAddress:
+        equipmentAddress && (equipmentAddress.l1 || equipmentAddress.postcode) ? equipmentAddress : null,
+      fingerprint: JSON.stringify([extraStaffApproval, extraSalons, equipmentAddress]),
+    };
+  }
   async function buildPriced(req, input, { guest = false, createContact = false, staff = null } = {}) {
     input = applyDecision(input);
     const service = SERVICES[input.service];
@@ -496,9 +550,12 @@ function registerCheckoutRoutes(
     // Staff routes only: the wall and roof materials the staff member chose, resolved against the CRM list (never from the browser's own outcome).
     if (staff && staffConstruction?.enabled && input.insurance)
       staff = { ...staff, construction: await resolveStaffConstruction(req, input.insurance) };
+    // Staff routes only: the staff-mode rules and the extra answers they take (extra people, salons, equipment address).
+    if (staff && staffRules?.enabled && input.insurance)
+      staff = { ...staff, rules: resolveStaffRules(input.insurance, Boolean(input.quote)) };
     const prepared = await service.prepare({
       req,
-      staffMode: staff ? { construction: staff.construction || null } : null,
+      staffMode: staff ? { construction: staff.construction || null, rules: staff.rules || null } : null,
       crm,
       contact,
       input,
