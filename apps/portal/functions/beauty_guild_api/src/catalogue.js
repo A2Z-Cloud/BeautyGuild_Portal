@@ -454,6 +454,7 @@ async function insuranceLines({
   return {
     inline,
     blocked,
+    hasIncomplete: merged.results.some(r => r.status === 'INCOMPLETE'),
     quote,
     fingerprint: JSON.stringify([country, ins, start]),
     beforePay: (create, extra = {}) =>
@@ -596,6 +597,7 @@ SERVICES.insurance = {
       lines: [],
       inline: ins.inline,
       blocked: ins.blocked,
+      hasIncomplete: ins.hasIncomplete,
       beforePay: ins.beforePay,
       refer: ins.refer,
       fingerprint: ins.fingerprint,
@@ -750,6 +752,7 @@ SERVICES.membership = {
       expiry,
       inline: ins?.inline || [],
       blocked: ins?.blocked || null,
+      hasIncomplete: ins?.hasIncomplete || false,
       beforePay: ins?.beforePay,
       refer: ins?.refer,
       fingerprint: ins?.fingerprint,
