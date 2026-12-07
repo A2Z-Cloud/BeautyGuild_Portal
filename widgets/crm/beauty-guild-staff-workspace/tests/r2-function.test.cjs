@@ -49,6 +49,24 @@ test('the old actions are unchanged and nothing is open: an unknown action is re
  for(const line of ['user_response = zoho.crm.invokeConnector("crm.getusers",Map());','body_hash = zoho.encryption.sha256(body,"hex");','signature = zoho.encryption.hmacsha256(secret,to_sign,"hex");','to_sign = method + nl + route + nl + body_hash + nl + time + nl + nonce + nl + user_id;'])assert.ok(deluge.includes(line),line);
 });
 
+test('an unreachable portal is reported, not thrown, and every call has its own nonce',()=>{
+ // The time call and the final request are each inside try and catch, and a null answer is handled.
+ const timeBlock=deluge.slice(deluge.indexOf('time_response = Map();'),deluge.indexOf('time = time_response.get("serverTime")'));
+ assert.match(timeBlock,/try\n\{[\s\S]*\/staff\/time[\s\S]*\}\ncatch \(e\)/);
+ assert.match(timeBlock,/time_response == null \|\| time_response\.get\("serverTime"\) == null/);
+ assert.ok(deluge.indexOf('time = time_response.get("serverTime").toLong()')>deluge.indexOf('time_response.get("serverTime") == null'),'the null check comes before toLong');
+ const last=deluge.slice(deluge.indexOf('\nresponse = Map();'));
+ assert.match(last,/try\n\{[\s\S]*type :GET[\s\S]*type :DELETE[\s\S]*type :PUT[\s\S]*type :POST[\s\S]*\}\ncatch \(e\)/);
+ assert.match(last,/if\(response == null\)/);
+ assert.equal((deluge.match(/"STAFF_API_UNREACHABLE"/g)||[]).length,4);
+ // The nonce seed carries the action and the final route, after the route is built.
+ const seed=deluge.match(/nonce_seed = (.*);/)[1];
+ assert.match(seed,/\+ action \+ ":" \+ route/);
+ assert.ok(deluge.indexOf('nonce_seed =')>deluge.indexOf('route = route + query;'),'built after the query is added to the route');
+ // A portal answer is passed on untouched.
+ assert.match(last,/return response;\n\}\n?$/);
+});
+
 test('path ids and query values are checked in the function by type, optional fields may be missing, nothing else gets through',()=>{
  for(const t of ['id','rid','kind','path','session','ref','text'])assert.match(deluge,new RegExp('t == "'+t+'"'),t);
  assert.match(deluge,/v\.matches\("\[0-9\]\{10,25\}"\) \|\| v == "current"/);
