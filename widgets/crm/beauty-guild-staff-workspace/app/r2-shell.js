@@ -65,7 +65,7 @@
     const emit = () => listeners.forEach(fn => fn());
     const save = () => {
       try {
-        s.storage.setItem(STORE_KEY, JSON.stringify({ activeKey, tabs: tabs.map(({ key, entity, id, label, contactId }) => ({ key, entity, id, label, contactId })) }));
+        s.storage.setItem(STORE_KEY, JSON.stringify({ activeKey, savedAt: now(), tabs: tabs.map(({ key, entity, id, label, contactId }) => ({ key, entity, id, label, contactId })) }));
       } catch (_) {
         /* storage full or blocked: the tabs still work for this session */
       }
@@ -164,6 +164,31 @@
         if (a && !visible.includes(a)) visible = [...visible.slice(0, maxVisible - 1), a];
         return { visible, overflow: tabs.filter(t => !visible.includes(t)) };
       },
+      // The list as it stands, for the server copy.
+      exportState: () => ({ activeKey, tabs: tabs.map(({ key, entity, id, label, contactId }) => ({ key, entity, id, label, contactId })) }),
+      // When the browser copy was last saved (0 if never), to compare with the server copy.
+      localSavedAt() {
+        try {
+          const raw = JSON.parse(s.storage.getItem(STORE_KEY) || 'null');
+          return raw && Number.isFinite(raw.savedAt) ? raw.savedAt : 0;
+        } catch (_) {
+          return 0;
+        }
+      },
+      // Take a list from the server: the same validation as a restore from storage.
+      importList(list, active) {
+        tabs = [];
+        for (const t of (Array.isArray(list) ? list : []).slice(0, cap)) {
+          if (!/^[A-Za-z_]{2,40}$/.test(text(t.entity)) || !/^\d{8,30}$/.test(text(t.id))) continue;
+          const key = keyOf(t.entity, t.id);
+          if (find(key)) continue;
+          tabs.push({ key, entity: t.entity, id: text(t.id), label: text(t.label) || t.entity, contactId: text(t.contactId), colour: colourFor(t.contactId || t.id), dirty: false, referred: false, referredRecord: false, stale: false, openedAt: now(), lastFocused: now() });
+        }
+        activeKey = find(active) ? active : tabs.length ? tabs[0].key : null;
+        save();
+        emit();
+        return tabs.slice();
+      },
       // Restore from the stored list. Each entry is validated; a record that no longer opens is dropped by the caller.
       restore() {
         let raw = null;
@@ -183,6 +208,56 @@
         activeKey = find(raw.activeKey) ? raw.activeKey : tabs.length ? tabs[0].key : null;
         emit();
         return tabs.slice();
+      },
+    };
+    return api;
+  }
+
+  /* ---- server copy of the tab list (portal /staff/tabs, actions tabs_load and tabs_save) ---- */
+  // Which copy to use after a reload: the one saved last. An empty copy never wins over one with tabs.
+  function chooseRestore(local, server) {
+    const l = (local && local.tabs) || [];
+    const sv = (server && server.tabs) || [];
+    if (!sv.length) return { source: 'local' };
+    if (!l.length) return { source: 'server' };
+    return (server.savedAt || 0) > (local.savedAt || 0) ? { source: 'server' } : { source: 'local' };
+  }
+  // Saves the list a moment after the last change (so a burst of clicks is one save). A refusal that says the feature is off stops it for the session;
+  // any other failure is ignored and tried again on the next change. Timers are injected so the tests need no clock.
+  function createServerSync({ call, delayMs = 1500, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    let timer = null;
+    let off = false;
+    let pending = null;
+    const api = {
+      get off() {
+        return off;
+      },
+      async load() {
+        try {
+          return await call('tabs_load', {});
+        } catch (e) {
+          if (/not available|NOT_AVAILABLE|unknown action/i.test(String((e && (e.code || e.message)) || ''))) off = true;
+          return null;
+        }
+      },
+      schedule(state) {
+        if (off) return;
+        pending = state;
+        if (timer) clearTimer(timer);
+        timer = setTimer(() => api.flush(), delayMs);
+      },
+      async flush() {
+        timer = null;
+        if (off || !pending) return false;
+        const body = pending;
+        pending = null;
+        try {
+          await call('tabs_save', body);
+          return true;
+        } catch (e) {
+          if (/not available|NOT_AVAILABLE|unknown action/i.test(String((e && (e.code || e.message)) || ''))) off = true;
+          return false;
+        }
       },
     };
     return api;
@@ -277,6 +352,9 @@
       strip.hidden = false;
     };
     model.onChange(paint);
+    // The server copy: only inside the CRM (where the staff API exists). If the feature is off or the call fails the browser copy is all there is.
+    const sync = window.BGStaffApi ? createServerSync({ call: (a, b) => window.BGStaffApi.call(a, b) }) : null;
+    if (sync) model.onChange(() => sync.schedule(model.exportState()));
     const opened = () => {
       const st = host.state;
       const f = st.focus;
@@ -311,6 +389,15 @@
     const restored = model.restore();
     paint();
     if (restored.length) toast('Restored ' + restored.length + ' tab' + (restored.length === 1 ? '' : 's') + '.');
+    if (sync)
+      sync.load().then(server => {
+        if (!server) return;
+        const pick = chooseRestore({ tabs: model.all(), savedAt: model.localSavedAt() }, server);
+        if (pick.source === 'server') {
+          const got = model.importList(server.tabs, server.activeKey);
+          if (got.length) toast('Restored ' + got.length + ' tab' + (got.length === 1 ? '' : 's') + ' from your last session.');
+        }
+      });
     return { model, opened, paint, toast };
   }
 
@@ -353,5 +440,5 @@
     }
   }
 
-  return { journeyDirty, typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
+  return { chooseRestore, createServerSync, journeyDirty, typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
 });

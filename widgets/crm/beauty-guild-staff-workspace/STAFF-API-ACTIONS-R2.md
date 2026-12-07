@@ -102,3 +102,12 @@ Phase E uses `payment_link` for three more purchases, with the customer checkout
 | Additional venue | `service: "additional_venue"`, `recordId` (the accreditation), `centreId` (the unpaid venue) |
 
 `address_find` and `address_retrieve` (phase B) now have their portal routes: PR #237, `PORTAL_STAFF_ADDRESS_ENABLED`.
+
+## Phase F (open tabs kept on the server): 2 new actions
+
+Portal PR #239, `PORTAL_STAFF_TABS_ENABLED`. The tab list is kept per staff user (a Catalyst Cache entry, at most 48 hours from the last save). The widget saves it a moment after each change and reads it on load; if the feature is off (503 `NOT_AVAILABLE`) it stops asking for the session and the browser copy is all there is.
+
+| Action | Method | Route | Query or body |
+|---|---|---|---|
+| `tabs_load` | GET | `/staff/tabs` | none. Returns `{ tabs: [{ entity, id, label, contactId }], activeKey, savedAt }` |
+| `tabs_save` | POST | `/staff/tabs` | `{ tabs, activeKey }` (up to 10 tabs) |

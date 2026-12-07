@@ -32,6 +32,8 @@
     register_republish: { method: 'POST', route: '/staff/register/republish' },
     register_enhanced: { method: 'POST', route: '/staff/register/enhanced' },
     register_retry_sync: { method: 'POST', route: '/staff/register/retry-sync' },
+    tabs_load: { method: 'GET', route: '/staff/tabs', query: [] },
+    tabs_save: { method: 'POST', route: '/staff/tabs' },
     staff_vouchers: { method: 'GET', route: '/staff/vouchers', query: ['contactId'] },
     staff_accreditation: { method: 'GET', route: '/staff/accreditation', query: ['contactId'] },
     school_list: { method: 'GET', route: '/staff/management/schools', query: ['contactId'] },
