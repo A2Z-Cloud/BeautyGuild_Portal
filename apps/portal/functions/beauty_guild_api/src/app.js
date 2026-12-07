@@ -261,6 +261,7 @@ function createApp({
     insuranceChangesPaymentEnabled: config.insuranceChangesPaymentEnabled,
     revisionNamePrefix: config.revisionNamePrefix,
     staffPaymentLinksEnabled: config.staffPaymentLinksEnabled,
+    staffConstruction: config.staffConstruction,
     staffReferralBlock: config.staffReferralBlock,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,
