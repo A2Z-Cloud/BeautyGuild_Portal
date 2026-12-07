@@ -231,7 +231,7 @@ test('journeys use the page dialog (browser confirm is blocked in the CRM frame)
   const clickAction=js.slice(js.indexOf('async function clickAction'),js.indexOf('async function clickAction')+60000);
   const journeyPart=clickAction.slice(clickAction.indexOf("action==='journey-save'"),clickAction.indexOf("action==='journey-exit'"));
   assert.doesNotMatch(journeyPart,/window\.confirm\(/);
-  assert.match(journeyPart,/title:'Create a payment link\?'/);
+  assert.match(journeyPart,/confirmDialog\(R\.RECORDING\.before\)/);
   assert.match(js,/data-action="new-customer"/);
   assert.match(js,/function createContactRecord/);
   assert.match(js,/A customer with this email already exists\./);
@@ -239,7 +239,7 @@ test('journeys use the page dialog (browser confirm is blocked in the CRM frame)
   assert.match(j,/import \{LEGAL,policyDocuments\} from '\.\/portal-defs\/legal\.js'/);
   assert.match(j,/documentsPanel\(j\)\+'<\/aside>'/);
   const legal=fs.readFileSync(path.join(app,'portal-defs/legal.js'),'utf8');
-  for(const u of ['Terms-Of-Business','Legal/Privacy','Treatments-We-Cover','Code-Of-Ethics'])assert.ok(legal.includes(u),u);
+  for(const u of ['workdrive.zohopublic.eu/external/14804f48','Legal/Privacy','Treatments-We-Cover','Code-Of-Ethics'])assert.ok(legal.includes(u),u);
 });
 
 test('the stylesheet no longer hides New application or the journey buttons',()=>{

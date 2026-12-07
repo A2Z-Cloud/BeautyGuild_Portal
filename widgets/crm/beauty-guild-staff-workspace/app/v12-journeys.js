@@ -212,6 +212,9 @@ const countries=[
   'Zimbabwe',
   'Other',
 ];
+const R2=()=>window.BGR2Review;
+const branchOf=a=>R2()?R2().branchOf(a):String(a?.branch||'');
+const workingOf=a=>R2()?R2().workingList(a?.working):(a?.working?[a.working]:[]);
 const branches=[['beauty','Beauty Therapists'],['holistic','Holistic Therapists'],['nails','Nail Technicians'],['hair','Hairdressers & Barbers']];
 const choices=x=>x.map(([value,label])=>({value,label}));
 const field=(name,label,type='text',required=false,more={})=>({name,label,type,required,...more});
@@ -224,22 +227,21 @@ const membershipBase=[
  {id:'about',title:'About you',description:'Country and customer requirements determine the membership. Staff cannot choose the membership level.',fields:[
   field('country','Where are you based?','select',true,{options:choices(countries.map(c=>[c,c]))}),
   byName('insuranceRequired','Do you require insurance?',[['yes','Yes'],['no','No']],{when:a=>isUk(a.country)}),
-  field('branch','Primary Guild branch','radio',true,{options:choices(branches)})]},
- {id:'working',title:'How you work',description:'Choose one way of working. The portal will determine whether Salon or Non-Salon cover applies.',when:a=>requestedInsurance(a),fields:[
-  field('working','How do you work?','radio',true,{options:workingOptions})]},
+  field('interests','What are you interested in?','multi',true,{options:[{value:'hair',label:'Hair'},{value:'beauty',label:'Beauty'},{value:'nails',label:'Nails'},{value:'holistic',label:'Holistic'}]}),
+  field('start','Start date','date',true,{limit:'start',caption:'This can only be amended with management approval',defaultToday:true})]},
+ {id:'working',title:'How you work',description:'Choose every way the customer works. The portal will determine whether Salon or Non-Salon cover applies.',when:a=>requestedInsurance(a),fields:[
+  field('working','How do you work?','multi',true,{options:workingOptions})]},
  {id:'details',title:'Membership details',description:'Review the member and correspondence details.',fields:[
-  byName('purchaseType','Application type',[['new','New member'],['renewal','Renewal'],['upgrade','Upgrade']]),
-  byName('billing','Payment frequency',[['annual','Annually'],['monthly','Monthly']],{when:a=>isUk(a.country)}),
-  field('start','Start date','date',true,{limit:'start'}),
   field('firstName','First name','text',true),field('lastName','Surname','text',true),field('email','Email address','email',true),
-  field('tradingName','Trading name','text',true),field('mobile','Mobile','tel',false),
+  field('tradingName','Trading name','text',true),field('mobile','Mobile','tel',true),
+  field('addressFind','Find the address','addresslookup',false),
   field('address1','Address line 1','text',true),field('address2','Address line 2'),
   field('town','Town or city','text',true),field('county','County'),field('postcode','Postcode','text',true)]},
  {id:'extras',title:'Additional branches and add-ons',description:'Membership extras and branches use the existing server pricing.',fields:[
   field('branches','Additional branches','multi',false,{options:choices(branches),excludePrimary:true}),
   ...['bundle','certificate','badge','sticker'].map(x=>field('addon_'+x,({bundle:'Membership bundle',certificate:'Certificate',badge:'Badge',sticker:'Window sticker'})[x],'number',false,{min:0,max:10}))]},
- {id:'terms',title:'Membership declarations',description:'The customer must personally confirm the Guild terms and Code of Ethics before payment.',fields:[
-  field('accepted','Customer confirmed the Guild Terms of Business, Privacy Policy and Code of Ethics','checkbox',true)]}
+ {id:'terms',title:'Membership declarations',description:'Ask the customer this question and tick it only when they agree.',fields:[
+  field('accepted','Do you agree to our Terms of Business, Privacy Policy and Guild Code of Ethics which can all be found on our website at beautyguild.com?','checkbox',true,{links:{'Terms of Business':LEGAL.terms.href,'Privacy Policy':LEGAL.privacy.href,'Guild Code of Ethics':LEGAL.ethics.href}})]}
 ];
 const INSURANCE_GROUPS={
  business:['people','standardTreatments','treatments','teaching','property'],
@@ -248,7 +250,7 @@ const INSURANCE_GROUPS={
 };
 function insuranceGroup(key,a){
  const included=new Set(INSURANCE_GROUPS[key]);
- return INSURANCE_STEPS.filter(step=>included.has(step.id)&&(!step.when||step.when({...a,insWorking:a.working?[a.working]:[]}))).map(step=>({
+ return INSURANCE_STEPS.filter(step=>included.has(step.id)&&(!step.when||step.when({...a,insWorking:workingOf(a)}))).map(step=>({
   ...step,fields:(step.fields||[]).filter(f=>f.name!=='insWorking')
  }));
 }
@@ -326,7 +328,7 @@ function fieldHtml(f,v,errors){
  if(!show(f,v))return '';
  const name=f.name,raw=v[name],fid='v12-'+name,required=typeof f.required==='function'?f.required(v):f.required;
  const label=linkedLabel(f)+(required?' *':'');const err=errors?.[name]?'<span class="v12-form-error" role="alert">'+esc(errors[name])+'</span>':'';
- const options=(f.options||[]).map(opt).filter(o=>!f.optionWhen?.[o.value]||f.optionWhen[o.value](v)).filter(o=>!f.excludePrimary||o.value!==v.branch);
+ const options=(f.options||[]).map(opt).filter(o=>!f.optionWhen?.[o.value]||f.optionWhen[o.value](v)).filter(o=>!f.excludePrimary||o.value!==branchOf(v));
  const base=' data-v12-field="'+esc(name)+'" ';
  let control='';
  if(['checkbox','radio','multi'].includes(f.type)){
@@ -358,6 +360,12 @@ function fieldHtml(f,v,errors){
      const selected=Array.isArray(raw)?raw:[];
      control='<div class="v12-choice-grid">'+courseSource.items.map(c=>'<label class="v12-choice"><input type="checkbox" '+base+' value="'+esc(c.id)+'" '+(selected.includes(c.id)?'checked':'')+'><span><strong>'+esc(c.name)+'</strong>'+(c.category?'<small> · '+esc(c.category)+'</small>':'')+'</span></label>').join('')+'</div>';
    }
+}else if(f.type==='addresslookup'){
+   const ad=window.__bgAddr||{};
+   control='<div class="r2-addr"><div class="r2-addr-row"><input id="'+fid+'" type="text" data-v12-addr-text value="'+esc(ad.text||'')+'" placeholder="Start typing a postcode or street" autocomplete="off" /><button type="button" class="button secondary" data-v12-addr="find" '+(ad.busy?'disabled':'')+'>Find address</button></div>'+
+     (ad.busy?'<p class="v12-muted" role="status"><span class="r2-spin" aria-hidden="true"></span> Searching…</p>':'')+
+     (ad.error?'<p class="v12-warning" role="alert">'+esc(ad.error)+'</p>':'')+
+     ((ad.items||[]).length?'<ul class="r2-addr-list">'+ad.items.map(i=>'<li><button type="button" class="r2-addr-item" data-v12-addr="pick" data-id="'+esc(i.Id)+'" data-type="'+esc(i.Type)+'"><strong>'+esc(i.Text)+'</strong><small>'+esc(i.Description||'')+'</small></button></li>').join('')+'</ul>':'')+'</div>';
  }else if(f.type==='select'){
    control='<select id="'+fid+'"'+base+'><option value="">Choose an option</option>'+options.map(o=>'<option value="'+esc(o.value)+'" '+(String(raw||'')===String(o.value)?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select>';
  }else if(f.type==='textarea'){
@@ -369,7 +377,7 @@ function fieldHtml(f,v,errors){
    control='<input id="'+fid+'" type="'+type+'"'+base+attr+' value="'+esc(raw??'')+'" />';
  }
  const triggered=(f.stopOn!==undefined&&raw===f.stopOn)||(f.stopAbove!==undefined&&Number(raw)>f.stopAbove);const info=introText(f.info)+introText(f.note)+(raw==='yes'?introText(f.yesNote):'')+(f.hint?'<p class="v12-muted">'+esc(f.hint)+'</p>':'')+(f.noMessage&&raw==='no'?'<p class="v12-warning">'+esc(f.noMessage)+'</p>':'')+(triggered?'<p class="v12-warning">'+esc(f.stopMessage||'Please contact the Guild before proceeding.')+'</p>':'');
- return '<div class="v12-form-field '+(errors?.[name]?'invalid':'')+'">'+(f.type==='checkbox'?'':'<label for="'+fid+'">'+label+'</label>')+control+info+err+'</div>';
+ return '<div class="v12-form-field '+(errors?.[name]?'invalid':'')+'">'+(f.type==='checkbox'?'':'<label for="'+fid+'">'+label+'</label>')+control+(f.caption?'<p class="v12-muted r2-caption">'+esc(f.caption)+'</p>':'')+info+err+'</div>';
 }
 function prefill(j){
  if(!j?.contact)return;
@@ -381,7 +389,9 @@ function prefill(j){
   county:c.Correspondence_County||c.Mailing_State,postcode:c.Correspondence_Postcode||c.Mailing_Zip,
   contactCountry:c.Correspondence_Country||c.Mailing_Country,country:c.Correspondence_Country||c.Mailing_Country};
  for(const [k,value]of Object.entries(src)){if(!nonblank(a[k])&&nonblank(value))a[k]=value;}
- if(j.kind==='membership'&&a.working)a.insWorking=[a.working];
+ if(j.kind==='membership'&&workingOf(a).length)a.insWorking=workingOf(a);
+ if(!nonblank(a.start))a.start=startLimits().min;
+ if(!nonblank(a.billing))a.billing='annual';
  j.answers=a;
 }
 
@@ -441,7 +451,7 @@ function documentsPanel(j){
   '<p class="staff-price-copy">Share before the customer buys: '+links+'.</p>'+
   (docs.length?'<p class="staff-price-copy">The customer receives these policy documents with their cover.</p>':'')+'</div>';
 }
-function pricingAside(j){
+function pricingAside(j,review){
  const a=j.answers||{},q=j.liveQuote?.quote;
  const fmt=v=>v===undefined||v===null?'—':pounds(v);
  const kind=j.kind==='membership'?'Membership':j.kind==='insurance'?'Insurance':'Accreditation';
@@ -454,9 +464,66 @@ function pricingAside(j){
  const message=q?'Quoted by the Portal. If you change the application, recalculate the quote.':'Prices come from the Portal. Finish the questions, then calculate a quote before sharing an amount.';
  return '<aside class="staff-price-rail" aria-label="Application price summary"><div class="staff-price-head"><h3>Price summary</h3><span class="staff-price-status">'+(q?(q.payable?'Verified quote':'Review required'):'Quote needed')+'</span></div>'+
  '<p class="staff-price-customer">'+esc(kind)+(j.contact?' · '+esc([j.contact.First_Name,j.contact.Last_Name].filter(Boolean).join(' ')||j.contact.Full_Name||'Selected customer'):'')+'</p>'+
- (q?lines:selections)+extra+
+ (review?'':(q?lines:selections))+(review?'':extra)+
  '<div style="padding-top:13px"><span class="staff-price-copy">'+(q?'Quoted amount':'Pay today')+'</span><div class="staff-price-total">'+(q?fmt(q.totalPence):'—')+'</div>'+
  '<p class="staff-price-copy">'+message+'</p></div>'+documentsPanel(j)+'</aside>';
+}
+
+// ---- W5: the review, quote and payment page ----
+function fingerprintOf(j){try{return JSON.stringify(apiRequest(j));}catch(_){return '';}}
+function quoteBlock(j){
+ const q=j.liveQuote?.quote;if(!q)return '<p class="v12-muted">No quote yet. Press <strong>Calculate quote</strong> in the bar below.</p>';
+ const R=window.BGR2Review;
+ const lines=Array.isArray(q.lines)?q.lines:[];
+ const decision=q.decision;
+ return '<section class="r2-quote" aria-label="Quote">'+
+  (decision?.level?'<p class="r2-quote-type"><strong>Membership: '+esc(String(decision.level).replaceAll('_',' '))+'</strong>'+(decision.message?' · '+esc(decision.message):'')+'</p>':'')+
+  (q.blocked?'<p class="v12-warning">'+esc(q.blocked.riskMessage||q.blocked.message||(q.blocked.reasons||[]).join(' ')||'Referral or assessment required before payment.')+'</p>':'')+
+  '<div class="r2-quote-lines" role="table">'+lines.map(l=>{const v=R.lineView(l);return '<div class="r2-quote-line" role="row"><span>'+esc(v.name)+'</span><span class="r2-qty">'+esc(v.qty)+'</span><strong>'+esc(v.total)+'</strong></div>';}).join('')+'</div>'+
+  '<p class="r2-quote-total"><span>Quoted total</span><strong>'+esc(pounds(q.totalPence))+'</strong></p>'+
+  (q.plan?'<p class="v12-muted">First payment '+esc(pounds(q.plan.firstPaymentPence))+'; then '+esc(pounds(q.plan.laterPaymentPence))+' a month; year-one total '+esc(pounds(q.plan.yearOneTotalPence))+'.</p>':'')+
+  (q.discounts?.length?'<p class="v12-muted">Discounts: '+q.discounts.map(d=>esc(d.label||d.name||'Applied discount')).join(', ')+'</p>':'')+
+  (q.codeResult?.message?'<p class="v12-warning">'+esc(q.codeResult.message)+'</p>':'')+'</section>';
+}
+function billingToggle(j){
+ if(j.kind!=='membership'||!isUk(j.answers.country))return '';
+ const cur=j.answers.billing==='monthly'?'monthly':'annual';
+ return '<div class="r2-billing"><span>Payment</span><div class="r2-seg" role="group" aria-label="Payment frequency">'+[['annual','Annual'],['monthly','Monthly']].map(([k,l])=>'<button type="button" class="'+(cur===k?'is-on':'')+'" aria-pressed="'+(cur===k)+'" data-v12-bill="'+k+'">'+l+'</button>').join('')+'</div></div>';
+}
+function paymentBlock(j,fp){
+ const R=window.BGR2Review;const q=j.liveQuote?.quote;
+ if(j.kind==='accreditation'&&!j.accreditationSubmitted)return '';
+ const lock=R.linkLock(j,fp);
+ const who=[j.contact?.First_Name,j.contact?.Last_Name].filter(Boolean).join(' ')||j.contact?.Full_Name||'this customer';
+ return '<div class="v12-payment-panel r2-pay"><h4>Payment link</h4><p class="r2-for">For <strong>'+esc(who)+'</strong>'+(q?' · '+esc(pounds(q.totalPence)):'')+'</p>'+
+  '<p class="v12-muted">The customer pays on a secure page. Their payment status updates here by itself once they pay.</p>'+
+  '<button class="button r2-link-btn'+(lock.locked?' r2-link-locked':'')+(j.lockShake?' is-shaking':'')+'" type="button" data-action="journey-payment" '+(lock.locked?'aria-disabled="true" aria-describedby="r2-lock-reason"':'')+(j.paymentBusy?' disabled':'')+'>'+(lock.locked?'<span aria-hidden="true">&#128274;</span> ':'')+'Create payment link</button>'+
+  (lock.locked?'<p id="r2-lock-reason" class="r2-lock-reason" role="status">'+esc(lock.reason)+'</p>':'')+
+  (j.paymentError&&!lock.locked?'<p class="v12-warning" role="alert">'+esc(j.paymentError)+'</p>':'')+
+  (j.paymentAlreadyPaid?'<p>This has already been paid. Refresh the CRM record to see the latest payment status.</p>':'')+
+  (j.paymentLink?'<p class="r2-link-actions"><button type="button" class="button secondary" data-action="journey-copy-payment">Copy payment link</button> <button type="button" class="button secondary" data-action="journey-open-payment">Open payment page</button></p>'+
+    '<p class="r2-waiting" role="status">'+(j.paid?'<strong>Paid.</strong> Thank you.':'<span class="r2-spin" aria-hidden="true"></span> Waiting for the customer to pay'+(j.payPollError?' (could not check just now, still trying)':'')+'…')+'</p>':'')+'</div>';
+}
+function reviewHtml(j,steps){
+ const R=window.BGR2Review;const fp=fingerprintOf(j);
+ const st=R.quoteState(j,fp);
+ if(j.kind==='accreditation'){
+  return '<h3>Review</h3><p>Check this information with the customer. The Portal decides eligibility and prices. Answers entered by staff are not the customer’s own declarations.</p>'+
+   '<div class="v12-quote-actions">'+(j.accreditationSubmitted?'':'<ol class="v12-quote-steps"><li class="'+(j.remote?.id?'done':'')+'">Save the application to CRM with <strong>Save to CRM</strong>.</li><li>Submit the saved Accreditation application.</li><li>Then calculate the quote.</li></ol>'+(j.remote?.id?'<p><button class="button secondary" type="button" data-action="journey-accreditation-submit">Submit saved Accreditation application</button></p>':'<p class="v12-muted">The Submit button appears here once the application is saved to CRM.</p>'))+'</div>'+
+   sectionsHtml(j,steps)+(j.quotePending?'<p class="v12-muted">Requesting current pricing…</p>':'')+(j.quoteError?'<p class="v12-warning" role="alert">'+esc(j.quoteError)+'</p>':'')+quoteBlock(j)+paymentBlock(j,fp)+nextLinks(j);
+ }
+ return '<h3>Review and quote</h3><p class="v12-muted">Check each section with the customer. Use Edit to change an answer; the quote then needs recalculating. Answers entered by staff are not the customer’s own declarations.</p>'+
+  '<p class="r2-state r2-state--'+st.tone+'" role="status" aria-live="polite"><span class="r2-state-dot" aria-hidden="true"></span>'+esc(st.label)+'</p>'+
+  sectionsHtml(j,steps)+billingToggle(j)+
+  (j.quotePending?'<p class="v12-muted" role="status"><span class="r2-spin" aria-hidden="true"></span> Calculating the quote…</p>':'')+
+  (j.quoteError?'<p class="v12-warning" role="alert">'+esc(j.quoteError)+'</p>':'')+
+  quoteBlock(j)+paymentBlock(j,fp)+
+  '<p><button type="button" class="button secondary" data-action="journey-refresh-payment" '+(j.paymentStatusBusy?'disabled':'')+'>Refresh CRM payment status</button></p>'+nextLinks(j)+
+  (j.paymentCrm?'<dl class="v12-review">'+[['Payment status',j.paymentCrm.Payment_Status],['Application status',j.paymentCrm.Application_Status||j.paymentCrm.Application_Stage],['Policy status',j.paymentCrm.Policy_Status],['CRM stage',j.paymentCrm.Stage],['Checked at',j.paymentCrm.checkedAt]].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v??'Not recorded')+'</dd></div>').join('')+'</dl>':'');
+}
+function sectionsHtml(j,steps){
+ const R=window.BGR2Review;
+ return '<div class="r2-sections">'+R.reviewSections(steps,j.answers,show).map(s=>'<section class="r2-sec"><header><h4>'+esc(s.title)+'</h4><button type="button" class="r2-edit" data-action="journey-jump" data-step="'+s.step+'" aria-label="Edit '+esc(s.title)+'">Edit</button></header><dl>'+s.rows.map(r=>'<div><dt>'+esc(r.label)+'</dt><dd>'+esc(r.value)+'</dd></div>').join('')+'</dl></section>').join('')+'</div>';
 }
 function render(j){
  if(!j?.kind||j.step<0)return '';
@@ -467,17 +534,7 @@ function render(j){
  const ctx='<div class="v12-customer-context"><strong>'+esc([j.contact?.First_Name,j.contact?.Last_Name].filter(Boolean).join(' ')||j.contact?.Full_Name||'Selected CRM Contact')+'</strong><span>'+esc(j.contact?.Email||'No email recorded')+'</span><span>CRM Contact ID: '+esc(j.contact?.id||'')+'</span></div>';
  let body='';
  if(review){
-   const all=steps.flatMap(s=>s.fields||[]).filter(f=>show(f,j.answers)&&nonblank(j.answers[f.name]));
-   body='<h3>Application review and quotation</h3><p>Check this information with the customer. The Portal decides eligibility and prices. Answers entered by staff are not the customer’s own declarations.</p>'+
-     '<dl class="v12-review">'+all.map(f=>'<div><dt>'+esc(f.label)+'</dt><dd>'+esc(Array.isArray(j.answers[f.name])?j.answers[f.name].map(x=>typeof x==='object'?JSON.stringify(x):x).join(', '):j.answers[f.name])+'</dd></div>').join('')+'</dl>'+
-     '<div class="v12-quote-actions">'+(j.kind==='accreditation'&&!j.accreditationSubmitted?'<ol class="v12-quote-steps"><li class="'+(j.remote?.id?'done':'')+'">Save the application to CRM with <strong>Save to CRM</strong>.</li><li>Submit the saved Accreditation application.</li><li>Then calculate the live quotation.</li></ol>'+(j.remote?.id?'<p><button class="button secondary" type="button" data-action="journey-accreditation-submit">Submit saved Accreditation application</button></p>':'<p class="v12-muted">The Submit button appears here once the application is saved to CRM.</p>'):'')+'<button type="button" class="button primary" data-action="journey-quote" '+(j.quotePending||j.kind==='accreditation'&&!j.accreditationSubmitted?'disabled title="Save and submit the Accreditation application first"':'')+'>Calculate live quotation</button></div>'+
-     (j.quotePending?'<p class="v12-muted">Requesting current pricing and assessment…</p>':'')+
-     (j.quoteError?'<p class="v12-warning" role="alert">'+esc(j.quoteError)+'</p>':'')+
-     (j.liveQuote?quoteSummary(j.liveQuote):'')+
-     
-     (j.liveQuote?.quote?.payable&&!j.liveQuote?.quote?.alreadyPaid&&!j.discountedQuote?'<div class="v12-payment-panel"><h4>Secure customer payment</h4><label class="v12-choice"><input type="checkbox" id="staff-customer-accepted" '+(j.customerAccepted?'checked':'')+' /><span>I confirm that the customer explicitly agreed to the Code of Ethics and Terms of Business.</span></label><p class="v12-muted">The customer pays on a secure payment page. The payment status in CRM updates once payment is received.</p><button class="button primary" type="button" data-action="journey-payment" '+(j.paymentBusy?'disabled':'')+'>Create payment link</button>'+(j.paymentError?'<p class="v12-warning">'+esc(j.paymentError)+'</p>':'')+(j.paymentAlreadyPaid?'<p>This has already been paid. Refresh the CRM record to see the latest payment status.</p>':'')+(j.paymentLink?'<p><button type="button" class="button secondary" data-action="journey-copy-payment">Copy payment link</button> <button type="button" class="button secondary" data-action="journey-open-payment">Open payment page</button></p>':'')+
- '<p><button type="button" class="button secondary" data-action="journey-refresh-payment" '+(j.paymentStatusBusy?'disabled':'')+'>Refresh CRM payment status</button></p>'+nextLinks(j)+
- (j.paymentCrm?'<dl class="v12-review">'+[['Payment status',j.paymentCrm.Payment_Status],['Application status',j.paymentCrm.Application_Status||j.paymentCrm.Application_Stage],['Policy status',j.paymentCrm.Policy_Status],['CRM stage',j.paymentCrm.Stage],['Checked at',j.paymentCrm.checkedAt]].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v??'Not recorded')+'</dd></div>').join('')+'</dl>':'')+'</div>':(j.discountedQuote?'<p class="v12-warning">This quotation includes a voucher or waiver. Staff payment links cannot redeem discounts yet. Remove discounts and requote before payment.</p>':'<p class="v12-muted">Obtain a successful quotation before initiating payment.</p>'));
+   body=reviewHtml(j,steps);
  }else{
    const errors=j.v12Errors||{};
    const intro=typeof step.intro==='function'?step.intro(j.answers):step.intro;
@@ -490,20 +547,20 @@ function render(j){
    '<p class="v12-muted">Take this application with the customer. It is saved to CRM as a draft, and the customer can continue it in the Portal.</p>' +
   ctx+crumb+
   (j.kind==='membership'&&j.step>=0&&Array.isArray(j.membershipChoices)&&j.membershipChoices.length?'<section class="v12-journey-tools"><strong>Existing membership</strong><p class="v12-muted">If this customer already has a membership, choose it to see what can be renewed or upgraded.</p>'+membershipPicker(j)+(j.optionsError?'<p role="alert" class="v12-warning">'+esc(j.optionsError)+'</p>':'')+(j.membershipOptions?'<div class="v12-quote-output">'+readable(j.membershipOptions)+'</div>':'')+'</section>':'')+
-  '<div class="staff-journey-grid"><div class="staff-journey-primary"><div class="v12-journey-body">'+body+'</div></div>'+pricingAside(j)+'</div>'+
+  '<div class="staff-journey-grid"><div class="staff-journey-primary"><div class="v12-journey-body">'+body+'</div></div>'+pricingAside(j,review)+'</div>'+
   (j.draftsMessage?'<p role="status" class="v12-muted">'+esc(j.draftsMessage)+'</p>':'')+(j.accreditationSubmitted?nextLinks(j):'')+
   (j.draftsError?'<p role="alert" class="v12-warning">'+esc(j.draftsError)+'</p>':'')+
   draftList(j)+
   (j.formError?'<div class="v12-form-error" role="alert">'+esc(j.formError)+'</div>':'')+
   (review&&j.kind==='membership'?(window.BGStaffAddons?.journeyPanel('membership')||''):'')+
   '<footer class="journey-footer"><button class="button secondary" type="button" data-action="journey-back">Back</button>'+
-   (!review?'<button class="button primary" type="button" data-action="journey-next">Continue</button>':'')+
+   (!review?'<button class="button primary" type="button" data-action="journey-next">Continue</button>':(j.kind!=='accreditation'||j.accreditationSubmitted?'<button class="button r2-btn-calc'+(window.BGR2Review&&window.BGR2Review.quoteState(j,fingerprintOf(j)).id==='out-of-date'?' is-stale':'')+'" type="button" data-action="journey-quote" '+(j.quotePending?'disabled':'')+'>'+(j.quotePending?'<span class="r2-spin" aria-hidden="true"></span> Calculating…':(j.liveQuote?'Recalculate quote':'Calculate quote'))+'</button>':'<button class="button r2-btn-calc" type="button" disabled title="Save and submit the Accreditation application first">Calculate quote</button>'))+
    '<button class="button secondary" type="button" data-action="journey-save" '+(j.draftsBusy?'disabled':'')+'>Save to CRM</button><button class="button secondary" type="button" data-action="journey-drafts">Resume draft</button>'+
    '<button class="linklike" type="button" data-action="journey-reset">Start again</button></footer></section>';
 }
 function invalidateQuote(j){
  if(!j)return;
- j.liveQuote=null;j.lastQuoteInputs=null;j.paymentLink='';j.paymentAlreadyPaid=false;j.customerAccepted=false;j.paymentError='';
+ j.liveQuote=null;j.lastQuoteInputs=null;j.paymentLink='';j.paid=false;j.payPollCancel=true;j.paymentAlreadyPaid=false;j.customerAccepted=false;j.paymentError='';
 }
 function setField(j,el){
  const k=el.dataset.v12Field;if(!k)return false;
@@ -515,9 +572,9 @@ function setField(j,el){
   j.answers[k]=el.checked?[...new Set([...a,el.value])]:a.filter(x=>x!==el.value);
  }else j.answers[k]=el.value;
  if(j.kind==='membership'){
-  if(k==='working')j.answers.insWorking=el.value?[el.value]:[];
-  if(k==='country'&&!isUk(el.value)){j.answers.insuranceRequired='';j.answers.working='';j.answers.insWorking=[];j.answers.billing='annual';}
-  if(k==='insuranceRequired'&&el.value!=='yes'){j.answers.working='';j.answers.insWorking=[];}
+  if(k==='working')j.answers.insWorking=workingOf(j.answers);
+  if(k==='country'&&!isUk(el.value)){j.answers.insuranceRequired='';j.answers.working=[];j.answers.insWorking=[];j.answers.billing='annual';}
+  if(k==='insuranceRequired'&&el.value!=='yes'){j.answers.working=[];j.answers.insWorking=[];}
  }
  invalidateQuote(j);delete j.v12Errors?.[k];j.formError='';
  return true;
@@ -534,8 +591,34 @@ function input(j,el){
  }
  return false;
 }
+async function addrRun(j,el,rerender){
+ const ad=window.__bgAddr=window.__bgAddr||{};
+ const mode=el.dataset.v12Addr;
+ const call=window.BGStaffApi&&window.BGStaffApi.call;
+ const unavailable='Address lookup is not available yet. Type the address in the fields below.';
+ try{
+  if(typeof call!=='function')throw Error(unavailable);
+  ad.busy=true;ad.error='';rerender();
+  if(mode==='find'){
+   const text=String(document.querySelector('[data-v12-addr-text]')?.value||'').trim();ad.text=text;
+   if(text.length<3)throw Error('Enter at least 3 characters to search.');
+   const r=await call('address_find',{text});ad.items=Array.isArray(r?.items)?r.items:[];
+   if(!ad.items.length)ad.error='No addresses found. Type the address in the fields below.';
+  }else if(mode==='pick'){
+   const id=el.dataset.id,type=el.dataset.type;
+   if(type&&type!=='Address'){const r=await call('address_find',{text:ad.text||'',container:id});ad.items=Array.isArray(r?.items)?r.items:[];}
+   else{const r=await call('address_retrieve',{id});const x=r?.address;
+     if(!x)throw Error('That address could not be loaded. Type it in the fields below.');
+     j.answers.address1=x.addressLine1||'';j.answers.address2=x.addressLine2||'';j.answers.address3=x.addressLine3||'';j.answers.town=x.town||'';j.answers.county=x.county||'';j.answers.postcode=x.postcode||'';
+     ad.items=[];ad.text='';invalidateQuote(j);}
+  }
+ }catch(e){ad.error=/unknown action|not available|unavailable/i.test(String(e?.message))?unavailable:String(e?.message||e);}
+ finally{ad.busy=false;rerender();}
+}
 function click(j,el){
  if(!j||j.step<0)return false;
+ if(el.dataset?.v12Bill){const v=el.dataset.v12Bill==='monthly'?'monthly':'annual';j.answers.billing=v;invalidateQuote(j);return true;}
+ if(el.dataset?.v12Addr){addrRun(j,el,()=>{try{window.BGR2Host&&window.BGR2Host.render();}catch(_){/* cosmetic */}});return true;}
  if(el.dataset?.v12Copy==='centre'&&j.kind==='accreditation'){
    for(const [from,to]of Object.entries(COPY_HOME_MAP))if(nonblank(j.answers[from]))j.answers[to]=j.answers[from];
    invalidateQuote(j);return true;
@@ -556,7 +639,7 @@ function advance(j,delta){
  if(fields.some(f=>f.type==='courses'&&f.required)&&(!courseSource.loaded||courseSource.error||courseSource.incomplete))errors.courseIds='A complete, authorised GTi course catalogue is required before continuing.';
  const stops=j.kind!=='accreditation'?stopMessages(j.answers):[];
  if(stops.length&&j.kind!=='membership' || stops.length&&requestedInsurance(j.answers))j.formError=stops[0];
- if(Object.keys(errors).length){j.v12Errors=errors;j.formError=j.formError||'Complete the highlighted required fields before continuing.';return false;}
+ if(Object.keys(errors).length){j.v12Errors=errors;const names=fields.filter(f=>errors[f.name]).map(f=>String(f.label||f.name).replace(/\s*\*$/,'')).slice(0,4);j.formError=j.formError||('Please complete: '+names.join(', ')+(Object.keys(errors).length>names.length?' and more':'')+'. The fields are highlighted.');return false;}
  if(stops.length&&(j.kind!=='membership'||requestedInsurance(j.answers)))return false;
  j.v12Errors={};j.formError='';j.step=Math.min(steps.length,j.step+1);return true;
 }
@@ -569,9 +652,9 @@ function draftAnswers(j){
  if(j.kind==='insurance')return {insurance:{iv,country:a.country||'',start:a.start||''}};
  const addons={};
  for(const key of ['bundle','certificate','badge','sticker']){const n=Number(a['addon_'+key]||0);if(Number.isInteger(n)&&n>0)addons[key]=n;}
- const c={country:a.country||'',insuranceRequired:a.insuranceRequired||'',working:a.working||'',branch:a.branch||'',branches:a.branches||[],billing:isUk(a.country)?(a.billing||'annual'):'annual',addons,start:a.start||'',previousId:a.previousId||'',changeType:a.changeType||'',...(a.code?{code:a.code}:{})};
+ const c={country:a.country||'',insuranceRequired:a.insuranceRequired||'',working:workingOf(a),interests:a.interests||[],branch:branchOf(a),branches:a.branches||[],billing:isUk(a.country)?(a.billing||'annual'):'annual',addons,start:a.start||'',previousId:a.previousId||'',changeType:a.changeType||'',...(a.code?{code:a.code}:{})};
  const d={firstName:a.firstName||'',lastName:a.lastName||'',email:a.email||'',tradingName:a.tradingName||'',mobile:a.mobile||'',address1:a.address1||'',address2:a.address2||'',town:a.town||'',county:a.county||'',postcode:a.postcode||'',country:a.country||''};
- return {membership:{c,d},...(requestedInsurance(a)?{insurance:{iv:{...iv,insWorking:a.working?[a.working]:[]},country:a.country||''}}:{})};
+ return {membership:{c,d},...(requestedInsurance(a)?{insurance:{iv:{...iv,insWorking:workingOf(a)},country:a.country||''}}:{})};
 }
 function restoreAnswers(d){
  const a=d?.answers||{};
@@ -580,7 +663,7 @@ function restoreAnswers(d){
  if(a.membership?.c||a.membership?.f){
    const f=a.membership.c||a.membership.f,d=a.membership.d||{},ins=a.insurance;
    const answer=f.answers||f;const legacyWorking=Array.isArray(ins?.iv?.insWorking)&&ins.iv.insWorking.length===1?ins.iv.insWorking[0]:'';
-   return {...d,...(ins?.iv||{}),branch:f.branch,branches:f.branches,billing:f.billing,start:f.start,previousId:f.previousId||'',changeType:f.changeType||'',code:f.code||'',country:answer.country||ins?.country||d.country||'',insuranceRequired:answer.insuranceRequired||(ins?'yes':'no'),working:answer.working||(ins?.iv?.insWorking?.length>1?'':legacyWorking),insWorking:answer.working?[answer.working]:(legacyWorking?[legacyWorking]:[]),...Object.fromEntries(Object.entries(f.addons||{}).map(([k,v])=>['addon_'+k,v]))};
+   return {...d,...(ins?.iv||{}),interests:f.interests||[],branch:f.branch,branches:f.branches,billing:f.billing,start:f.start,previousId:f.previousId||'',changeType:f.changeType||'',code:f.code||'',country:answer.country||ins?.country||d.country||'',insuranceRequired:answer.insuranceRequired||(ins?'yes':'no'),working:Array.isArray(answer.working)?answer.working:answer.working?[answer.working]:(ins?.iv?.insWorking?.length?ins.iv.insWorking:legacyWorking?[legacyWorking]:[]),insWorking:Array.isArray(answer.working)?answer.working:answer.working?[answer.working]:(legacyWorking?[legacyWorking]:[]),...Object.fromEntries(Object.entries(f.addons||{}).map(([k,v])=>['addon_'+k,v]))};
  }
  return {...a};
 }
@@ -592,7 +675,7 @@ function apiRequest(j){
   const quantity=Number(a['addon_'+x]||0);
   if(Number.isInteger(quantity)&&quantity>0)addons[x]=quantity;
  }
- const base={contactId:String(j.contact.id),service:kind,branch:String(a.branch||''),
+ const base={contactId:String(j.contact.id),service:kind,branch:branchOf(a),interests:Array.isArray(a.interests)?a.interests.join(','):'',
    branches:Array.isArray(a.branches)?a.branches.join(','):(a.branches||''),
    billing:kind==='membership'&&!isUk(a.country)?'annual':String(a.billing||'annual'),
    addons,start:String(a.start||''),firstName:String(a.firstName||j.contact.First_Name||''),
@@ -605,14 +688,14 @@ function apiRequest(j){
  if(kind==='membership'){
    if(!a.country)throw Error('Choose where the customer is based.');
    if(isUk(a.country)&&!['yes','no'].includes(a.insuranceRequired))throw Error('Confirm whether insurance is required.');
-   if(requestedInsurance(a)&&!a.working)throw Error('Choose one way of working.');
+   if(requestedInsurance(a)&&!workingOf(a).length)throw Error('Choose at least one way of working.');
    base.answers={country:a.country};
    if(isUk(a.country)){
      base.answers.insuranceRequired=a.insuranceRequired;
-     if(requestedInsurance(a))base.answers.working=a.working;
+     if(requestedInsurance(a))base.answers.working=workingOf(a);
    }
    delete base.level;
-   if(requestedInsurance(a))base.insurance=insuranceRequest({...a,insWorking:[a.working]});
+   if(requestedInsurance(a))base.insurance=insuranceRequest({...a,insWorking:workingOf(a)});
  }else if(kind==='insurance'){
    base.insurance=insuranceRequest(a);
  }

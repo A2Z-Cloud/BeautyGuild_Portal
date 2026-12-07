@@ -1142,16 +1142,31 @@
   }
   function sortTasks(rows){return rows.sort((a,b)=>String(a.Due_Date||'9999').localeCompare(String(b.Due_Date||'9999')));}
   if(typeof window!=='undefined')window.BGConfirmDialog=confirmDialog;
+  // Watches a staff payment link until it is paid (GET /staff/payment-status, action payment_status). Stops when the journey is reset or its answers change.
+  async function startPaymentPoll(j){
+    const R=window.BGR2Review;j.payPollCancel=false;j.payPollError=false;
+    const result=await R.pollPayment({
+      call:(a,b)=>window.BGStaffApi.call(a,b),link:j.paymentLink,
+      wait:ms=>new Promise(r=>setTimeout(r,ms)),
+      onUpdate:u=>{j.payPollError=Boolean(u.error);if(state.journey===j&&state.view==='create')render();},
+      cancelled:()=>j.payPollCancel||state.journey!==j,
+    });
+    if(result.paid&&state.journey===j){
+      j.paid=true;render();setNotice('Payment received.','success');
+      await confirmDialog(R.RECORDING.after);
+      try{const b=document.querySelector('[data-action="journey-refresh-payment"]');if(b)b.click();}catch(_){/* the status is shown when refreshed by hand */}
+    }
+  }
   function confirmDialog(o){
     return new Promise(resolve=>{
       const d=document.createElement('dialog');d.className='bg-leave-dialog';d.setAttribute('aria-labelledby','bgConfirmTitle');
-      d.innerHTML='<form method="dialog"><h2 id="bgConfirmTitle">'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p><div class="bg-leave-actions"><button type="button" class="button secondary" data-leave="no">'+esc(o.no)+'</button><button type="button" class="button" data-leave="yes">'+esc(o.yes)+'</button></div></form>';
+      d.innerHTML='<form method="dialog"><h2 id="bgConfirmTitle">'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p><div class="bg-leave-actions">'+(o.no?'<button type="button" class="button secondary" data-leave="no">'+esc(o.no)+'</button>':'')+'<button type="button" class="button primary" data-leave="yes">'+esc(o.yes)+'</button></div></form>';
       const done=v=>{try{d.close();}catch(_){}d.remove();resolve(v);};
       d.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-leave]');if(b)done(b.dataset.leave==='yes');});
       d.addEventListener('cancel',e=>{e.preventDefault();done(false);});
       document.body.appendChild(d);
       if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','');
-      const first=d.querySelector('[data-leave="no"]');if(first&&first.focus)first.focus();
+      const first=d.querySelector('[data-leave="no"]')||d.querySelector('[data-leave="yes"]');if(first&&first.focus)first.focus();
     });
   }
   function withTimeout(promise,ms,message){let t;return Promise.race([promise,new Promise((_,rej)=>{t=setTimeout(()=>rej(Error(message)),ms);})]).finally(()=>clearTimeout(t));}
@@ -1360,20 +1375,23 @@
       finally{j.draftsBusy=false;render();}
     }
     else if(action==='journey-payment'){
-      const j=state.journey;if(!j?.contact?.id||!j.liveQuote||j.paymentBusy)return;
-      if(j.discountedQuote){j.paymentError='Discounted quotations cannot be converted into staff payment links. Obtain a new undiscounted quote.';render();return;}
-      j.customerAccepted=Boolean(document.getElementById('staff-customer-accepted')?.checked);if(!j.customerAccepted){j.paymentError='Confirm the customer has explicitly accepted the Code of Ethics and terms.';render();return;}
-      if(window.BGStaffAddons?.quoteInputs){const discounts=window.BGStaffAddons.quoteInputs();if(discounts.voucherCode||discounts.waivers?.length){j.paymentError='Discounted payment links are not supported. Remove all vouchers and waivers, then obtain a fresh quote.';render();return;}}
-      if(!await confirmDialog({title:'Create a payment link?',body:'This creates a secure payment link for this customer and the current application. Share it with the customer, or open it to take payment for them.',yes:'Create link',no:'Not yet'}))return;
-      j.paymentBusy=true;j.paymentError='';render();
+      const j=state.journey;if(!j?.contact?.id||j.paymentBusy)return;
+      const R=window.BGR2Review;let fp='';try{fp=JSON.stringify(window.BGJourney12.apiRequest(j));}catch(_){/* the request builder says what is missing */}
+      const lock=R.linkLock(j,fp);
+      if(lock.locked&&!lock.retry){j.paymentError=lock.reason;j.lockShake=true;render();setTimeout(()=>{if(state.journey===j){j.lockShake=false;render();}},650);return;}
+      if(!await confirmDialog(R.RECORDING.before))return;
+      j.paymentBusy=true;j.paymentError='';j.lockShake=false;render();
       try{
-        const body={...window.BGJourney12.apiRequest(j),accepted:'yes'};
-        if(j.lastQuoteInputs&&JSON.stringify(window.BGJourney12.apiRequest(j))!==j.lastQuoteInputs)throw Error('Answers changed after quotation. Calculate a fresh quote before generating a link.');
+        const body=R.linkRequest(window.BGJourney12.apiRequest(j),{...j.answers,referralPolicyId:j.referralPolicyId||''});
         const response=await withTimeout(window.BGStaffApi.call('payment_link',body),60000,'The payment service did not answer in time. Try again.');
         if(response?.alreadyPaid){j.paymentAlreadyPaid=true;j.paymentLink='';}
-        else if(/^https:\/\/checkout\.stripe\.com\//.test(response?.checkoutUrl||''))j.paymentLink=response.checkoutUrl;
+        else if(/^https:\/\/checkout\.stripe\.com\//.test(response?.checkoutUrl||'')){j.paymentLink=response.checkoutUrl;j.referralLock='';startPaymentPoll(j);}
         else throw Error('The payment service did not return a valid payment link.');
-      }catch(e){j.paymentError=String(e.message||e);}
+      }catch(e){
+        if(e&&e.details&&e.details.reference)j.referralPolicyId=String(e.details.reference);
+        if(e&&e.code==='REFERRAL_NOT_CLEARED'||e&&e.code==='REFERRAL_REQUIRED'){j.referralLock=String(e.message||'A referral must be cleared by a manager first.');j.lockShake=true;setTimeout(()=>{if(state.journey===j){j.lockShake=false;render();}},650);}
+        j.paymentError=String(e.message||e);
+      }
       finally{j.paymentBusy=false;render();}
     }
     else if(action==='journey-refresh-payment'){
@@ -1395,7 +1413,7 @@
     else if(action==='journey-quote'){
       const j=state.journey;
       if(!j?.contact?.id||!j.kind||j.quotePending)return;
-      j.quotePending=true;j.quoteError='';j.liveQuote=null;render();
+      j.quotePending=true;j.quoteError='';j.liveQuote=null;j.referralLock='';j.paid=false;render();
       try{
         if(!window.BGStaffApi?.call)throw Error('The pricing connection is not available. Refresh the Staff Workspace and try again.');
         const kind=j.kind;
