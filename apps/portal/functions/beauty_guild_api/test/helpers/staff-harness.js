@@ -19,7 +19,7 @@ const ENV = {
 };
 let counter = 0;
 
-async function withStaff(w, fn, env = {}) {
+async function withStaff(w, fn, env = {}, extra = {}) {
   const app = createApp({
     config: loadConfig({ ...ENV, ...env }),
     getCrmHeaders: async () => ({ Authorization: 'Bearer test' }),
@@ -27,6 +27,7 @@ async function withStaff(w, fn, env = {}) {
     getCreatorHeaders: async () => ({}),
     getWorkdriveHeaders: async () => ({ Authorization: 'Bearer wd-test' }),
     fetchImpl: w.fetchImpl,
+    ...extra,
   });
   const server = await new Promise(resolve => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
