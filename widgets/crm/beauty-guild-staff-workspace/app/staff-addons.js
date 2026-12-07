@@ -6,14 +6,16 @@ const state={record:null,entity:'',mode:'',quote:null,payload:null,savedRevision
 const reasons=['Goodwill Gesture','Complaint','Upgrade','Promotion','Payment Problem','Other'];
 const eligible=[['','No waiver'],['MEM-JOIN','Joining fee']];
 const $=id=>document.getElementById(id);
-const PREVIEW=()=>Boolean(global.BG_PREVIEW_COMPONENTS);
-const previewBanner=()=>'<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how this process will look. Nothing is quoted, saved, charged or sent yet.</div>';
+// MTA is live; the voucher and waiver add-on stays a preview until a payment link can carry a waiver (portal P5).
+const PREVIEW=()=>state.mode==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
+const PREVIEW_FOR=m=>m==='discount'?Boolean(global.BG_PREVIEW_VOUCHERS):Boolean(global.BG_PREVIEW_COMPONENTS);
+const previewBanner=()=>!PREVIEW()?'':'<div class="bg-preview-banner" role="note"><strong>Preview</strong> This shows how this process will look. Nothing is quoted, saved, charged or sent yet.</div>';
 function field(id,label,extra=''){return '<label for="'+id+'">'+label+'</label><input id="'+id+'" '+extra+' />';}
 function note(text){return '<p class="staff-addon-info">'+esc(text)+'</p>';}
 function action(entity,record){
  if(!['Insurance_Policy','Deals','Membership'].includes(entity))return '';
  const mode=entity==='Insurance_Policy'?'mta':'discount';
- return '<button type="button" class="button secondary" data-staff-addon="'+mode+'" data-staff-id="'+esc(record.id)+'">'+(mode==='mta'?'Manage changes (MTA)':'Voucher / waiver')+' <span class="bg-preview-tag">Preview</span></button>';
+ return '<button type="button" class="button secondary" data-staff-addon="'+mode+'" data-staff-id="'+esc(record.id)+'">'+(mode==='mta'?'Manage changes (MTA)':'Voucher / waiver')+(PREVIEW_FOR(mode)?' <span class="bg-preview-tag">Preview</span>':'')+'</button>';
 }
 function journeyPanel(kind){
  if(kind!=='membership')return '';
