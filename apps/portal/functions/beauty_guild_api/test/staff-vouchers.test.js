@@ -5,7 +5,14 @@ const assert = require('node:assert/strict');
 const { staffWorld, withStaff, IDS } = require('./helpers/staff-world');
 
 const CONTACT = { id: IDS.me, Email: 'alice@example.test', First_Name: 'Alice', Last_Name: 'Test' };
-const PAY = { service: 'membership', level: 'associate', branch: 'hair', billing: 'annual', contactId: IDS.me, accepted: 'yes' };
+const PAY = {
+  service: 'membership',
+  level: 'associate',
+  branch: 'hair',
+  billing: 'annual',
+  contactId: IDS.me,
+  accepted: 'yes',
+};
 const WAIVE = { waivers: [{ sku: 'MEM-JOIN', reason: 'Goodwill Gesture' }], applicationId: 'APP-1' };
 const ON = {
   PORTAL_STAFF_PAYMENT_LINKS_ENABLED: 'true',
@@ -38,7 +45,11 @@ test('a waiver on a link records a Pending Waive_Logs row with the session and t
   assert.ok(f.Stripe_Checkout_Session);
   const meta = JSON.parse(w.stripePosts[0].params.get('metadata[discounts]'));
   assert.equal(meta[0].source, 'staff_waiver');
-  assert.equal(w.stripePosts[0].params.toString().includes('Sam'), false, 'the staff member is not in the Stripe request');
+  assert.equal(
+    w.stripePosts[0].params.toString().includes('Sam'),
+    false,
+    'the staff member is not in the Stripe request',
+  );
 });
 
 test('a waiver is refused on a link while the switch is off, and nothing is made', async () => {

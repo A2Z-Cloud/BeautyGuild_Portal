@@ -1777,11 +1777,7 @@ function registerCheckoutRoutes(
           'A voucher cannot be applied to a payment link yet. Quote it to show the price.',
         );
       if (args.waivers.length && !(staffVouchersEnabled && discountsEnabled))
-        throw new HttpError(
-          422,
-          'DISCOUNTS_NOT_ON_LINKS',
-          'A waiver cannot be applied to a payment link yet.',
-        );
+        throw new HttpError(422, 'DISCOUNTS_NOT_ON_LINKS', 'A waiver cannot be applied to a payment link yet.');
       const clearedPolicy = await assertReferralCleared(req, contact, args.body?.policyId);
       const store = discountsEnabled ? createCrmStore({ crm, creator: creatorReader, req }) : undefined;
       const out = { status: 200, body: null };

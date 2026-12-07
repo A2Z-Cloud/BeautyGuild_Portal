@@ -34,9 +34,14 @@ function sortedQueryPath(path) {
 }
 
 function canonicalString({ method, path, body, time, nonce, userId }) {
-  return [String(method).toUpperCase(), sortedQueryPath(path), sha256Hex(Buffer.from(body || '')), String(time), nonce, userId].join(
-    '\n',
-  );
+  return [
+    String(method).toUpperCase(),
+    sortedQueryPath(path),
+    sha256Hex(Buffer.from(body || '')),
+    String(time),
+    nonce,
+    userId,
+  ].join('\n');
 }
 
 function signStaffRequest({ secret, method, path, body, time, nonce, userId }) {
