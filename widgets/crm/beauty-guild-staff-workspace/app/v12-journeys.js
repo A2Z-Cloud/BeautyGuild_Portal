@@ -463,7 +463,7 @@ function render(j){
  const steps=config(j.kind,j.answers).filter(s=>show(s,j.answers));
  const idx=Math.min(j.step,steps.length),step=steps[idx],review=idx===steps.length;
  const names=['Customer',...steps.map(s=>s.title),'Review / Payment'];
- const crumb='<div class="v12-stepper">'+names.map((n,i)=>'<span class="'+(i===idx+1?'current':i<idx+1?'done':'')+'">'+(i+1)+'. '+esc(n)+'</span>').join('')+'</div>';
+ const crumb='<div class="v12-stepper">'+names.map((n,i)=>i<idx+1&&i>0?'<button type="button" class="r2-step done" data-action="journey-jump" data-step="'+(i-1)+'" title="Go back to this step">'+(i+1)+'. '+esc(n)+'</button>':'<span class="r2-step '+(i===idx+1?'current':i<idx+1?'done':'todo')+'"'+(i===idx+1?' aria-current="step"':'')+'>'+(i+1)+'. '+esc(n)+'</span>').join('')+'</div><div class="r2-progress" role="progressbar" aria-valuemin="0" aria-valuemax="'+names.length+'" aria-valuenow="'+(idx+1)+'"><span style="width:'+Math.round(((idx+1)/names.length)*100)+'%"></span></div>';
  const ctx='<div class="v12-customer-context"><strong>'+esc([j.contact?.First_Name,j.contact?.Last_Name].filter(Boolean).join(' ')||j.contact?.Full_Name||'Selected CRM Contact')+'</strong><span>'+esc(j.contact?.Email||'No email recorded')+'</span><span>CRM Contact ID: '+esc(j.contact?.id||'')+'</span></div>';
  let body='';
  if(review){
@@ -489,7 +489,7 @@ function render(j){
  return '<section class="v12-journey"><header><span class="process-kicker">STAFF-ASSISTED APPLICATION</span><h2>'+esc(j.kind[0].toUpperCase()+j.kind.slice(1))+'</h2></header>'+
    '<p class="v12-muted">Take this application with the customer. It is saved to CRM as a draft, and the customer can continue it in the Portal.</p>' +
   ctx+crumb+
-  (j.kind==='membership'&&j.step>=0?'<section class="v12-journey-tools"><strong>Existing membership</strong><p class="v12-muted">If this customer already has a membership, choose it to see what can be renewed or upgraded.</p>'+membershipPicker(j)+(j.optionsError?'<p role="alert" class="v12-warning">'+esc(j.optionsError)+'</p>':'')+(j.membershipOptions?'<div class="v12-quote-output">'+readable(j.membershipOptions)+'</div>':'')+'</section>':'')+
+  (j.kind==='membership'&&j.step>=0&&Array.isArray(j.membershipChoices)&&j.membershipChoices.length?'<section class="v12-journey-tools"><strong>Existing membership</strong><p class="v12-muted">If this customer already has a membership, choose it to see what can be renewed or upgraded.</p>'+membershipPicker(j)+(j.optionsError?'<p role="alert" class="v12-warning">'+esc(j.optionsError)+'</p>':'')+(j.membershipOptions?'<div class="v12-quote-output">'+readable(j.membershipOptions)+'</div>':'')+'</section>':'')+
   '<div class="staff-journey-grid"><div class="staff-journey-primary"><div class="v12-journey-body">'+body+'</div></div>'+pricingAside(j)+'</div>'+
   (j.draftsMessage?'<p role="status" class="v12-muted">'+esc(j.draftsMessage)+'</p>':'')+(j.accreditationSubmitted?nextLinks(j):'')+
   (j.draftsError?'<p role="alert" class="v12-warning">'+esc(j.draftsError)+'</p>':'')+
