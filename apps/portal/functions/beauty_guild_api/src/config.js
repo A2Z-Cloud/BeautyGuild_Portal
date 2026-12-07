@@ -82,6 +82,21 @@ function loadConfig(env = process.env) {
       .filter(Boolean),
     // Staff can create a Stripe Checkout link for a customer (POST /staff/payment-link). Off unless 'true'. Test mode only, like all checkout.
     staffPaymentLinksEnabled: env.PORTAL_STAFF_PAYMENT_LINKS_ENABLED === 'true',
+    // A staff payment link for a policy that has a Referral Reason and no Referral Cleared On is refused (REFERRAL_NOT_CLEARED). Off unless 'true'.
+    // Field names are the CRM construction fields note's own; overridable if the CRM team renames them.
+    staffReferralBlock: Object.freeze({
+      enabled: env.PORTAL_STAFF_REFERRAL_BLOCK_ENABLED === 'true',
+      reasonField: safeName(
+        env.PORTAL_STAFF_REFERRAL_REASON_FIELD,
+        'Referral_Reason',
+        'PORTAL_STAFF_REFERRAL_REASON_FIELD',
+      ),
+      clearedOnField: safeName(
+        env.PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD,
+        'Referral_Cleared_On',
+        'PORTAL_STAFF_REFERRAL_CLEARED_ON_FIELD',
+      ),
+    }),
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',

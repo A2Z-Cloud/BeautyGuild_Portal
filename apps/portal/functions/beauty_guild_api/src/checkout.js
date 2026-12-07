@@ -71,6 +71,7 @@ function registerCheckoutRoutes(
     insuranceChangesPaymentEnabled = false,
     revisionNamePrefix = '',
     staffPaymentLinksEnabled = false,
+    staffReferralBlock = null,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -1390,6 +1391,38 @@ function registerCheckoutRoutes(
     if (!row || String(row.id) !== String(contactId)) throw new HttpError(404, 'NOT_FOUND', 'Customer not found.');
     return row;
   }
+  // A policy with a Referral Reason and no Referral Cleared On cannot be paid for: a manager clears it by editing the CRM record (the
+  // Referral Cleared By, On and Note fields), and there is no clearing route here. Staff name the policy in `policyId`; with none named
+  // there is nothing to check, so this gate stands behind the rules that already refuse a referred quote. Off unless
+  // PORTAL_STAFF_REFERRAL_BLOCK_ENABLED is true.
+  async function assertReferralCleared(req, contact, policyId) {
+    if (!staffReferralBlock?.enabled || policyId == null || policyId === '') return;
+    if (!ID.test(String(policyId))) throw new HttpError(422, 'INVALID_REQUEST', 'The policy id is not valid.');
+    const { reasonField, clearedOnField } = staffReferralBlock;
+    const policy = (
+      await crm(
+        req,
+        'Insurance_Policy/' +
+          policyId +
+          '?fields=' +
+          encodeURIComponent('Contact,' + reasonField + ',' + clearedOnField),
+      )
+    )[0];
+    // The policy must exist and be this customer's; either failure looks the same, so a policy id cannot be probed.
+    if (!policy || String(policy.id) !== String(policyId) || String(policy.Contact?.id) !== String(contact.id))
+      throw new HttpError(404, 'NOT_FOUND', 'Policy not found.');
+    const raw = policy[reasonField];
+    const reasons = (Array.isArray(raw) ? raw : raw ? [raw] : [])
+      .map(r => String(r?.value ?? r).trim())
+      .filter(Boolean);
+    if (reasons.length && !String(policy[clearedOnField] || '').trim())
+      throw new HttpError(
+        422,
+        'REFERRAL_NOT_CLEARED',
+        'This policy has a referral that a manager has not cleared yet, so a payment link cannot be made.',
+        { reasons },
+      );
+  }
   async function staffBuild(req, { contactId, body, voucherCode, waivers, applicationId, actor, service }) {
     const row = await staffContact(req, contactId);
     if ((voucherCode || waivers.length) && !discountsEnabled)
@@ -1502,6 +1535,7 @@ function registerCheckoutRoutes(
           'DISCOUNTS_NOT_ON_LINKS',
           'A voucher or waiver cannot be applied to a payment link yet.',
         );
+      await assertReferralCleared(req, contact, args.body?.policyId);
       const store = discountsEnabled ? createCrmStore({ crm, creator: creatorReader, req }) : undefined;
       const out = { status: 200, body: null };
       const res = {
