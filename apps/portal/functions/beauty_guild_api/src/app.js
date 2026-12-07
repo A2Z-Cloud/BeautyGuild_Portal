@@ -265,6 +265,7 @@ function createApp({
     staffPaymentLinksEnabled: config.staffPaymentLinksEnabled,
     staffPaymentReturn: config.staffPaymentReturn,
     staffConstruction: config.staffConstruction,
+    staffRules: config.staffRules,
     staffReferralBlock: config.staffReferralBlock,
     membershipUpgradeEnabled: config.membershipUpgradeEnabled,
     combinedFlowEnabled: config.combinedFlowEnabled,

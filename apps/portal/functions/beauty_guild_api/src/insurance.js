@@ -171,8 +171,13 @@ function clean(raw) {
   }));
   const decl = Array.isArray(r.insDeclarations) ? r.insDeclarations : [];
   ins.insDeclarations = DECLARATION_EXPECTED.map((_, i) => yesNo(decl[i]));
-  const a = r.insPremisesAddress && typeof r.insPremisesAddress === 'object' ? r.insPremisesAddress : {};
-  ins.insPremisesAddress = {
+  ins.insPremisesAddress = cleanAddress(r.insPremisesAddress);
+  return ins;
+}
+// An address from the browser, in the fixed shape (also used for the extra premises staff can enter).
+function cleanAddress(raw) {
+  const a = raw && typeof raw === 'object' ? raw : {};
+  return {
     l1: text(a.l1),
     l2: text(a.l2),
     town: text(a.town),
@@ -180,7 +185,6 @@ function clean(raw) {
     postcode: text(a.postcode, 12),
     country: text(a.country),
   };
-  return ins;
 }
 
 const salonMedMal = turnover => {
@@ -318,6 +322,8 @@ function evaluateRules(ins, country, { complete = false, staff = null } = {}) {
   // Staff routes only: the construction resolved from the CRM list (construction.js). With it, today's flat REFER for non-standard
   // construction is replaced by the result: Non standard carries on, Refer and Decline are referrals.
   const construction = staff?.construction || null;
+  // Staff-mode rules (PORTAL_STAFF_RULES_ENABLED): the rules a staff member may carry past, each as a flagged REFER instead of a stop.
+  const staffRules = staff?.rules || null;
   const results = [];
   const push = (status, code, customerMessage) => results.push({ status, code, customerMessage });
   if (!offersFullJourney(territory(country)))
@@ -325,15 +331,19 @@ function evaluateRules(ins, country, { complete = false, staff = null } = {}) {
   if (namedPeople(ins).length > 4)
     push(
       'REFER',
-      'NAMED_PEOPLE_LIMIT',
+      staffRules ? 'NAMED_PEOPLE_STAFF' : 'NAMED_PEOPLE_LIMIT',
       'The Insurance team needs to review the number of people working in your business.',
     );
   if (ins.insRoute === 'salon') {
     if (ins.insTurnover > 250000)
       push('STOP', 'SALON_TURNOVER_LIMIT', 'Your annual turnover is above the current online quotation limit.');
     // The wage roll is asked as a yes/no (over £125,000); the figure itself is only collected with Employers' Liability (UAT AL-INS-044, AL-INS-049).
-    if (ins.insWageRollOver125k === 'yes' || ins.insWageRoll > 125000)
-      push('STOP', 'WAGE_ROLL_LIMIT', 'Please call the office to discuss your application.');
+    if (ins.insWageRollOver125k === 'yes' || ins.insWageRoll > 125000) {
+      // A staff member may take a wage roll over £125,000: it is flagged for a manager and Hiscox to review, not refused.
+      if (staffRules)
+        push('REFER', 'WAGE_ROLL_FLAGGED', 'A wage roll over £125,000 needs review by a manager and Hiscox.');
+      else push('STOP', 'WAGE_ROLL_LIMIT', 'Please call the office to discuss your application.');
+    }
     // One salon passes, two or three go to the Insurance team, more than three cannot be quoted online (UAT AL-INS-045).
     if (ins.insSalonCount > 3)
       push('STOP', 'SALON_COUNT_LIMIT', 'The number of salons is above the current online quotation limit.');
@@ -467,11 +477,22 @@ function constructionAsked(ins) {
   const covered = ins.insRoute === 'salon' ? Boolean(ins.insContents) : ins.insEquipmentTier > 0;
   return covered && ins.insStandardConstruction === 'no' && ins.insNonStandardOver15 === 'yes';
 }
-// The CRM Referral_Reason picklist values behind a set of findings (staff routes). Only construction here; other reasons are added by their own rules.
-function referralReasonsOf(results) {
-  const reasons = [];
-  if (results.some(r => /^CONSTRUCTION_/.test(r.code))) reasons.push('Construction');
-  return reasons;
+// The CRM Referral_Reason picklist values behind a set of findings (staff routes). With only the construction switch on, only Construction is
+// reported. With {all: true} (staff-mode rules on) every REFER carries a reason, so none can be paid for before a manager clears it; a REFER with
+// no specific value is 'Other'.
+const STAFF_REASON_BY_CODE = Object.freeze({
+  WAGE_ROLL_FLAGGED: 'Wage roll over 125,000',
+  NAMED_PEOPLE_STAFF: 'More than 4 employees or subcontractors',
+});
+function referralReasonsOf(results, { all = false } = {}) {
+  const reasons = new Set();
+  for (const r of results) {
+    if (/^CONSTRUCTION_/.test(r.code)) reasons.add('Construction');
+    else if (!all || r.status !== 'REFER') continue;
+    else if (/^DECLARATION_\d+$/.test(r.code)) reasons.add('Declaration answered No');
+    else reasons.add(STAFF_REASON_BY_CODE[r.code] || 'Other');
+  }
+  return [...reasons];
 }
 // Joins findings (the rules above and the risk checks) into one outcome: STOP, then REFER, then INCOMPLETE, else PASS.
 function summarise(results) {
@@ -558,8 +579,10 @@ async function createRecords(
     exclusionFlags = null,
     autoRenewConfig = null,
     renewOptOut = false,
-    // Staff routes only: { construction, fields, reasonField, reasons }. Adds the construction fields to the premises row (made even for a
-    // non-salon application, which has no premises row otherwise) and the Referral Reason to the policy.
+    // Staff routes only. { construction, fields, reasonField, reasons } adds the construction fields to the premises row (made even for a
+    // non-salon application, which has no premises row otherwise) and the Referral Reason to the policy. With the staff-mode rules on it also
+    // has { approval, roleField, extraPremises }: the extra staff approval on the policy, the main premises role, and the extra salons and
+    // equipment location as further premises rows.
     staffRecords = null,
     now = Date.now,
   },
@@ -593,6 +616,14 @@ async function createRecords(
     Quoted_Amount: money2(quote.totalPence + feesPence),
     Quote_Expiry: expiresAt ? expiresAt.toISOString().slice(0, 10) : undefined,
     ...(staffRecords?.reasons?.length ? { [staffRecords.reasonField]: staffRecords.reasons } : {}),
+    ...(staffRecords?.approval
+      ? {
+          [staffRecords.approval.confirmedField]: true,
+          ...(staffRecords.approval.reference
+            ? { [staffRecords.approval.referenceField]: staffRecords.approval.reference }
+            : {}),
+        }
+      : {}),
     ...(referral
       ? { Risk_Status: referral.status, Risk_Summary: referral.summary }
       : audits.length
@@ -636,6 +667,22 @@ async function createRecords(
       Basement_or_Semi_Basement: yn(ins.insBasement),
       Buildings_Subsidence_Declaration: yn(ins.insBuildingsSubsidenceDeclaration),
       ...(staffConstruction ? constructionFields(staffConstruction) : {}),
+      ...(staffRecords?.roleField ? { [staffRecords.roleField]: 'Main premises' } : {}),
+    });
+  }
+  // Extra salons (2 or 3 salons) and a second equipment address are premises rows of their own, with the role that says why they are there.
+  for (const extra of staffRecords?.extraPremises || []) {
+    const a = extra.address;
+    await create('Insured_Premises', {
+      Policy: policyId,
+      Name: a.l1 || a.postcode || 'Premises - ' + policyId,
+      Address_Line_1: a.l1 || undefined,
+      Address_Line_2: a.l2 || undefined,
+      Town: a.town || undefined,
+      County: a.county || undefined,
+      Postcode: a.postcode || undefined,
+      Country: a.country || undefined,
+      [staffRecords.roleField]: extra.role,
     });
   }
   const people = namedPeople(ins),
@@ -734,6 +781,7 @@ module.exports = {
   AD_HOC_COVER_TYPE,
   sumInsured,
   IPT_RATE,
+  MAX_PEOPLE,
   IPT_SKU,
   TREATMENT_EXTENSIONS,
   clean,
@@ -744,6 +792,7 @@ module.exports = {
   createRecords,
   propertyRequired,
   constructionAsked,
+  cleanAddress,
   referralReasonsOf,
   floodPostcodeNeeded,
   subsidencePostcodeNeeded,
