@@ -43,6 +43,47 @@ function shortText(value, max, label, required = false) {
 // Zoho date-time fields take an offset, not the trailing Z.
 const crmDateTime = date => date.toISOString().replace(/\.\d{3}Z$/, '+00:00');
 
+// The validation, shared with the staff routes (staffProfile.js) so a staff edit obeys exactly the rules a customer's does.
+function preferenceRecord(body, now = Date.now) {
+  const record = {};
+  for (const [key, field] of Object.entries(PREFERENCE_FIELDS)) {
+    if (typeof body[key] !== 'boolean') bad('Choose yes or no for every contact preference.', 'INVALID_PREFERENCES');
+    record[field] = body[key];
+  }
+  record[UPDATED_ON] = crmDateTime(new Date(now()));
+  return record;
+}
+function detailsRecord(body) {
+  const phone = shortText(body.phone, 40, 'Phone');
+  const mobile = shortText(body.mobile, 40, 'Mobile');
+  if (!phone && !mobile) bad('Enter a phone or mobile number.');
+  for (const [value, label] of [
+    [phone, 'Phone'],
+    [mobile, 'Mobile'],
+  ]) {
+    const issue = phoneIssue(value);
+    if (issue) bad(label + ': ' + issue, 'INVALID_PHONE');
+  }
+  const country = shortText(body.country, 60, 'Country', true);
+  let postcode = shortText(body.postcode, 12, 'Postcode', true);
+  if (UK_COUNTRIES.has(country.toLowerCase())) {
+    const pc = normalisePostcode(postcode);
+    if (!pc) bad('Enter a valid UK postcode.', 'INVALID_POSTCODE');
+    postcode = pc.display;
+  }
+  return {
+    Phone: phone || null,
+    Mobile: mobile || null,
+    Correspondence_Address_Line_1: shortText(body.addressLine1, 100, 'Address line 1', true),
+    Correspondence_Address_Line_2: shortText(body.addressLine2, 100, 'Address line 2') || null,
+    Correspondence_Address_Line_3: shortText(body.addressLine3, 100, 'Address line 3') || null,
+    Correspondence_Town: shortText(body.town, 60, 'Town', true),
+    Correspondence_County: shortText(body.county, 60, 'County') || null,
+    Correspondence_Postcode: postcode,
+    Correspondence_Country: country,
+  };
+}
+
 function registerProfileRoutes(
   app,
   { enabled, getCurrentUser, getCrmHeaders, crmApiDomain, fetchImpl = fetch, now = Date.now },
@@ -80,13 +121,7 @@ function registerProfileRoutes(
     '/preferences',
     safe(async (req, res) => {
       const body = req.body || {};
-      const record = {};
-      for (const [key, field] of Object.entries(PREFERENCE_FIELDS)) {
-        if (typeof body[key] !== 'boolean')
-          bad('Choose yes or no for every contact preference.', 'INVALID_PREFERENCES');
-        record[field] = body[key];
-      }
-      record[UPDATED_ON] = crmDateTime(new Date(now()));
+      const record = preferenceRecord(body, now);
       await writer.update(req, 'Contacts', req.portalContact.id, record);
       // Where the choice was made. A refused value (a missing picklist option) must not undo a saved consent.
       try {
@@ -100,35 +135,7 @@ function registerProfileRoutes(
   router.put(
     '/details',
     safe(async (req, res) => {
-      const body = req.body || {};
-      const phone = shortText(body.phone, 40, 'Phone');
-      const mobile = shortText(body.mobile, 40, 'Mobile');
-      if (!phone && !mobile) bad('Enter a phone or mobile number.');
-      for (const [value, label] of [
-        [phone, 'Phone'],
-        [mobile, 'Mobile'],
-      ]) {
-        const issue = phoneIssue(value);
-        if (issue) bad(label + ': ' + issue, 'INVALID_PHONE');
-      }
-      const country = shortText(body.country, 60, 'Country', true);
-      let postcode = shortText(body.postcode, 12, 'Postcode', true);
-      if (UK_COUNTRIES.has(country.toLowerCase())) {
-        const pc = normalisePostcode(postcode);
-        if (!pc) bad('Enter a valid UK postcode.', 'INVALID_POSTCODE');
-        postcode = pc.display;
-      }
-      const record = {
-        Phone: phone || null,
-        Mobile: mobile || null,
-        Correspondence_Address_Line_1: shortText(body.addressLine1, 100, 'Address line 1', true),
-        Correspondence_Address_Line_2: shortText(body.addressLine2, 100, 'Address line 2') || null,
-        Correspondence_Address_Line_3: shortText(body.addressLine3, 100, 'Address line 3') || null,
-        Correspondence_Town: shortText(body.town, 60, 'Town', true),
-        Correspondence_County: shortText(body.county, 60, 'County') || null,
-        Correspondence_Postcode: postcode,
-        Correspondence_Country: country,
-      };
+      const record = detailsRecord(req.body || {});
       await writer.update(req, 'Contacts', req.portalContact.id, record);
       res.json({ ok: true });
     }),
@@ -136,4 +143,13 @@ function registerProfileRoutes(
   app.use('/portal/profile', router);
 }
 
-module.exports = { registerProfileRoutes, PREFERENCE_FIELDS, mapPreferences };
+module.exports = {
+  registerProfileRoutes,
+  PREFERENCE_FIELDS,
+  PREFERENCES_SOURCE: SOURCE,
+  mapPreferences,
+  preferenceRecord,
+  detailsRecord,
+  shortText,
+  crmDateTime,
+};

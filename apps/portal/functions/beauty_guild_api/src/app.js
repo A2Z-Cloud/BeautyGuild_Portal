@@ -18,6 +18,8 @@ const { registerVoucherRoutes } = require('./vouchers');
 const { registerDraftRoutes } = require('./crmDrafts');
 const { registerSchoolRoutes } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
+const { createStaffAudit } = require('./staffAudit');
+const { createStaffProfile } = require('./staffProfile');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -322,8 +324,22 @@ function createApp({
     now,
     log,
   });
+  const staffAudit = createStaffAudit({
+    crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+    now,
+  });
   const staffActions = {
     ...checkout,
+    ...(config.staffContactEnabled
+      ? createStaffProfile({
+          call: crmRead,
+          crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+          staffContact: checkout.staffContact,
+          audit: staffAudit,
+          now,
+          dashboardStagesEnabled: config.dashboardStagesEnabled,
+        })
+      : {}),
     staffCancellationQuote,
     staffCancellationConfirm: cancellationConfirm.confirm,
     staffCancellationRetry: cancellationConfirm.retry,
