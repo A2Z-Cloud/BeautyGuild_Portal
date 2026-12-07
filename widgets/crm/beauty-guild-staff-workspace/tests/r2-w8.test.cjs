@@ -91,3 +91,8 @@ test('the navigator highlight and the sticky columns are styled, and narrow fram
  assert.match(css,/th\.v12-action-cell,\.v12-table td\.v12-action-cell\{position:sticky;right:0/);
  assert.match(css,/@media \(max-width:800px\)\{\.v12-table th:first-child/);
 });
+
+test('W8 22 and 24: no text under 12 pixels, and quantity boxes are short',()=>{
+ for(const f of fs.readdirSync(APP).filter(n=>n.endsWith('.css')))assert.doesNotMatch(fs.readFileSync(path.join(APP,f),'utf8'),/font-size:\s*(9|10|11)(\.\d+)?px/,f);
+ assert.match(fs.readFileSync(path.join(APP,'r2-forms.css'),'utf8'),/input\[type=number\][^{]*\{width:96px/);
+});

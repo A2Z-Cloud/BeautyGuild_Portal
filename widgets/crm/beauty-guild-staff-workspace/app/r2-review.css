@@ -53,7 +53,7 @@
 @media (prefers-reduced-motion:reduce){.r2-btn-calc.is-stale,.r2-link-btn.is-shaking,.r2-spin{animation:none}}
 /* Phase C: construction panel, staff rules, referral display */
 .r2-material{display:flex;align-items:center;gap:10px}.r2-material select{flex:1}
-.r2-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#f1ecfb;color:#7c5cbf}
+.r2-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#f1ecfb;color:#7c5cbf}
 .r2-chip--ok{background:#e8f6ec;color:#237a3a}.r2-chip--warn{background:#fff3dc;color:#a15c00}.r2-chip--danger{background:#fdeceb;color:#d93025}
 .r2-result{margin:8px 0;padding:10px 13px;border-radius:10px;border:1px solid #e6dfeb;background:#fcfafd;font-size:13px}
 .r2-result small{display:block;margin-top:4px;color:#796b78}

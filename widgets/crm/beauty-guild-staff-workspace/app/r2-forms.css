@@ -60,3 +60,7 @@ input[type=date]{color-scheme:light;accent-color:var(--r2f-pink)}
 .v12-form-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
 .v12-form-field:has(.v12-choice-grid),.v12-form-field:has(.v12-repeat),.v12-form-field:has(.v12-warning){grid-column:1/-1}
 .v12-choice-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+
+/* W8 22/24: quantity boxes (add-ons, 0 to 10) are short and centred, with room for the browser's own stepper */
+.v12-form-field input[type=number],.r2s-inner input[type=number]{width:96px;max-width:100%;text-align:center;padding:0 8px}
+.v12-form-field input[type=number]::-webkit-inner-spin-button,.r2s-inner input[type=number]::-webkit-inner-spin-button{opacity:1;height:28px}
