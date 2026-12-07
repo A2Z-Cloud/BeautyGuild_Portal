@@ -11,7 +11,7 @@ const { registerRenewalAccountRoutes } = require('./renewalAccount');
 const { registerProfileRoutes } = require('./profile');
 const { registerAutoRenewRoutes } = require('./autoRenew');
 const { registerCheckoutRoutes } = require('./checkout');
-const { registerDocumentRoutes } = require('./documents');
+const { registerDocumentRoutes, createDocuments } = require('./documents');
 const { registerDiagnosticsRoutes } = require('./diagnostics');
 const { registerPublicSchoolVerification } = require('./publicSchoolVerification');
 const { registerVoucherRoutes } = require('./vouchers');
@@ -21,6 +21,7 @@ const { registerStaffRoutes } = require('./staff');
 const { createStaffAudit } = require('./staffAudit');
 const { createStaffProfile } = require('./staffProfile');
 const { createStaffRenewals } = require('./staffRenewals');
+const { createStaffDocuments } = require('./staffDocuments');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -350,6 +351,22 @@ function createApp({
           audit: staffAudit,
           autoRenewOptOut: config.autoRenewOptOut,
           now,
+        })
+      : {}),
+    ...(config.staffDocumentsEnabled
+      ? createStaffDocuments({
+          docs: createDocuments({
+            getCrmHeaders,
+            getWorkdriveHeaders,
+            crmApiDomain: config.crmApiDomain,
+            workdriveApiDomain: config.workdriveApiDomain,
+            fetchImpl,
+          }),
+          staffContact: checkout.staffContact,
+          audit: staffAudit,
+          workdriveApiDomain: config.workdriveApiDomain,
+          getWorkdriveHeaders,
+          fetchImpl,
         })
       : {}),
     staffCancellationQuote,

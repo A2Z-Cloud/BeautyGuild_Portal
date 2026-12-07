@@ -16,6 +16,7 @@ const SIGNATURE_BASE64 = /^[A-Za-z0-9+/]{43}=$/;
 const CRM_USER_ID = /^\d{10,25}$/;
 const SECONDS = /^\d{10}$/;
 const MAX_BODY_BYTES = 256 * 1024;
+const MAX_UPLOAD_BODY_BYTES = 8 * 1024 * 1024;
 
 const sha256Hex = data => crypto.createHash('sha256').update(data).digest('hex');
 const notAuthorised = () => new HttpError(401, 'STAFF_AUTH_FAILED', 'Not authorised.');
@@ -138,7 +139,14 @@ function registerStaffRoutes(
   const audit = entry => log(JSON.stringify({ event: 'staff_request', ...entry }));
 
   // The body is read raw, because the signature covers its exact bytes.
-  router.use(express.raw({ type: () => true, limit: MAX_BODY_BYTES }));
+  // (the document upload carries a file as base64, so it has a larger limit)
+  router.use((req, res, next) =>
+    express.raw({ type: () => true, limit: req.path === '/documents/upload' ? MAX_UPLOAD_BODY_BYTES : MAX_BODY_BYTES })(
+      req,
+      res,
+      next,
+    ),
+  );
   router.use((err, req, res, next) =>
     next(err && err.type === 'entity.too.large' ? new HttpError(413, 'TOO_LARGE', 'Request too large.') : err),
   );
@@ -375,6 +383,9 @@ function registerStaffRoutes(
   // Registered by PORTAL_STAFF_RENEWALS_ENABLED (the actions do not exist otherwise, so these answer 503).
   router.get('/renewals', authenticate, requireStaff, reads('/renewals', 'staffRenewalAccount'));
   router.post('/renewals/auto-renew', authenticate, requireStaff, priced('/renewals/auto-renew', 'staffAutoRenewSet'));
+  // Portal parity, group G3 (spec W9): the customer's documents list, and an upload on their behalf. Registered by PORTAL_STAFF_DOCUMENTS_ENABLED.
+  router.get('/documents', authenticate, requireStaff, reads('/documents', 'staffDocumentsList'));
+  router.post('/documents/upload', authenticate, requireStaff, priced('/documents/upload', 'staffDocumentUpload'));
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.
