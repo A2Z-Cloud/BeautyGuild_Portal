@@ -32,7 +32,7 @@ const construction = require('./construction');
 const { upgradeCredit: computeUpgradeCredit } = require('./cancellations');
 const plans = require('./plans');
 const { createDiscounts } = require('./discounts');
-const { createCrmStore } = require('./voucherAdapter');
+const { createCrmStore, toCrmWaiverLog, WAIVER_MODULE, WAIVER_FIELDS } = require('./voucherAdapter');
 const { applyDiscounts, discountsMetadata, DiscountError, BRANCH } = require('./discountEngine');
 const { branchCouponPlan, createBranchCoupon } = require('./branchCoupon');
 const { fitToStripeLimit, filledCount, MAX_FILLED_KEYS } = require('./metadataContract');
@@ -86,6 +86,8 @@ function registerCheckoutRoutes(
     staffRules = null,
     staffReferralBlock = null,
     staffPaymentsEnabled = false,
+    // A waiver on a staff payment link (P5): the link writes the Waive_Logs row. Off unless PORTAL_STAFF_VOUCHERS_ENABLED is 'true'.
+    staffVouchersEnabled = false,
     membershipUpgradeEnabled = false,
     combinedFlowEnabled = false,
     // Reads voucher use history from Creator (creatorReports.js). Without it a voucher fails closed, as the use history cannot be checked.
@@ -1483,6 +1485,36 @@ function registerCheckoutRoutes(
           }).catch(() => {});
         throw error;
       }
+      // Staff waivers (P5): one Waive_Logs row per waived item, Pending, with the session id. A repeat of the same request finds the same session
+      // (Stripe's key), so rows already written for it are not written twice. If a row cannot be written the session is expired, so no one can pay
+      // for a waiver the CRM does not know about.
+      if (staff && b.engine?.waiverLogs?.length) {
+        try {
+          const done = await crm(
+            req,
+            WAIVER_MODULE +
+              '/search?criteria=' +
+              encodeURIComponent('(' + WAIVER_FIELDS.session + ':equals:' + session.id + ')') +
+              '&fields=' +
+              encodeURIComponent(['id', WAIVER_FIELDS.item].join(',')),
+          );
+          const have = new Set(done.map(r => String(r[WAIVER_FIELDS.item] || '').toUpperCase()));
+          for (const r of b.engine.waiverLogs)
+            if (!have.has(r.sku))
+              await crmCreate(
+                req,
+                WAIVER_MODULE,
+                toCrmWaiverLog(r, { sessionId: session.id, status: 'Pending' }),
+                'The waiver could not be recorded, so no payment link was made. Please try again.',
+              );
+        } catch (e) {
+          await stripe('POST', '/checkout/sessions/' + encodeURIComponent(session.id) + '/expire', {
+            body: new URLSearchParams(),
+            key: 'portal-v2-waiver-expire-' + session.id,
+          }).catch(() => {});
+          throw e;
+        }
+      }
       // A change's revisions are marked Awaiting Payment with the session id. If that fails the session is expired, so no one can pay
       // for a change the CRM does not know is waiting.
       if (b.prepared.afterSession) {
@@ -1735,14 +1767,20 @@ function registerCheckoutRoutes(
           'NO_EMAIL',
           'This customer has no email address in the CRM, so a payment link cannot be made.',
         );
-      // A waiver or voucher reduces the charge, and its use must be recorded and reserved when the link is made (the Waive_Logs row and the voucher
-      // reservation, docs/delivery/vouchers-staff-route-spec.md). That is not built, so a link that carried one could be used twice. Quote it
-      // with /staff/quote to show the price; the link is for the undiscounted checkout until the records exist.
-      if (args.voucherCode || args.waivers.length)
+      // A waiver reduces the charge, so the link writes its Waive_Logs row (Pending, with the session id) as soon as the session exists (P5, spec
+      // docs/delivery/vouchers-staff-route-spec.md). That needs its own switch. A voucher is still refused on a link: where its Reserved row lives
+      // (Creator or the CRM) is not decided, so two open links could take the last use. Quote it with /staff/quote to show the price.
+      if (args.voucherCode)
         throw new HttpError(
           422,
           'DISCOUNTS_NOT_ON_LINKS',
-          'A voucher or waiver cannot be applied to a payment link yet.',
+          'A voucher cannot be applied to a payment link yet. Quote it to show the price.',
+        );
+      if (args.waivers.length && !(staffVouchersEnabled && discountsEnabled))
+        throw new HttpError(
+          422,
+          'DISCOUNTS_NOT_ON_LINKS',
+          'A waiver cannot be applied to a payment link yet.',
         );
       const clearedPolicy = await assertReferralCleared(req, contact, args.body?.policyId);
       const store = discountsEnabled ? createCrmStore({ crm, creator: creatorReader, req }) : undefined;
