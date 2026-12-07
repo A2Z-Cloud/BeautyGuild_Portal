@@ -8,6 +8,8 @@ const uri = value => encodeURIComponent(String(value));
 const ID = /^\d{10,25}$/;
 const EDITABLE = new Set(['name', 'about', 'publicEmail', 'instagram', 'facebook', 'deliveryModes', 'areasCovered']);
 const MODES = new Set(['Salon', 'Therapist home', 'Mobile']);
+const LISTING_FIELDS =
+  'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish';
 function clean(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !EDITABLE.has(key)))
     throw new HttpError(422, 'INVALID_LISTING', 'Check the business details and try again.');
@@ -62,6 +64,24 @@ function map(row) {
     staffUnpublished: row.Staff_Unpublish === true,
   };
 }
+// Changes need an activated entry that is current and not unpublished by staff (PR #170 D6, D10, D11). An empty
+// Registration_Status counts as Not current (D6). Reads stay open so the member can still see their listings.
+// A staff member (staffRegister.js) is not stopped by their own unpublish, and may edit a not-current entry with override: true.
+function assertCanEdit(owner, { staff = false, override = false } = {}) {
+  if (!owner) throw new HttpError(409, 'REGISTRATION_REQUIRED', 'Activate your register entry first.');
+  if (owner.Staff_Unpublish === true && !staff)
+    throw new HttpError(
+      409,
+      'REGISTRATION_UNPUBLISHED',
+      'The Guild has unpublished your register entry. Please contact the Guild to change your business details.',
+    );
+  if (owner.Registration_Status !== 'Current' && !(staff && override))
+    throw new HttpError(
+      409,
+      'REGISTRATION_NOT_CURRENT',
+      'Your registration is not current, so your business details cannot be changed.',
+    );
+}
 function registerBusinessListingRoutes(
   app,
   {
@@ -112,34 +132,11 @@ function registerBusinessListingRoutes(
       .sort((a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id)));
     return own[0] || null;
   }
-  // Changes need an activated entry that is current and not unpublished by staff (PR #170 D6, D10, D11). An empty
-  // Registration_Status counts as Not current (D6). Reads stay open so the member can still see their listings.
-  function assertCanEdit(owner) {
-    if (!owner) throw new HttpError(409, 'REGISTRATION_REQUIRED', 'Activate your register entry first.');
-    if (owner.Staff_Unpublish === true)
-      throw new HttpError(
-        409,
-        'REGISTRATION_UNPUBLISHED',
-        'The Guild has unpublished your register entry. Please contact the Guild to change your business details.',
-      );
-    if (owner.Registration_Status !== 'Current')
-      throw new HttpError(
-        409,
-        'REGISTRATION_NOT_CURRENT',
-        'Your registration is not current, so your business details cannot be changed.',
-      );
-  }
   async function listings(req, owner) {
     if (!owner) return [];
     const rows = await call(
       req,
-      module +
-        '/search?criteria=' +
-        uri('(Listing_Owner:equals:' + owner.id + ')') +
-        '&fields=' +
-        uri(
-          'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish',
-        ),
+      module + '/search?criteria=' + uri('(Listing_Owner:equals:' + owner.id + ')') + '&fields=' + uri(LISTING_FIELDS),
     );
     return rows.filter(row => String(row.Listing_Owner?.id) === String(owner.id));
   }
@@ -181,4 +178,4 @@ function registerBusinessListingRoutes(
   );
   app.use('/portal/business', router);
 }
-module.exports = { registerBusinessListingRoutes, clean, map };
+module.exports = { registerBusinessListingRoutes, clean, map, assertCanEdit, ID, LISTING_FIELDS };

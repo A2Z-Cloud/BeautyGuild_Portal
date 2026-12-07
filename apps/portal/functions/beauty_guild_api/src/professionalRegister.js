@@ -158,4 +158,4 @@ function registerProfessionalRegisterRoutes(
   );
   app.use('/portal/register', router);
 }
-module.exports = { registerProfessionalRegisterRoutes, eligibleMembership, hasInsurance };
+module.exports = { registerProfessionalRegisterRoutes, eligibleMembership, hasInsurance, byOldestId, ownerId };

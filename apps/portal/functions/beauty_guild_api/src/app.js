@@ -23,6 +23,7 @@ const { createStaffProfile } = require('./staffProfile');
 const { createStaffRenewals } = require('./staffRenewals');
 const { createStaffDocuments } = require('./staffDocuments');
 const { createStaffAccount } = require('./staffAccount');
+const { createStaffRegister } = require('./staffRegister');
 const { registerMediaRoutes } = require('./media');
 const { createRiskChecks } = require('./riskChecks');
 const { createCreatorReader } = require('./creatorReports');
@@ -333,8 +334,32 @@ function createApp({
     crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
     now,
   });
+  const staffRegister = config.staffRegisterEnabled
+    ? createStaffRegister({
+        call: crmRead,
+        crmWriter: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+        staffContact: checkout.staffContact,
+        audit: staffAudit,
+        entryModule: config.registerModule,
+        listingModule: config.businessListingModule,
+        maxListings: config.registerMaxListings,
+        syncEnabled: config.websiteSyncEnabled,
+        now,
+      })
+    : null;
+  const staffRegisterActions = staffRegister
+    ? {
+        staffRegisterRead: staffRegister.staffRegisterRead,
+        staffListingSave: staffRegister.staffListingSave,
+        staffUnpublish: (req, args) => staffRegister.staffSetUnpublished(req, args, true),
+        staffRepublish: (req, args) => staffRegister.staffSetUnpublished(req, args, false),
+        staffGrantEnhanced: staffRegister.staffGrantEnhanced,
+        staffRetrySync: staffRegister.staffRetrySync,
+      }
+    : {};
   const staffActions = {
     ...checkout,
+    ...(config.staffRegisterEnabled ? staffRegisterActions : {}),
     ...(config.staffContactEnabled
       ? createStaffProfile({
           call: crmRead,
