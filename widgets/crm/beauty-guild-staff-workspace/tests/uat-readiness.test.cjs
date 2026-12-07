@@ -383,3 +383,16 @@ test('one visual system: rounded squares, tinted status pills, and no decorative
   const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
   assert.match(w,/class="button primary" data-action="new-customer"/);
 });
+
+test('renewals, upgrades and new membership are open to staff; only vouchers stay gated',()=>{
+  const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
+  assert.match(w,/const NEW_APPLICATIONS=true/);
+  assert.match(w,/data-action="membership-renew"/);
+  assert.match(w,/data-action="membership-upgrade"/);
+  assert.match(w,/data-action="journey-start" data-kind="membership">New membership/);
+  assert.doesNotMatch(w,/renewals and upgrades stay out/);
+  const widget=require('../app/widget.js');
+  assert.equal(widget.isExcludedAction('membership-renew'),false);
+  assert.equal(widget.isExcludedAction('membership-upgrade'),false);
+  assert.equal(widget.isExcludedAction('staff-voucher-redeem'),true);
+});
