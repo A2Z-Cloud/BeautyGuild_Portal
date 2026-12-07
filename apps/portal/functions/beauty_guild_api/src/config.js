@@ -142,6 +142,8 @@ function loadConfig(env = process.env) {
     staffRegisterEnabled: env.PORTAL_STAFF_REGISTER_ENABLED === 'true',
     // The website sync (task T15) is not built. Off: the staff retry answers 'not available yet'. On: the retry marks the record Pending for it to pick up.
     websiteSyncEnabled: env.PORTAL_WEBSITE_SYNC_ENABLED === 'true',
+    // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
+    staffPaymentsEnabled: env.PORTAL_STAFF_PAYMENTS_ENABLED === 'true',
     // Associate to Full upgrade with the unused Associate fee credited (docs/delivery/cancellations-refunds-spec.md, section 3.6). Off unless 'true';
     // off, an upgrade is priced exactly as before (the full Full price, no credit).
     membershipUpgradeEnabled: env.PORTAL_MEMBERSHIP_UPGRADE_ENABLED === 'true',

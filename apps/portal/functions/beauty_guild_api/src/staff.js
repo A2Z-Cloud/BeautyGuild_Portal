@@ -404,6 +404,10 @@ function registerStaffRoutes(
   router.post('/register/republish', authenticate, requireStaff, priced('/register/republish', 'staffRepublish'));
   router.post('/register/enhanced', authenticate, requireStaff, priced('/register/enhanced', 'staffGrantEnhanced'));
   router.post('/register/retry-sync', authenticate, requireStaff, priced('/register/retry-sync', 'staffRetrySync'));
+  // Portal parity, group G7 (spec W9 tier 2): the customer's vouchers and accreditation status, read only. The payment link for their other
+  // purchases is /payment-link above. Registered by PORTAL_STAFF_PAYMENTS_ENABLED.
+  router.get('/vouchers', authenticate, requireStaff, reads('/vouchers', 'staffVouchers'));
+  router.get('/accreditation', authenticate, requireStaff, reads('/accreditation', 'staffAccreditationStatus'));
 
   // The portal's draft services (save, resume, list, discard, accreditation) for a Contact the staff member chose, so a draft started by staff
   // is the customer's own draft in Portal V2 and the other way round. The router is the customer's own; this only supplies the Contact.

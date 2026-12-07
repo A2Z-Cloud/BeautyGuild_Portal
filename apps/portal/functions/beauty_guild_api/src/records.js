@@ -202,21 +202,8 @@ function mapRecord(kind, r) {
       : {}),
   };
 }
-function registerRecordRoutes(
-  app,
-  {
-    enabled,
-    getCurrentUser,
-    getCrmHeaders,
-    crmApiDomain,
-    fetchImpl = fetch,
-    hideDrafts = false,
-    draftStatus = 'Draft',
-    savedByIdEnabled = false,
-    dashboardStagesEnabled = false,
-    schoolActiveStatus = 'Verified',
-  },
-) {
+// The record lists, shared by the customer's routes and the staff routes (staffPayments.js): every function takes the Contact it lists for.
+function createRecordLists({ call, hideDrafts = false, draftStatus = 'Draft' }) {
   // Saved drafts live in the same CRM modules; they are never shown as real memberships, policies or accreditations.
   // Each module marks a draft in its own field: Deals and Insurance_Policy use Application_Status, Training_Centre_Accred uses
   // Application_Stage. V1 saves accreditation applications at stage Draft, so those are hidden even before V2 drafts are switched on.
@@ -237,22 +224,10 @@ function registerRecordRoutes(
       ...(hideDrafts || d.draftField === 'Application_Stage' || d.module === 'Insurance_Policy' ? [d.draftField] : []),
     ]),
   ];
-  const router = express.Router();
-  const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
-  router.use(async (req, res, next) => {
-    try {
-      if (!enabled) throw new HttpError(503, 'RECORDS_DISABLED', 'Member records are not configured.');
-      const user = await getCurrentUser(req);
-      req.portalContact = await resolveContact(req, call, user);
-      next();
-    } catch (e) {
-      next(e);
-    }
-  });
-  async function list(req, kind, directIds = []) {
+  async function list(req, kind, contactId, directIds = []) {
     const d = DEFINITIONS[kind],
       items = [];
-    const criteria = '(' + d.owner + ':equals:' + req.portalContact.id + ')';
+    const criteria = '(' + d.owner + ':equals:' + contactId + ')';
     let complete = false;
     for (let page = 1; page <= 10; page++) {
       const result = await call(
@@ -267,7 +242,7 @@ function registerRecordRoutes(
           '&per_page=200',
       );
       for (const record of result)
-        if (String(record[d.owner]?.id) === String(req.portalContact.id) && !isDraft(record, d))
+        if (String(record[d.owner]?.id) === String(contactId) && !isDraft(record, d))
           items.push(mapRecord(kind, record));
       if (result.length < 200) {
         complete = true;
@@ -290,11 +265,42 @@ function registerRecordRoutes(
         ),
       );
       for (const row of rows)
-        if (row && String(row[d.owner]?.id) === String(req.portalContact.id) && !isDraft(row, d))
-          items.push(mapRecord(kind, row));
+        if (row && String(row[d.owner]?.id) === String(contactId) && !isDraft(row, d)) items.push(mapRecord(kind, row));
     }
     return [...new Map(items.map(item => [item.id, item])).values()];
   }
+  return { stopped, isDraft, fieldList, list };
+}
+function registerRecordRoutes(
+  app,
+  {
+    enabled,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain,
+    fetchImpl = fetch,
+    hideDrafts = false,
+    draftStatus = 'Draft',
+    savedByIdEnabled = false,
+    dashboardStagesEnabled = false,
+    schoolActiveStatus = 'Verified',
+  },
+) {
+  const router = express.Router();
+  const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
+  const lists = createRecordLists({ call, hideDrafts, draftStatus });
+  const { isDraft, fieldList } = lists;
+  const list = (req, kind, directIds = []) => lists.list(req, kind, req.portalContact.id, directIds);
+  router.use(async (req, res, next) => {
+    try {
+      if (!enabled) throw new HttpError(503, 'RECORDS_DISABLED', 'Member records are not configured.');
+      const user = await getCurrentUser(req);
+      req.portalContact = await resolveContact(req, call, user);
+      next();
+    } catch (e) {
+      next(e);
+    }
+  });
   const safe = fn => async (req, res, next) => {
     try {
       await fn(req, res);
@@ -412,4 +418,12 @@ function registerRecordRoutes(
   );
   app.use('/portal/records', router);
 }
-module.exports = { mapDetails, registerRecordRoutes, resolveContact, mapRecord, DEFINITIONS, createCrmClient };
+module.exports = {
+  mapDetails,
+  registerRecordRoutes,
+  createRecordLists,
+  resolveContact,
+  mapRecord,
+  DEFINITIONS,
+  createCrmClient,
+};
