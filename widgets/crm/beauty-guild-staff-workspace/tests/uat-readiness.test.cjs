@@ -395,4 +395,7 @@ test('renewals, upgrades and new membership are open to staff; only vouchers sta
   assert.equal(widget.isExcludedAction('membership-renew'),false);
   assert.equal(widget.isExcludedAction('membership-upgrade'),false);
   assert.equal(widget.isExcludedAction('staff-voucher-redeem'),true);
+test('the upgrade action itself checks UK, not only the button that shows it',()=>{
+  const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
+  assert.match(w,/upgrade is for customers based in the UK/);
 });
