@@ -39,6 +39,22 @@
   // A journey has unsaved changes when its answers differ from what was last saved to the CRM draft (or it was never saved).
   const journeyDirty = j => Boolean(j && j.step >= 0 && j.kind && JSON.stringify(j.answers || {}) !== j.savedFingerprint && Object.keys(j.answers || {}).length > 0);
 
+  // Actions that leave the workspace and open CRM in a browser tab carry an external-link mark, so staff know before they click.
+  const EXTERNAL_SELECTOR = '[data-action="open"],[data-action="email"],[data-action="crm-actions"],[data-action="docs-open"],[data-action="edit"]';
+  const EXTERNAL_MARK = '<span class="r2-ext" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></span>';
+  function markExternal(root) {
+    const els = root && root.querySelectorAll ? root.querySelectorAll(EXTERNAL_SELECTOR) : [];
+    let n = 0;
+    els.forEach(el => {
+      if (el.dataset && el.dataset.r2Ext === '1') return;
+      if (el.dataset) el.dataset.r2Ext = '1';
+      el.insertAdjacentHTML('beforeend', EXTERNAL_MARK);
+      if (el.setAttribute) el.setAttribute('title', 'Opens CRM in a new browser tab');
+      n += 1;
+    });
+    return n;
+  }
+
   function memoryStorage() {
     const m = new Map();
     return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), removeItem: k => void m.delete(k) };
@@ -350,6 +366,7 @@
       flags();
       strip.innerHTML = stripHtml(model, !model.active() || host.state.view !== 'overview' || !host.state.focus);
       strip.hidden = false;
+      markExternal(d);
     };
     model.onChange(paint);
     // The server copy: only inside the CRM (where the staff API exists). If the feature is off or the call fails the browser copy is all there is.
@@ -440,5 +457,5 @@
     }
   }
 
-  return { chooseRestore, createServerSync, journeyDirty, typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
+  return { markExternal, EXTERNAL_SELECTOR, chooseRestore, createServerSync, journeyDirty, typeFilter, initChrome, colourFor, isReferred, createTabs, keyOf, stripHtml, bannerHtml, tabLabel, init, CAP, WARN_AT, STORE_KEY, STALE_MS, PALETTE };
 });

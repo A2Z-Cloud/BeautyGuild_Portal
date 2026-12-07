@@ -109,6 +109,7 @@
   };
   // Staff-assisted journey is a preview only; customer creation is an explicitly triggered live CRM write.
   const DEMO=false; // This CRM release cannot enter sample-data mode.
+  const safeStore=()=>{try{return window.localStorage;}catch(_){return null;}};
   const state={tasks:{rows:[],loaded:false,loading:false,error:'',more:false,focus:null,focusId:'',focusLoading:false,focusError:'',saving:false,names:{},pending:{}},pages:{},limited:{},connected:false,demo:DEMO,view:'processing',contact:null,focus:null,focusRelation:{},lists:{},errors:{},queueKind:'insurance',queue:[],queueLimit:100,crmPageLimit:2,queueLoaded:false,browse:{},browseViews:{},browseSearchByKind:{},customerNames:{},browseFilter:'all',browseKind:'insurance',busy:false,requestId:0,searchResults:[],searchQuery:'',directory:[],directoryLoaded:false,nativeLists:{},nativeErrors:{},actionTarget:null,actionType:'note',currentUser:null,reviewDrafts:{},savingReview:false,history:[]};
   const $=s=>document.querySelector(s);
   function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -1266,7 +1267,7 @@
     if(next==='tasks'){state.focus=null;state.focusEntityView=null;state.contact=null;return loadTasks();}
     if(next==='overview'){state.focus=null;state.focusEntityView=null;state.contact=null;state.browseKind='customers';state.browseSearch=state.browseSearchByKind.customers||'';const data=browseData('customers');if(!data.loaded)return loadBrowse('customers');render();return;}
     if(next==='queue'){const d=browseData(state.queueKind);if(!d.loaded)return loadQueue(state.queueKind);render();return;}
-    if(BROWSE_MODULE[next]){state.focus=null;state.focusEntityView=null;state.browseKind=next;state.browseSearch=state.browseSearchByKind[next]||'';state.browseFilter='all';const d=browseData(next);if(!d.loaded)return loadBrowse(next);render();return;}
+    if(BROWSE_MODULE[next]){state.focus=null;state.focusEntityView=null;state.browseKind=next;state.browseSearch=state.browseSearchByKind[next]||'';state.browseFilter=window.BGR2Lists?window.BGR2Lists.savedFilter(safeStore(),next,'all'):'all';const d=browseData(next);if(!d.loaded)return loadBrowse(next);render();return;}
     render();
   }
   function confirmLeaveForEdit(){
@@ -1292,14 +1293,14 @@
     if(el.dataset.queue){state.browseFilter='attention';state.browseSearch='';return loadQueue(el.dataset.queue);}
     const action=el.dataset.action,entity=el.dataset.entity,id=el.dataset.id;
     if(isExcludedAction(action)){setNotice('Preview only. This screen shows how it will look. Nothing is sent, quoted or changed yet.','info');return;}
-    if(action==='browse'){state.view=el.dataset.kind;state.focus=null;state.focusEntityView=null;state.browseKind=el.dataset.kind;state.browseFilter='all';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';const d=browseData(state.browseKind);if(!d.loaded)await loadBrowse(state.browseKind);else render();}
+    if(action==='browse'){state.view=el.dataset.kind;state.focus=null;state.focusEntityView=null;state.browseKind=el.dataset.kind;state.browseFilter=window.BGR2Lists?window.BGR2Lists.savedFilter(safeStore(),el.dataset.kind,'all'):'all';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';const d=browseData(state.browseKind);if(!d.loaded)await loadBrowse(state.browseKind);else render();}
     else if(action==='launchqueue'){state.view='queue';await loadQueue(el.dataset.kind||'insurance');}
     else if(action==='browse-refresh')await loadBrowse(el.dataset.kind,{reset:true});
     else if(action==='load-browse-more')await loadBrowse(el.dataset.kind);
      else if(action==='browse-search-crm')await searchBrowse(el.dataset.kind);
      else if(action==='browse-search-more')await searchBrowse(el.dataset.kind,{more:true});
      else if(action==='browse-clear-crm'){const d=browseData(el.dataset.kind);d.serverActive=false;d.serverRows=[];d.serverHasMore=false;state.browseSearch='';state.pages['browse:'+el.dataset.kind]=1;render();}
-    else if(action==='browse-filter'){state.browseFilter=el.dataset.filter==='attention'?'attention':'all';state.pages['browse:'+state.browseKind]=1;render();}
+    else if(action==='browse-filter'){state.browseFilter=el.dataset.filter==='attention'?'attention':'all';if(window.BGR2Lists)window.BGR2Lists.saveFilter(safeStore(),state.browseKind,state.browseFilter);state.pages['browse:'+state.browseKind]=1;render();}
     else if(action==='back-to-list'){state.history=[];state.focus=null;state.focusEntityView=null;state.view=el.dataset.kind==='customers'?'overview':el.dataset.kind||'insurance';state.browseKind=el.dataset.kind||'customers';state.browseSearch=state.browseSearchByKind[state.browseKind]||'';state.contact=state.view==='overview'?null:state.contact;render();}
     else if(action==='coming-soon'||action==='journey-start'){state.view='create';initJourney(el.dataset.kind);render();}
     else if(action==='journey-type'){if(el.dataset.kind==='insurance'){setNotice('New customers use the combined Membership and Insurance journey.','error');return;}state.journey.kind=el.dataset.kind;state.journey.step=-1;state.journey.answers={};render();if(el.dataset.kind==='accreditation'&&window.BGJourney12)window.BGJourney12.loadCourses(ZOHO.CRM,render).catch(e=>setNotice('Course catalogue could not load: '+String(e.message||e),'error'));}
