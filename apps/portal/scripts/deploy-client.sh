@@ -49,6 +49,20 @@ export VITE_PORTAL_COMBINED_FLOW="${VITE_PORTAL_COMBINED_FLOW:-true}"
 # PORTAL_STAFF_PAYMENT_RETURN_ENABLED. On by default (7 December). VITE_PORTAL_STAFF_PAYMENT_RETURN=false scripts/deploy-client.sh switches it off.
 export VITE_PORTAL_STAFF_PAYMENT_RETURN="${VITE_PORTAL_STAFF_PAYMENT_RETURN:-true}"
 
+# Switched on in Development on 8 December, in step with the function's PORTAL_<name>_ENABLED settings (dashboard stages, edit submitted, auto-renew, renewal account,
+# register, business listings, venue map pin and public contact, saved by ID). Each can be switched off with VITE_PORTAL_<name>=false scripts/deploy-client.sh.
+export VITE_PORTAL_DASHBOARD_STAGES="${VITE_PORTAL_DASHBOARD_STAGES:-true}"
+export VITE_PORTAL_EDIT_SUBMITTED="${VITE_PORTAL_EDIT_SUBMITTED:-true}"
+export VITE_PORTAL_AUTO_RENEW="${VITE_PORTAL_AUTO_RENEW:-true}"
+export VITE_PORTAL_RENEWAL_ACCOUNT="${VITE_PORTAL_RENEWAL_ACCOUNT:-true}"
+export VITE_PORTAL_REGISTER="${VITE_PORTAL_REGISTER:-true}"
+export VITE_PORTAL_REGISTER_WRITES="${VITE_PORTAL_REGISTER_WRITES:-true}"
+export VITE_PORTAL_BUSINESS_LISTINGS="${VITE_PORTAL_BUSINESS_LISTINGS:-true}"
+export VITE_PORTAL_BUSINESS_LISTING_WRITES="${VITE_PORTAL_BUSINESS_LISTING_WRITES:-true}"
+export VITE_PORTAL_VENUE_MAP_PIN="${VITE_PORTAL_VENUE_MAP_PIN:-true}"
+export VITE_PORTAL_VENUE_PUBLIC_CONTACT="${VITE_PORTAL_VENUE_PUBLIC_CONTACT:-true}"
+export VITE_PORTAL_SAVED_BY_ID="${VITE_PORTAL_SAVED_BY_ID:-true}"
+
 # vite build (not npm run build) so the flags above are exactly what is compiled; public/client-package.json is copied into dist/ by the build.
 npx vite build
 
