@@ -4,7 +4,7 @@ import { INTEGRATIONS, portalApi } from './services/api.js';
 import { ErrorNotice, Notice, PageHeading, Status, IconFor } from './UiParts.jsx';
 import { comingSoon, formatDate, serviceLabel } from './format.js';
 import { DocumentsPanel } from './DocumentsPanel.jsx';
-import { recentApplicationIds } from './recentApplications.js';
+import { recentApplicationHints, recentApplicationIds } from './recentApplications.js';
 import { usePreviewState } from './journeys/previewState.jsx';
 export function LiveRecords() {
   const [query, setQuery] = useSearchParams(),
@@ -150,7 +150,7 @@ export function LiveRecordDetail({ kindOverride }) {
     setEditing(true);
     setError('');
     try {
-      const draft = await portalApi.editSubmittedAccreditation(id);
+      const draft = await portalApi.editSubmittedAccreditation(id, recentApplicationHints(id));
       restoreDraft(draft);
       navigate('/accreditation/new');
     } catch (e) {

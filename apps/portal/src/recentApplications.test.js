@@ -5,6 +5,7 @@ import {
   SAVED_BY_ID_ON,
   recentApplicationIds as readIds,
   rememberRecentApplication as remember,
+  recentApplicationHints as readHints,
 } from './recentApplications.js';
 
 // The switch is off in tests (no VITE_PORTAL_SAVED_BY_ID), so these helpers turn it on explicitly.
@@ -54,4 +55,23 @@ test('with the switch off nothing is remembered and no ids are sent', () => {
   rememberRecentApplication('1011174000000000001', storage, 1000);
   assert.deepEqual(readIds(storage, 2000), []);
   assert.deepEqual(recentApplicationIds(storage, 2000), ['1011174000000000001']);
+});
+
+test('keeps the centre, link and course ids for "Edit application", for the same five minutes', () => {
+  const storage = memory();
+  remember('1011174000000000001', storage, 1000, true, {
+    related: { centreId: '1011174000000000011', linkId: '1011174000000000012' },
+    courseIds: ['1011174000000000021', 'not-an-id'],
+  });
+  assert.deepEqual(readHints('1011174000000000001', storage, 2000, true), {
+    centreId: '1011174000000000011',
+    linkId: '1011174000000000012',
+    courseIds: ['1011174000000000021'],
+  });
+  // A later save with no ids keeps what was remembered; another id and an expired entry give nothing.
+  remember('1011174000000000001', storage, 3000, true, {});
+  assert.equal(readHints('1011174000000000001', storage, 4000, true).centreId, '1011174000000000011');
+  assert.deepEqual(readHints('1011174000000000099', storage, 4000, true), {});
+  assert.deepEqual(readHints('1011174000000000001', storage, 3000 + RECENT_APPLICATION_TTL_MS + 1, true), {});
+  assert.deepEqual(readHints('1011174000000000001', storage, 4000, false), {});
 });
