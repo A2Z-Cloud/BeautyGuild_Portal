@@ -50,6 +50,7 @@ function fakeCrm({
   stages = STAGES,
   rows = {},
   lagAccreditationSearch = false,
+  lagRelatedSearch = false,
 } = {}) {
   const calls = [],
     store = Object.fromEntries(MODULES.map(m => [m, rows[m] || []]));
@@ -98,6 +99,8 @@ function fakeCrm({
     if (!store[mod]) return json({ data: [] });
     if (m[3]) {
       if (lagAccreditationSearch && mod === 'Training_Centre_Accred')
+        return { status: 204, ok: true, json: async () => null };
+      if (lagRelatedSearch && ['Accreditation_Centre_Link', 'Training_Centres', 'TC_Course_Offering'].includes(mod))
         return { status: 204, ok: true, json: async () => null };
       const found = store[mod].filter(r => matches(r, u.split('criteria=')[1] || ''));
       return found.length ? json({ data: found.map(present) }) : { status: 204, ok: true, json: async () => null };
@@ -1075,4 +1078,37 @@ test('an accreditation read, change or discard never creates a Contact', async (
     { user: { id: 'cat-9', email: 'new.applicant@example.test' } },
   );
   assert.equal(crm.calls.filter(c => c.method === 'POST' && /\/crm\/v3\/Contacts$/.test(c.u)).length, 0);
+});
+
+test('editing right after submit fills the form from the ids the browser remembered while CRM search lags', async () => {
+  const crm = fakeCrm();
+  let id, submitted;
+  await withApp(crm, async call => {
+    id = (await call('/portal/drafts/', send('POST', body()))).body.draft.id;
+    submitted = (await call('/portal/drafts/accreditation/submit', send('POST', { ...body(), id }))).body.accreditation;
+  });
+  assert.match(submitted.related.centreId, /^\d+$/);
+  assert.match(submitted.related.linkId, /^\d+$/);
+  assert.ok(submitted.courseIds.length > 0);
+  const lagging = fakeCrm({ rows: crm.store, lagRelatedSearch: true });
+  await withApp(
+    lagging,
+    async call => {
+      const edited = await call(
+        '/portal/drafts/accreditation/' + id + '/edit',
+        send('POST', {
+          centreId: submitted.related.centreId,
+          linkId: submitted.related.linkId,
+          courseIds: [...submitted.courseIds, 'not-an-id'],
+        }),
+      );
+      assert.equal(edited.status, 200);
+      assert.equal(edited.body.draft.answers.centre, 'Glow Academy');
+      assert.deepEqual(edited.body.draft.answers.courseIds, submitted.courseIds);
+      assert.deepEqual(edited.body.draft.related, submitted.related);
+    },
+    { extraEnv: EDIT_ON },
+  );
+  // With the search lagging, the centre was read directly by its id.
+  assert.ok(lagging.calls.some(c => c.u.includes('Training_Centres/' + submitted.related.centreId)));
 });

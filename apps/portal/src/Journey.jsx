@@ -286,7 +286,11 @@ export function Journey({ kind }) {
         old?.id && old.service === service
           ? await portalApi.updateDraft(service, old.id, payload)
           : await portalApi.createDraft(payload);
-      if (kind === 'accreditation') rememberRecentApplication(next.id);
+      if (kind === 'accreditation')
+        rememberRecentApplication(next.id, undefined, undefined, undefined, {
+          related: next.related,
+          courseIds: values.courseIds,
+        });
       setDraft(kind, {
         id: next.id,
         revision: next.revision,
@@ -365,7 +369,10 @@ export function Journey({ kind }) {
         ...(old?.id ? { id: old.id } : {}),
         ...(old?.related ? { related: old.related } : {}),
       });
-      rememberRecentApplication(result?.id);
+      rememberRecentApplication(result?.id, undefined, undefined, undefined, {
+        related: result?.related,
+        courseIds: result?.courseIds,
+      });
       clearAnswers(kind);
       // Straight to payment: the application is saved, so there is nothing more to confirm first.
       if (INTEGRATIONS.stripeCheckout && result?.id) {

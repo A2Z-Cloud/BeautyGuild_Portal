@@ -650,7 +650,7 @@ function createAccreditation({
   }
 
   return {
-    async reopen(req, id, person) {
+    async reopen(req, id, person, hints = {}) {
       const acc = await getOwned(req, id, person);
       if (acc.Application_Stage !== AWAITING || isPaidStatus(acc.Payment_Status))
         fail('NOT_EDITABLE', 'This application cannot be edited after payment.', 409);
@@ -663,7 +663,7 @@ function createAccreditation({
         Payment_Status: 'Not Paid',
         Stripe_Checkout_Session_ID: null,
       });
-      return this.read(req, id, person);
+      return this.read(req, id, person, hints);
     },
     async save(req, body, person, existingId) {
       await ensureStages(req);
@@ -703,13 +703,17 @@ function createAccreditation({
           validFrom: out.validFrom,
           validTo: out.validTo,
           schoolName: out.schoolName,
+          related: { centreId: String(out.centreId), linkId: String(out.linkId) },
+          courseIds: m.courseIds,
         },
       };
     },
-    async read(req, id, person) {
+    // `hints` are the centre, link and course ids the browser remembered from the save a moment ago. A CRM search can miss rows created in the last
+    // minute or two, so with the ids the rows are fetched directly (findRelated checks each belongs to this application) and the form is not blank.
+    async read(req, id, person, hints = {}) {
       const acc = await getOwned(req, id, person);
       if (acc.Application_Stage !== DRAFT) fail('NOT_DRAFT', 'This application can no longer be edited.', 409);
-      const { link, centre } = await findRelated(req, acc, person);
+      const { link, centre } = await findRelated(req, acc, person, hints);
       const offerings = await searchWithRetry(
         req,
         'TC_Course_Offering/search?criteria=' + q('(Accreditation:equals:' + acc.id + ')') + '&fields=Course',
@@ -753,7 +757,9 @@ function createAccreditation({
         tutors,
         additionalVenues: fromYesNo(acc.Additional_Centres_Used),
         terms: acc.Terms_Privacy_Accepted === true,
-        courseIds: offerings.map(o => String(o.Course?.id)).filter(Boolean),
+        courseIds: offerings.length
+          ? offerings.map(o => String(o.Course?.id)).filter(Boolean)
+          : (Array.isArray(hints.courseIds) ? hints.courseIds : []).map(String).filter(i => CRMID.test(i)),
         ...(otherCourseField ? { otherCourse: acc[otherCourseField] || '' } : {}),
         startDate: acc.Valid_From || '',
       };

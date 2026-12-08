@@ -42,14 +42,47 @@ export function recentApplicationIds(storage = browserStorage(), now = Date.now(
   return [...new Set(rows.map(row => String(row.id)))];
 }
 
-export function rememberRecentApplication(id, storage = browserStorage(), now = Date.now(), enabled = SAVED_BY_ID_ON) {
+// `extra` is { related: { centreId, linkId }, courseIds } from the save, kept for the same five minutes so "Edit application" can fetch those
+// records by id: a CRM search can miss rows created a minute or two ago, which left the form blank.
+const CRM_ID = /^\d{10,25}$/;
+const cleanIds = list => (Array.isArray(list) ? list.map(String).filter(i => CRM_ID.test(i)).slice(0, 50) : []);
+export function rememberRecentApplication(
+  id,
+  storage = browserStorage(),
+  now = Date.now(),
+  enabled = SAVED_BY_ID_ON,
+  extra = {},
+) {
   if (!enabled) return;
-  if (!/^\d{10,25}$/.test(String(id || ''))) return;
+  if (!CRM_ID.test(String(id || ''))) return;
   const rows = read(storage, now).filter(row => String(row.id) !== String(id));
-  rows.unshift({ id: String(id), service: 'accreditation', savedAt: now });
+  const previous = read(storage, now).find(row => String(row.id) === String(id)) || {};
+  const centreId = String(extra?.related?.centreId || previous.centreId || '');
+  const linkId = String(extra?.related?.linkId || previous.linkId || '');
+  const courseIds = cleanIds(extra?.courseIds).length ? cleanIds(extra.courseIds) : cleanIds(previous.courseIds);
+  rows.unshift({
+    id: String(id),
+    service: 'accreditation',
+    savedAt: now,
+    ...(CRM_ID.test(centreId) ? { centreId } : {}),
+    ...(CRM_ID.test(linkId) ? { linkId } : {}),
+    ...(courseIds.length ? { courseIds } : {}),
+  });
   try {
     storage?.setItem(KEY, JSON.stringify(rows.slice(0, MAX_IDS)));
   } catch {
     /* storage can be blocked */
   }
+}
+
+// What the browser remembers about an application it saved in the last five minutes, to send with "Edit application".
+export function recentApplicationHints(id, storage = browserStorage(), now = Date.now(), enabled = SAVED_BY_ID_ON) {
+  if (!enabled) return {};
+  const row = read(storage, now).find(r => String(r.id) === String(id));
+  if (!row) return {};
+  return {
+    ...(CRM_ID.test(String(row.centreId || '')) ? { centreId: String(row.centreId) } : {}),
+    ...(CRM_ID.test(String(row.linkId || '')) ? { linkId: String(row.linkId) } : {}),
+    ...(cleanIds(row.courseIds).length ? { courseIds: cleanIds(row.courseIds) } : {}),
+  };
 }

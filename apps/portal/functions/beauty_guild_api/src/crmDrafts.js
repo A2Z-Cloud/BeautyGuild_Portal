@@ -514,7 +514,14 @@ function registerDraftRoutes(
     withAuth(async (req, res) => {
       gateAccreditation();
       if (!config.editSubmittedEnabled) fail('NOT_FOUND', 'Not found.', 404);
-      res.json({ draft: await accreditation.reopen(req, req.params.id, req.draftContact) });
+      const id = value => (/^\d{10,25}$/.test(String(value || '')) ? String(value) : undefined);
+      const body = req.body || {};
+      const hints = {
+        centreId: id(body.centreId),
+        linkId: id(body.linkId),
+        courseIds: (Array.isArray(body.courseIds) ? body.courseIds : []).map(id).filter(Boolean).slice(0, 50),
+      };
+      res.json({ draft: await accreditation.reopen(req, req.params.id, req.draftContact, hints) });
     }),
   );
   router.get(
