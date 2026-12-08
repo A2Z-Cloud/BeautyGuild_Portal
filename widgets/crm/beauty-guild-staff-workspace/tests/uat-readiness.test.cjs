@@ -411,3 +411,10 @@ test('the MTA form asks all seven declarations and sends them in the portal orde
   assert.match(a,/change\.declarations=declarationAnswers\(\)/);
   assert.match(a,/staff-mta-decl-/);
 });
+
+test('Create task offers an owner, defaulting to the signed-in user, and saves it',()=>{
+  const w=fs.readFileSync(path.join(app,'widget.js'),'utf8');
+  assert.match(w,/getAllUsers\(\{Type:'ActiveUsers'\}\)/);
+  assert.match(w,/payload\.Owner=\{id:ownerId\}/);
+  for(const f of ['index.html','widget.html'])assert.match(fs.readFileSync(path.join(app,f),'utf8'),/id="actionOwner"/);
+});
