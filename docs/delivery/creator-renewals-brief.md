@@ -21,7 +21,7 @@ It changes three things recorded as open or "as built" in `creator-payments-app.
 
 | Part | Owner |
 |---|---|
-| Create the Checkout Session and subscription: billing date on the policy date, fixed 12 payments ending at the term end, one combined monthly line, `monthly_plan` details in metadata | Portal function (`checkout.js`) |
+| Create the Checkout Session and subscription: billing date on the policy date where Checkout allows it (an all-recurring basket), a rolling subscription with **no scheduled end**, one combined monthly line, `monthly_plan` details in metadata | Portal function (`checkout.js`) |
 | Retry schedule (days 3, 7 and 14) and Stripe's own failed-payment emails | Stripe settings, or Creator if Stripe cannot (Q3) |
 | Calculating the premium, IPT and pro rata: the rating engine, at quote time. Creator records these figures from the Stripe lines and never recalculates them | Portal function |
 | Webhook processing, CRM writes, Books posting, the Bdx ledger row, pause and resume, repricing, back-dated cancellation | **Creator (this brief)** |
@@ -32,7 +32,7 @@ It changes three things recorded as open or "as built" in `creator-payments-app.
 
 - **D1** Insurance is re-rated about 35 days before renewal. The CRM stores `Renewal_Premium`. Creator puts the new price on the subscription before the 28-day email.
 - **D2** The renewal charge falls on the policy date. A monthly plan's first payment is at commencement.
-- **D3** A monthly plan is a fixed 12 payments ending at the term end.
+- **D3 (withdrawn 8 December 2026)** A monthly plan is rolling, with no scheduled end while auto-renew is on. Creator's `set_auto_renew` sets the end when auto-renew is turned off. Stripe Checkout rejects `cancel_at`, and a scheduled end at creation would make `sync_auto_renew` flip every monthly member to auto-renew off.
 - **D4** A failed renewal is retried on days 3, 7 and 14 after the renewal date, then goes to staff review.
 - **D5** Cover carries on for 14 days while retries run. If every retry fails, cover is cancelled with effect from the renewal date. Hiscox must agree. Fallback is no grace.
 - **D7** One Bdx renewal row per policy, written on the first successful payment of the renewal.
@@ -79,7 +79,7 @@ Use a Stripe test clock, which the closure pack notes the portal cannot yet atta
 | T1 | Annual insurance renewal succeeds on day 0 | CR1: term extended, one ledger row, Renewed |
 | T2 | Fails, then succeeds on day 7 | One row, effective date is the renewal date, processed date is day 7 |
 | T3 | Every retry fails | CR3: Failed, cancelled from the renewal date, no row, staff flagged |
-| T4 | Monthly renewal | First instalment writes the row, instalments 2 to 12 do not, ends at the term end |
+| T4 | Monthly renewal | First instalment writes the row, later instalments do not, and the subscription carries on (no scheduled end) |
 | T5 | Turn auto-renew off on a monthly plan | Due instalments collect, then it ends. Back on clears the end |
 | T6 | Hold set before renewal | No charge. Resume collects |
 | T7 | Re-rate then renewal | The invoice carries the repriced lines, split by section |
