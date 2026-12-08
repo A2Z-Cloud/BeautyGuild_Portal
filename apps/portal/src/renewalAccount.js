@@ -24,3 +24,26 @@ export function renewalRows(item, preferences) {
   rows.push(['Payment history', NOT_YET]);
   return rows;
 }
+
+// The on/off control for one renewal item. Only offered when the preference could be read (so a failed or switched-off read never shows a
+// control that cannot work). Turning it off only stops the next renewal: it never cancels or refunds the current term (spec D9), and the
+// wording says so. `next` is the value a click would save.
+export function autoRenewControl(item, preferences) {
+  const current = preferences?.[item.kind]?.autoRenew;
+  if (typeof current !== 'boolean') return null;
+  const what = item.kind === 'membership' ? 'membership' : 'insurance';
+  return current
+    ? {
+        service: item.kind,
+        next: false,
+        button: 'Turn off auto-renewal',
+        confirm:
+          'Your ' + what + ' will stop renewing automatically at the end of its term. Your current term is not cancelled and nothing is refunded.',
+      }
+    : {
+        service: item.kind,
+        next: true,
+        button: 'Turn on auto-renewal',
+        confirm: null,
+      };
+}

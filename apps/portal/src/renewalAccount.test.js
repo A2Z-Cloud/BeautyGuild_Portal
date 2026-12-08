@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferenceLabel, renewalRows } from './renewalAccount.js';
+import { autoRenewControl, preferenceLabel, renewalRows } from './renewalAccount.js';
 
 test('renewal dates show in UK format, unknown dates stay "Not available yet"', () => {
   const rows = Object.fromEntries(
@@ -27,4 +27,21 @@ test('the preference comes from the K11 auto-renew response, unknown when that i
   assert.equal(preferenceLabel({ insurance: { autoRenew: true } }, 'insurance'), 'On');
   assert.equal(preferenceLabel({ membership: null }, 'membership'), 'Not available yet');
   assert.equal(preferenceLabel(null, 'insurance'), 'Not available yet');
+});
+
+test('the auto-renew control offers the opposite of the current preference and warns before turning off', () => {
+  const on = autoRenewControl({ kind: 'membership' }, { membership: { autoRenew: true } });
+  assert.equal(on.next, false);
+  assert.equal(on.service, 'membership');
+  assert.equal(on.button, 'Turn off auto-renewal');
+  assert.match(on.confirm, /not cancelled/);
+  const off = autoRenewControl({ kind: 'insurance' }, { insurance: { autoRenew: false } });
+  assert.equal(off.next, true);
+  assert.equal(off.service, 'insurance');
+  assert.equal(off.confirm, null);
+});
+
+test('no auto-renew control when the preference could not be read', () => {
+  assert.equal(autoRenewControl({ kind: 'membership' }, null), null);
+  assert.equal(autoRenewControl({ kind: 'membership' }, { membership: null }), null);
 });
