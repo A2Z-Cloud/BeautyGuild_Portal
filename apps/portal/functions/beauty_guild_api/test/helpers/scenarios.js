@@ -16,6 +16,8 @@ const INS_OK = {
   insDemandsNeedsAccepted: 'yes',
   insNonAdvisedAccepted: 'yes',
 };
+const LIVE_RENEWAL = { PORTAL_RENEWAL_BILLING_ENABLED: 'true', PORTAL_FOLD_MONTHLY_ADMIN_FEE: 'true' };
+const inDays = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const FULL = {
   id: IDS.deal,
   Stage: 'Active',
@@ -157,6 +159,31 @@ const SCENARIOS = [
     'membership change: an extra branch and a badge',
     { deals: [FULL] },
     { service: 'membership_change', recordId: IDS.deal, branches: 'nails', addons: { badge: 1 } },
+  ],
+  // The switches that are on in Development. A monthly plan for a linked member carries the policy dates, so these are the cases where
+  // the portal once sent subscription_data[cancel_at], which Stripe Checkout rejects (Round 3 smoke test, 8 December 2026). The fake
+  // Stripe accepts anything, so only the real-Stripe contract test can fail on a bad parameter.
+  [
+    'membership with insurance: monthly, linked member, renewal billing and admin fee fold on',
+    { env: LIVE_RENEWAL },
+    { ...BUY, level: 'full_non_salon', billing: 'monthly', insurance: INS_OK, country: 'United Kingdom' },
+  ],
+  [
+    'membership with insurance: monthly, starting in 30 days (joining fee is one-off, so no anchor), renewal billing on',
+    { env: LIVE_RENEWAL },
+    {
+      ...BUY,
+      level: 'full_non_salon',
+      billing: 'monthly',
+      insurance: INS_OK,
+      country: 'United Kingdom',
+      start: inDays(30),
+    },
+  ],
+  [
+    'accreditation: monthly, renewal billing and admin fee fold on',
+    { deals: [FULL], env: LIVE_RENEWAL },
+    { service: 'accreditation', recordId: IDS.acc, billing: 'monthly' },
   ],
 ];
 

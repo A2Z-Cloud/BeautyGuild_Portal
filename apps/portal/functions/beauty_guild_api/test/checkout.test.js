@@ -742,7 +742,7 @@ test('with the renewal billing switch off (the default), a monthly plan sets nei
     MEM_ENV,
   );
 });
-test('with the renewal billing switch on, a monthly plan starting today ends after the twelfth payment but has no billing anchor (D3)', async () => {
+test('with the renewal billing switch on, a monthly plan starting today has no billing anchor and no scheduled end (Stripe rejects cancel_at; Creator reads it as auto-renew off)', async () => {
   const w = unlinked(world({ priceOverride: RECURRING }));
   await withApp(
     w,
@@ -751,18 +751,12 @@ test('with the renewal billing switch on, a monthly plan starting today ends aft
       assert.equal(r.status, 201, JSON.stringify(r.body));
       const p = w.stripePosts[0].params;
       assert.equal(p.get('subscription_data[billing_cycle_anchor]'), null, 'Stripe anchors on the moment of payment');
-      const today = new Date().toISOString().slice(0, 10);
-      const yearEnd = start => {
-        const d = new Date(start + 'T00:00:00Z');
-        d.setUTCFullYear(d.getUTCFullYear() + 1);
-        return Math.floor(d.getTime() / 1000);
-      };
-      assert.equal(p.get('subscription_data[cancel_at]'), String(yearEnd(today)));
+      assert.equal(p.get('subscription_data[cancel_at]'), null, 'no scheduled end: Creator set_auto_renew owns it');
     },
     { ...MEM_ENV, PORTAL_RENEWAL_BILLING_ENABLED: 'true' },
   );
 });
-test('with the renewal billing switch on, a membership with insurance started up to 30 days ahead anchors billing on that date and ends 12 payments later (D2, D3)', async () => {
+test('with the renewal billing switch on, a membership with insurance started up to 30 days ahead has a joining fee, so Checkout gets no billing anchor (Stripe rejects proration none with one-time prices) and no scheduled end', async () => {
   const w = world({ priceOverride: RECURRING });
   await withApp(
     w,
@@ -773,11 +767,11 @@ test('with the renewal billing switch on, a membership with insurance started up
       assert.equal(r.status, 201, JSON.stringify(r.body));
       const p = w.stripePosts[0].params;
       const anchor = Math.floor(new Date(start + 'T00:00:00Z').getTime() / 1000);
-      const d = new Date(start + 'T00:00:00Z');
-      d.setUTCFullYear(d.getUTCFullYear() + 1);
-      assert.equal(p.get('subscription_data[billing_cycle_anchor]'), String(anchor));
-      assert.equal(p.get('subscription_data[proration_behavior]'), 'none');
-      assert.equal(p.get('subscription_data[cancel_at]'), String(Math.floor(d.getTime() / 1000)));
+      assert.ok(anchor > 0);
+      assert.equal(p.get('line_items[1][price_data][recurring][interval]'), null, 'the joining fee is a one-off line');
+      assert.equal(p.get('subscription_data[billing_cycle_anchor]'), null);
+      assert.equal(p.get('subscription_data[proration_behavior]'), null);
+      assert.equal(p.get('subscription_data[cancel_at]'), null);
     },
     { ...MEM_ENV, PORTAL_RENEWAL_BILLING_ENABLED: 'true' },
   );

@@ -7,6 +7,7 @@
 //   (A monthly plan's joining fee and add-ons are one-off lines on the first invoice, so there is no schedule to test.)
 // Nothing is charged: sessions are expired straight away. Skipped unless STRIPE_TEST_KEY (an sk_test_ key) is set, so it never runs by accident:
 //   STRIPE_TEST_KEY=sk_test_... npm run test:stripe        (in apps/portal)
+// Add STRIPE_CONTRACT_ONLY='renewal billing' to run only the scenarios whose label matches.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const plans = require('../src/plans');
@@ -57,7 +58,9 @@ test(
   async () => {
     const made = [];
     try {
-      for (const [label, opts, body] of SCENARIOS) {
+      // STRIPE_CONTRACT_ONLY=<regex> runs only the scenarios whose label matches (for example `renewal billing`).
+      const only = process.env.STRIPE_CONTRACT_ONLY ? new RegExp(process.env.STRIPE_CONTRACT_ONLY, 'i') : null;
+      for (const [label, opts, body] of SCENARIOS.filter(([name]) => !only || only.test(name))) {
         const state = world({ ...opts, liveStripe: true });
         let status;
         await withApp(

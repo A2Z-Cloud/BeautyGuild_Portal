@@ -38,17 +38,14 @@ const { branchCouponPlan, createBranchCoupon } = require('./branchCoupon');
 const { fitToStripeLimit, filledCount, MAX_FILLED_KEYS } = require('./metadataContract');
 
 const STRIPE = 'https://api.stripe.com/v1';
-// A monthly subscription's billing date and its fixed 12 payments (auto-renewals-spec.md, decisions D2, D3). `isoDay` is the
-// UTC midnight of an ISO day (`YYYY-MM-DD`); `anchorMonthsOn` adds whole months the same way a calendar would, so a plan
-// started on the 31st still lands on a real date. Stripe refuses a billing_cycle_anchor that is not in the future, so it is
-// only set when the policy starts after today: on the (overwhelmingly usual) same-day start, Stripe's own default anchor
-// (the moment the customer pays) already is the commencement date, and the term end below is used for cancel_at instead.
+// A monthly subscription's billing date (auto-renewals-spec.md, decision D2). `isoDay` is the UTC midnight of an ISO day (`YYYY-MM-DD`).
+// Stripe refuses a billing_cycle_anchor that is not in the future, so it is only set when the policy starts after today: on the
+// (overwhelmingly usual) same-day start, Stripe's own default anchor (the moment the customer pays) already is the commencement date.
+// The portal never sets a scheduled end (cancel_at): Stripe Checkout rejects it ("unknown parameter", found in the Round 3 smoke test), and
+// Creator reads any scheduled end as "auto-renew is OFF" (sync_auto_renew) and a subscription that ends as Cancelled
+// (process_subscription_event). A scheduled end is only ever set by Creator's set_auto_renew when auto-renew is turned off, so a monthly
+// plan runs on until then (the Guild's decisions D9 and MTA-D22; D3's "fixed 12 payments" is withdrawn).
 const isoDayEpoch = iso => Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 1000);
-const anchorMonthsOn = (iso, months) => {
-  const d = new Date(iso + 'T00:00:00Z');
-  d.setUTCMonth(d.getUTCMonth() + months);
-  return Math.floor(d.getTime() / 1000);
-};
 const JOINED_AS_ASSOCIATE = 'Customer joined as Associate';
 const ID = /^\d{10,25}$/;
 // Stripe will not take a charge under 30p; below 50p a pro-rated line is not worth taking online.
@@ -1430,17 +1427,19 @@ function registerCheckoutRoutes(
       if (b.plan) {
         params.set('subscription_data[metadata][plan]', 'monthly');
         params.set('subscription_data[metadata][contact_id]', String(b.contact?.id || ''));
-        // Billing date and fixed 12 payments (auto-renewals-spec.md, decisions D2, D3). `start` is the policy's own
-        // commencement, chosen up to 30 days ahead for insurance; `expiry` is its term end.
+        // Billing date (auto-renewals-spec.md, decision D2). `start` is the policy's own commencement, chosen up to 30 days ahead for
+        // insurance. No scheduled end is sent (see the note at the top of this file): Stripe rejects it and Creator reads it as auto-renew off.
         if (renewalBillingEnabled) {
           const start = b.prepared.start,
             today = new Date(now()).toISOString().slice(0, 10);
-          if (start && start > today) {
+          // Stripe Checkout refuses proration_behavior 'none' when the basket has a one-time price ("You cannot set proration_behavior to
+          // none in a Checkout Session with one-time prices", found against real Stripe), and the joining fee and add-ons are one-time lines.
+          // So the anchor is only set for a basket that is all recurring; otherwise billing starts when the customer pays. Moving a
+          // one-off basket's first monthly payment to the policy date needs a decision (a trial to the start date, or Creator re-anchoring).
+          const hasOneOffLine = b.lines.some(l => !l.interval);
+          if (start && start > today && !hasOneOffLine) {
             params.set('subscription_data[billing_cycle_anchor]', String(isoDayEpoch(start)));
             params.set('subscription_data[proration_behavior]', 'none');
-            params.set('subscription_data[cancel_at]', String(anchorMonthsOn(start, plans.PAYMENTS)));
-          } else if (b.prepared.expiry) {
-            params.set('subscription_data[cancel_at]', String(isoDayEpoch(b.prepared.expiry) + 86400));
           }
         }
       }
