@@ -33,7 +33,16 @@ function createCreatorReader({
     }
     const body = await response.json().catch(() => null);
     if (body?.code === 9280) return [];
-    if (!response.ok || body?.code !== 3000 || !Array.isArray(body?.data)) throw unavailable();
+    if (!response.ok || body?.code !== 3000 || !Array.isArray(body?.data)) {
+      // For the log only (never the caller): Creator's own answer, so a bad filter or scope can be told apart. No token or header.
+      console.error('creator_report_failed', {
+        report,
+        status: response.status,
+        code: body?.code,
+        message: String(body?.message || '').slice(0, 200),
+      });
+      throw unavailable();
+    }
     return body.data;
   };
 }
