@@ -202,13 +202,10 @@ function loadConfig(env = process.env) {
     schoolWritesEnabled: env.PORTAL_SCHOOL_WRITES_ENABLED === 'true',
     // School Image/Logo uploads go straight to the WordPress Media Library (the same Application Password the
     // CRM-to-WordPress sync uses); CRM only ever stores the returned media URL, never the file itself.
-    // TEMPORARY: hardcoded because the Development console's env vars for this aren't taking effect yet.
-    // Revert to reading only from env once that's sorted: schoolMediaEnabled: env.PORTAL_SCHOOL_MEDIA_ENABLED === 'true',
-    // wordpressUsername: String(env.WORDPRESS_USERNAME || '').trim(), wordpressAppPassword: String(env.WORDPRESS_APP_PASSWORD || ''),
-    schoolMediaEnabled: env.PORTAL_SCHOOL_MEDIA_ENABLED === 'true' || true,
+    schoolMediaEnabled: env.PORTAL_SCHOOL_MEDIA_ENABLED === 'true',
     wordpressBaseUrl: httpsUrl(env.WORDPRESS_BASE_URL, 'https://paula356.sg-host.com', 'WORDPRESS_BASE_URL'),
     wordpressUsername: String(env.WORDPRESS_USERNAME || 'BG A2ZCloud').trim(),
-    wordpressAppPassword: String(env.WORDPRESS_APP_PASSWORD || '6Vuw JFzS bKH2 3O8r VPo8 gyQv'),
+    wordpressAppPassword: String(env.WORDPRESS_APP_PASSWORD || ''),
     // Website feed: portal to WordPress (professional-register-spec.md, section 10, D12, task T15a). websiteSyncEnabled
     // already exists above (staffRegister.js's sync retry, G6); these two post type slugs are the new setting this task
     // adds, both empty until the website developer confirms the real ones (Q6) - websiteSync.js refuses to push when a

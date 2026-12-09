@@ -5,7 +5,11 @@ const { loadConfig } = require('../src/config');
 const { createApp } = require('../src/app');
 const { mapInvoice, createSchoolApi } = require('../src/schoolServices');
 
-const cfg = loadConfig({ PORTAL_SCHOOL_SERVICES_ENABLED: 'true' });
+const cfg = loadConfig({
+  PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+  PORTAL_SCHOOL_MEDIA_ENABLED: 'true',
+  WORDPRESS_APP_PASSWORD: 'app-pass',
+});
 function upstream(url) {
   const str = String(url),
     u = decodeURIComponent(str);
