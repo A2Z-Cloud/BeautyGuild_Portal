@@ -1,6 +1,6 @@
 # Part 3: patches to the saved functions (step C)
 
-Twelve patches, one block per function, in the order to apply them. Create all the new functions in [scripts/](scripts/) **first**. Compare each Find block with your saved code before changing anything.
+Twelve patches (P1 to P12, plus the Round 3 follow-ups in Part 7), one block per function, in the order to apply them. Create all the new functions in [scripts/](scripts/) **first**. Compare each Find block with your saved code before changing anything.
 
 | # | Function | Change | Needs script |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Twelve patches, one block per function, in the order to apply them. Create all t
 | P10 | `CRM.fulfil_membership_purchase`, `CRM.get_or_create_crm_deal` | Session reference on extensions, and `Auto_Renew` with consent | |
 | P11 | `CRM.apply_policy_revision` | A removed cover row is Cancelled, and where `Document_Status` lives | |
 | P12 | `Stripe.process_log_row` | **Last.** The expired-checkout route and the payment-failed route | 05, 11 |
+| P13 to P17 | See [06-round3-findings-and-patches.md](06-round3-findings-and-patches.md) | Round 3 test findings, 9 December: the status guard on `handle_checkout_expired` and `process_renewal_failure` (do first), the voucher count brackets, P10(b) still to apply, and `Auto_Renew` and the later amount on the Subscription row | |
 
 **P2, P3 and P10 together.** P2 adds a tenth parameter to `create_membership_extension`, so every caller must pass it in the same sitting or Creator reports a wrong number of parameters. Search the whole app for `create_membership_extension(`. The callers are in P3 and P10.
 

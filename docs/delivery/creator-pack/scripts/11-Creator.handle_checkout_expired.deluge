@@ -21,7 +21,7 @@ map Creator.handle_checkout_expired(int log_id)
 		}
 		current_status = log_rows.Status;
 		event_type = log_rows.Event_Type;
-		if((current_status != "Received" && current_status != "Failed") || event_type != "checkout.session.expired")
+		if((current_status != "Processing" && current_status != "Failed") || event_type != "checkout.session.expired")
 		{
 			return {"status":"skipped","message":"Row is " + current_status + " / " + event_type};
 		}

@@ -21,7 +21,7 @@ map Creator.process_renewal_failure(int log_id)
 		{
 			return {"status":"error","message":"No Stripe_Webhook_Log row " + log_id};
 		}
-		if((log_rows.Status != "Received" && log_rows.Status != "Failed") || log_rows.Event_Type != "invoice.payment_failed")
+		if((log_rows.Status != "Processing" && log_rows.Status != "Failed") || log_rows.Event_Type != "invoice.payment_failed")
 		{
 			return {"status":"skipped","message":"Row is " + log_rows.Status + " / " + log_rows.Event_Type};
 		}
