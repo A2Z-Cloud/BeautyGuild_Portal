@@ -57,6 +57,18 @@ function world({
   const json = (body, status = 200) => ({ status, ok: status < 400, json: async () => body });
   state.fetchImpl = async (url, init = {}) => {
     url = String(url);
+    // The Associate being upgraded is paid by a fake customer, so its lookups cannot be answered by real Stripe. Even with liveStripe they come
+    // from the fake (reads only); the credit coupon and the Checkout Session are still made by the real Stripe.
+    if (liveStripe && (init.method || 'GET') === 'GET' && url.startsWith('https://api.stripe.com/')) {
+      if (associateSession && url.startsWith('https://api.stripe.com/v1/subscriptions/search'))
+        return json({ data: [{ id: 'sub_prev' }] });
+      if (associateSession && url.startsWith('https://api.stripe.com/v1/checkout/sessions?'))
+        return json({ data: [associateSession] });
+      if (associateInvoices && url.startsWith('https://api.stripe.com/v1/invoices?'))
+        return json({ data: associateInvoices });
+      if (associateInvoices && url.includes('/v1/prices/price_assoc_mem'))
+        return json({ id: 'price_assoc_mem', lookup_key: 'MEM-ASSOC-Y', recurring: { interval: 'month' } });
+    }
     if (liveStripe && url.startsWith('https://api.stripe.com/')) {
       if (init.method === 'POST' && url.endsWith('/checkout/sessions'))
         state.stripePosts.push({ params: new URLSearchParams(init.body) });
