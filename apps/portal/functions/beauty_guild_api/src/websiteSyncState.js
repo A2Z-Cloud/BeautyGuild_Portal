@@ -91,6 +91,7 @@ async function recordSyncFailure({
           'Last error: ' + String(message == null ? '' : message).trim(),
           new Date(now()).toISOString(),
         ].join('\n'),
+        $se_module: module,
         Parent_Id: { module: { api_name: module }, id: String(id) },
       });
       noted = true;

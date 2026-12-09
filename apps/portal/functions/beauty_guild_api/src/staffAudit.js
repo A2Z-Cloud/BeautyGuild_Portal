@@ -26,6 +26,8 @@ function createStaffAudit({ crmWriter, now = Date.now, log = console.warn }) {
           ...lines.map(l => clean(l, 500)),
           new Date(now()).toISOString(),
         ].join('\n'),
+        // This CRM refuses a Note without $se_module (found 9 December: every audit note was failing, silently).
+        $se_module: module,
         Parent_Id: { module: { api_name: module }, id: String(id) },
       });
       return true;

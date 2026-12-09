@@ -125,6 +125,7 @@ test('a staff revision save writes the revision and a Note naming the staff memb
       assert.match(note.Note_Content, /Sam Staff/);
       assert.match(note.Note_Content, new RegExp(STAFF));
       assert.equal(note.Parent_Id.module.api_name, 'Policy_Revisions');
+      assert.equal(note.$se_module, 'Policy_Revisions', 'this CRM refuses a Note without $se_module');
       assert.equal(note.Parent_Id.id, r.body.revision.id);
     },
     WRITES,
