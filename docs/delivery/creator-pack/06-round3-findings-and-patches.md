@@ -138,7 +138,7 @@ If P10 is applied, the variable `opted_out` is declared in a different function 
 
 ## 6. F5: use `monthly_plan` from the subscription when the session has none
 
-A large monthly basket (membership, insurance, Join page details) fills Stripe's 50 metadata keys, so the portal leaves `monthly_plan` out of the **session**. `Books.expand_combined_lines` then has no `admin_fee`, the £1.50 admin fee is not split into its own line, and the VAT is wrong (F-evidence above). Later monthly invoices read the same stored snapshot (`Subscription.Checkout_Metadata_JSON`), so they are wrong too.
+A large monthly basket (membership, insurance, Join page details) fills Stripe's 50 metadata keys, so the portal leaves `monthly_plan` out of the **session**. `Books.expand_combined_lines` then has no `admin_fee`, the £1.50 admin fee is not split into its own line, and the VAT is wrong (see the Books row in section 1). Later monthly invoices read the same stored snapshot (`Subscription.Checkout_Metadata_JSON`), so they are wrong too.
 
 The portal now puts `monthly_plan` on the **subscription** metadata for every monthly plan (portal PR 267), which has its own 50 keys. Creator should read it from there when the session lacks it, and add it to the metadata it stores, so every later invoice finds it. This needs portal PR 267 to be deployed first. Subscriptions created before it have no `monthly_plan` anywhere and cannot be fixed this way.
 
