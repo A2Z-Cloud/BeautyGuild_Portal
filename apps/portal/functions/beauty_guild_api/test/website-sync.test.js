@@ -45,7 +45,8 @@ const registerEntry = (overrides = {}) => ({
   Website_ID: '',
   Name: 'Jamie Lee',
   Membership_Number: 'BG-1001',
-  Branches: ['Beauty', 'Nails'],
+  Branches: ['Beauty Therapists', 'Nail Technicians'],
+  id: '9001',
   ...overrides,
 });
 
@@ -173,9 +174,9 @@ test('W6: an Enhanced listing whose Enhanced_Until has passed drops the paid-onl
     fetchImpl,
   });
   assert.equal(result.action, 'created');
-  assert.equal(calls[0].body.meta.listing_level, 'Simple');
-  assert.equal(calls[0].body.meta.public_phone, undefined);
-  assert.equal(calls[0].body.meta.website_url, undefined);
+  assert.equal(calls[0].body.acf.listing_level, 'simple');
+  assert.equal(calls[0].body.acf.public_phone, undefined);
+  assert.equal(calls[0].body.acf.website_url, undefined);
 });
 
 test('W6b: a currently-Enhanced listing (Enhanced_Until today or later) keeps the paid-only fields', async () => {
@@ -189,11 +190,11 @@ test('W6b: a currently-Enhanced listing (Enhanced_Until today or later) keeps th
     fetchImpl,
   });
   assert.equal(result.action, 'created');
-  assert.equal(calls[0].body.meta.listing_level, 'Enhanced');
-  assert.equal(calls[0].body.meta.public_phone, '01234 567890');
+  assert.equal(calls[0].body.acf.listing_level, 'enhanced');
+  assert.equal(calls[0].body.acf.public_phone, '01234 567890');
 });
 
-test('W7: only the first 1000 characters of a long About are sent', async () => {
+test('W7: a long About is sent in full (the website applies its own limit)', async () => {
   const { fetchImpl, calls } = fakeWordPress();
   const longAbout = 'x'.repeat(1500);
   await syncToWebsite({
@@ -203,7 +204,7 @@ test('W7: only the first 1000 characters of a long About are sent', async () => 
     config: cfg(),
     fetchImpl,
   });
-  assert.equal(calls[0].body.content.length, 1000);
+  assert.equal(calls[0].body.acf.about.length, 1500);
 });
 
 test('W8: Map_Display Hidden sends no coordinates', async () => {
@@ -215,8 +216,8 @@ test('W8: Map_Display Hidden sends no coordinates', async () => {
     config: cfg(),
     fetchImpl,
   });
-  assert.equal(calls[0].body.meta.latitude, undefined);
-  assert.equal(calls[0].body.meta.longitude, undefined);
+  assert.equal(calls[0].body.acf.latitude, undefined);
+  assert.equal(calls[0].body.acf.longitude, undefined);
 });
 
 test('W8b: Map_Display Approximate rounds the coordinates', async () => {
@@ -228,8 +229,8 @@ test('W8b: Map_Display Approximate rounds the coordinates', async () => {
     config: cfg(),
     fetchImpl,
   });
-  assert.equal(calls[0].body.meta.latitude, 51.5);
-  assert.equal(calls[0].body.meta.longitude, -0.12);
+  assert.equal(calls[0].body.acf.latitude, 51.5);
+  assert.equal(calls[0].body.acf.longitude, -0.12);
 });
 
 test('W8c: Map_Display Exact sends the coordinates as given', async () => {
@@ -241,8 +242,8 @@ test('W8c: Map_Display Exact sends the coordinates as given', async () => {
     config: cfg(),
     fetchImpl,
   });
-  assert.equal(calls[0].body.meta.latitude, 51.50123456);
-  assert.equal(calls[0].body.meta.longitude, -0.123456);
+  assert.equal(calls[0].body.acf.latitude, 51.50123456);
+  assert.equal(calls[0].body.acf.longitude, -0.123456);
 });
 
 test('W11: switch off sends nothing to WordPress at all', async () => {
@@ -269,4 +270,81 @@ test('post type not configured sends nothing, even with the switch on', async ()
   });
   assert.equal(result.action, 'skipped');
   assert.equal(calls.length, 0);
+});
+
+test('W12: a register entry maps to ACF fields, the branch terms and the membership number slug', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'register_entry',
+    record: registerEntry(),
+    postType: 'bg_register',
+    config: cfg(),
+    fetchImpl,
+  });
+  const b = calls[0].body;
+  assert.equal(b.slug, 'BG-1001');
+  assert.deepEqual(b.acf, { membership_number: 'BG-1001', registration_status: 'current', zohoid: '9001' });
+  assert.deepEqual(b.bg_branch, [27, 28]);
+  assert.equal(b.meta, undefined);
+  assert.equal(b.featured_media, undefined);
+});
+
+test('W13: a listing maps delivery modes, display choices, facilities and a full 7 day week', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'business_listing',
+    record: businessListing({
+      id: '55',
+      Town: 'Hayes',
+      Delivery_Modes: ['Salon', 'Therapist home'],
+      Address_Display: 'Town',
+      Map_Display: 'Hidden',
+      Facilities: ['parking', 'wifi'],
+      Enquiries_Enabled: true,
+      Opening_Hours: [
+        { Day: 'Monday', Closed: false, Opens: '09:00', Closes: '17:30' },
+        { Day: 'Tuesday', Closed: true, Opens: '', Closes: '' },
+      ],
+      Custom_Treatments: [
+        { Name1: 'Glow facial', Category: 'Facials & Skincare', Duration: '60', Price: '55', Short_Description: 'x' },
+      ],
+    }),
+    postType: 'business',
+    config: cfg(),
+    fetchImpl,
+  });
+  const a = calls[0].body.acf;
+  assert.deepEqual(a.delivery_modes, ['salon', 'therapist_home']);
+  assert.equal(a.town, 'Hayes');
+  assert.equal(a.address_display, 'town');
+  assert.equal(a.map_display, 'hidden');
+  assert.deepEqual(a.facilities, ['parking', 'wifi']);
+  assert.equal(a.enquiries_enabled, true);
+  assert.equal(a.opening_hours.length, 7);
+  assert.deepEqual(a.opening_hours[0], { day: 'mon', closed: false, opens: '09:00:00', closes: '17:30:00' });
+  assert.deepEqual(a.opening_hours[1], { day: 'tue', closed: true, opens: null, closes: null });
+  assert.equal(a.opening_hours[6].closed, true);
+  assert.deepEqual(a.custom_treatments, [
+    { category: 62, name: 'Glow facial', description: 'x', duration: 60, price: 55 },
+  ]);
+  assert.equal(a.zohoid, '55');
+});
+
+test('W14: paid contact links go out only while Enhanced, with enhanced_until as Ymd', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'business_listing',
+    record: businessListing({
+      Listing_Level: 'Enhanced',
+      Enhanced_Until: '2099-03-04',
+      Instagram: 'https://i.test/a',
+      TikTok: 'https://t.test/a',
+    }),
+    postType: 'business',
+    config: cfg(),
+    fetchImpl,
+  });
+  assert.equal(calls[0].body.acf.enhanced_until, '20990304');
+  assert.equal(calls[0].body.acf.instagram_url, 'https://i.test/a');
+  assert.equal(calls[0].body.acf.tiktok_url, 'https://t.test/a');
 });

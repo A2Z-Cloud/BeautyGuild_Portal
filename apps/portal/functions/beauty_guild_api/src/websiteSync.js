@@ -9,8 +9,6 @@
 // this module does not read or write those three fields itself.
 const { HttpError } = require('./errors');
 
-const ABOUT_MAX = 1000;
-
 function authHeader(username, appPassword) {
   return 'Basic ' + Buffer.from(username + ':' + appPassword).toString('base64');
 }
@@ -25,9 +23,43 @@ function roundCoord(value) {
   return Math.round(Number(value) * 100) / 100;
 }
 
-// Map_Display: Hidden omits coordinates entirely; Approximate rounds to 2 decimal places (about 1.1km); Exact (or
-// unset) sends them as given. Only meaningful for business listings - register entries have no address in the
-// mapping table.
+// The mapping targets the website's ACF fields (acf.<field>), not post meta, and its taxonomies (bg_branch). Field names,
+// values and limits come from the website developer's document and the live test site (paula356.sg-host.com), 9 Dec 2026.
+// WordPress is display only: the CRM decides, this module only translates.
+
+// bg_branch term ids and bg_treatment category term ids on the website.
+const BRANCH_TERMS = {
+  'Beauty Therapists': 27,
+  'Nail Technicians': 28,
+  'Hairdressers and Barbers': 29,
+  'Holistic Therapists': 30,
+};
+const CATEGORY_TERMS = {
+  Nails: 31,
+  'Brows & Lashes': 41,
+  'Hair Removal': 53,
+  'Facials & Skincare': 62,
+  Massage: 75,
+  'Holistic Therapies': 86,
+  'Body Treatments': 95,
+  'Make-up & Tanning': 102,
+  'Hair & Barbering': 109,
+  'Wellbeing & Specialist Services': 124,
+};
+const DELIVERY = { Salon: 'salon', 'Therapist home': 'therapist_home', Mobile: 'mobile' };
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const ymd = value =>
+  String(value || '')
+    .replace(/-/g, '')
+    .slice(0, 8);
+const lower = value => String(value || '').toLowerCase();
+function clock(value) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(value || '').trim());
+  return m ? m[1].padStart(2, '0') + ':' + m[2] + ':00' : null;
+}
+
+// Map_Display: Hidden omits coordinates; Approximate rounds to 2 decimal places (about 1.1km); Exact (or unset) as given.
 function mapFields(record) {
   const lat = record.Latitude,
     lng = record.Longitude;
@@ -36,8 +68,7 @@ function mapFields(record) {
   return { latitude: Number(lat), longitude: Number(lng) };
 }
 
-// Address_Display: Full, Town or Area (spec table). Field names (Address_Line_1 etc.) are a reasonable placeholder,
-// not confirmed with the website developer yet (Q6) - nothing elsewhere in this codebase names them either.
+// Kept for the staff views that still show the address as text.
 function addressText(record) {
   const full = [record.Address_Line_1, record.Address_Line_2, record.Town, record.County, record.Postcode]
     .filter(Boolean)
@@ -47,65 +78,102 @@ function addressText(record) {
   return full;
 }
 
-// Paid-only fields (section 10): sent only while the listing is Enhanced and still within its paid term. Public_Phone
-// and Website_URL are already named in the spec table; "extra photos" and "enquiries" have no CRM field anywhere else
-// in this codebase yet, so Extra_Photos/Enquiries_Email are a placeholder guess, read defensively and omitted if absent.
-function enhancedFields(record, today) {
-  if (!isEnhancedNow(record, today)) return {};
-  const out = {};
-  if (record.Public_Phone) out.public_phone = record.Public_Phone;
-  if (record.Website_URL) out.website_url = record.Website_URL;
-  if (record.Extra_Photos) out.extra_photos = record.Extra_Photos;
-  if (record.Enquiries_Email) out.enquiries_email = record.Enquiries_Email;
-  return out;
-}
 function isEnhancedNow(record, today) {
   return record.Listing_Level === 'Enhanced' && String(record.Enhanced_Until || '') >= today;
 }
 
-// A CRM reference to a WordPress media id (Photo, Logo): only usable as `featured_media` when it already IS a
-// WordPress media id (a plain number). A URL string cannot be turned into a media id without a fresh upload, which
-// is the separate, existing uploadToWordPressMedia step in wordpress.js, out of scope here.
+// A CRM reference to a WordPress media id: only usable when it already IS a WordPress media id (a plain number).
+// A CRM file cannot become a media id without an upload (the separate uploadToWordPressMedia step), out of scope here.
 function mediaId(value) {
   if (value == null || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
+// Register entry. The slug is the membership number. Town, postcode and business name are left empty on purpose (the
+// website developer fills them from the business listing). registration_end_date is sent only when the member is not
+// current: our Registration_End_Date is the membership expiry, which is always filled while current.
 function registerEntryPayload(record) {
-  const branches = Array.isArray(record.Branches) ? record.Branches.join(', ') : String(record.Branches || '');
-  const payload = {
-    title: record.Name || '',
-    meta: { membership_number: record.Membership_Number || '', branches },
+  const acf = {
+    membership_number: record.Membership_Number || '',
+    registration_status: record.Registration_Status === 'Current' ? 'current' : 'not_current',
+    zohoid: String(record.id || ''),
   };
+  if (acf.registration_status === 'not_current' && record.Registration_End_Date)
+    acf.registration_end_date = ymd(record.Registration_End_Date);
   const photo = mediaId(record.Photo);
-  if (photo != null) payload.featured_media = photo;
+  if (photo != null) acf.therapist_photo = photo;
+  const branches = (Array.isArray(record.Branches) ? record.Branches : [])
+    .map(name => BRANCH_TERMS[name])
+    .filter(Boolean);
+  const payload = { title: record.Name || '', acf, bg_branch: branches };
+  if (record.Membership_Number) payload.slug = String(record.Membership_Number);
   return payload;
 }
 
-// Treatments (Listing_Treatments, Custom_Treatments) are not sent: the spec's own Q7 says this needs Treatment IDs
-// that do not exist yet. Opening hours and team are sent only when the CRM record already carries them - neither is
-// built anywhere else in this codebase yet, so their real field names wait on the website developer too (Q6).
+function openingHours(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  return DAYS.map(day => {
+    const row = rows.find(r => r.Day === day);
+    const opens = row && !row.Closed ? clock(row.Opens) : null;
+    const closes = row && !row.Closed ? clock(row.Closes) : null;
+    const closed = !row || row.Closed === true || !opens || !closes;
+    return { day: day.slice(0, 3).toLowerCase(), closed, opens: closed ? null : opens, closes: closed ? null : closes };
+  });
+}
+
+function customTreatments(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter(r => r.Name1 && CATEGORY_TERMS[r.Category])
+    .slice(0, 5)
+    .map(r => ({
+      category: CATEGORY_TERMS[r.Category],
+      name: r.Name1,
+      description: r.Short_Description || '',
+      duration: Number(r.Duration) || 0,
+      price: Number(r.Price) || 0,
+    }));
+}
+
+// Treatment prices (price_list) wait on the Treatment ids (Q7). Paid-only (Enhanced and within the paid term): contact
+// links and phone. The About text is sent in full: the website applies its own limit.
 function businessListingPayload(record, today) {
-  const payload = {
-    title: record.Name || '',
-    content: String(record.About || '').slice(0, ABOUT_MAX),
-    meta: {
-      delivery_modes: Array.isArray(record.Delivery_Modes) ? record.Delivery_Modes.join(', ') : '',
-      areas_covered: record.Areas_Covered || '',
-      instagram: record.Instagram || '',
-      facebook: record.Facebook || '',
-      listing_level: isEnhancedNow(record, today) ? 'Enhanced' : 'Simple',
-      address: addressText(record),
-      ...mapFields(record),
-      ...enhancedFields(record, today),
-    },
+  const enhanced = isEnhancedNow(record, today);
+  const acf = {
+    listing_level: enhanced ? 'enhanced' : 'simple',
+    about: String(record.About || ''),
+    delivery_modes: (Array.isArray(record.Delivery_Modes) ? record.Delivery_Modes : [])
+      .map(m => DELIVERY[m])
+      .filter(Boolean),
+    town: record.Town || '',
+    address_display: lower(record.Address_Display) || 'full',
+    map_display: lower(record.Map_Display) || 'exact',
+    areas_covered: record.Areas_Covered || '',
+    travel_notes: record.Travel_Notes || '',
+    enquiries_enabled: record.Enquiries_Enabled === true,
+    hours_note: record.Hours_Note || '',
+    facilities: Array.isArray(record.Facilities) ? record.Facilities : [],
+    zohoid: String(record.id || ''),
+    ...mapFields(record),
   };
+  if (record.Coverage_Radius_Miles) acf.coverage_radius_miles = Number(record.Coverage_Radius_Miles);
+  const hours = openingHours(record.Opening_Hours);
+  if (hours) acf.opening_hours = hours;
+  const custom = customTreatments(record.Custom_Treatments);
+  if (custom.length) acf.custom_treatments = custom;
   const logo = mediaId(record.Logo);
-  if (logo != null) payload.featured_media = logo;
-  if (record.Opening_Hours) payload.meta.opening_hours = record.Opening_Hours;
-  if (record.Team) payload.meta.team = record.Team;
-  return payload;
+  if (logo != null) acf.logo = logo;
+  if (enhanced) {
+    if (record.Enhanced_Until) acf.enhanced_until = ymd(record.Enhanced_Until);
+    if (record.Public_Email) acf.public_email = record.Public_Email;
+    if (record.Public_Phone) acf.public_phone = record.Public_Phone;
+    if (record.Website_URL) acf.website_url = record.Website_URL;
+    if (record.Instagram) acf.instagram_url = record.Instagram;
+    if (record.Facebook) acf.facebook_url = record.Facebook;
+    if (record.TikTok) acf.tiktok_url = record.TikTok;
+  }
+  return { title: record.Name || '', acf };
 }
 
 async function postToWordPress({ baseUrl, username, appPassword, fetchImpl, postType, id, body }) {

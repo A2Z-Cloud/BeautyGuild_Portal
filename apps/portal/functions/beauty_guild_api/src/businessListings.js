@@ -17,6 +17,9 @@ const MODES = new Set(['Salon', 'Therapist home', 'Mobile']);
 // CURRENT state without a second CRM read, and the nightly reconcile route reads this same field list too.
 const LISTING_FIELDS =
   'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish,Website_ID,' +
+  // The rest is read for the website feed (websiteSync.js), not shown in the portal.
+  'Town,Address_Display,Map_Display,Latitude,Longitude,Public_Phone,Website_URL,TikTok,Travel_Notes,Coverage_Radius_Miles,' +
+  'Enquiries_Enabled,Hours_Note,Facilities,Opening_Hours,Custom_Treatments,Logo,' +
   'Website_Sync_Status,Website_Sync_Error';
 function clean(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !EDITABLE.has(key)))
