@@ -2637,3 +2637,47 @@ test('interests the Contact already holds are kept, nothing is written when none
     MEM_ENV,
   );
 });
+
+test('a monthly plan always puts its plan details on the subscription, even when the session is too full to carry them (Creator needs the admin fee to split the Books line)', async () => {
+  // The biggest monthly purchase (Join details, add-ons, insurance) fills the session's 50 metadata keys, so the session copy is dropped.
+  const w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({
+        ...BUY,
+        level: 'full_non_salon',
+        billing: 'monthly',
+        insurance: INS_OK,
+        country: 'United Kingdom',
+        tradingName: 'Glow Studio',
+        addressLine1: '10 Test Road',
+        town: 'London',
+        postcode: 'SW1A 1AA',
+        interests: ['Beauty'],
+      });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      const p = w.stripePosts[0].params;
+      const onSubscription = JSON.parse(p.get('subscription_data[metadata][monthly_plan]'));
+      assert.equal(onSubscription.admin_fee, '1.50');
+      assert.equal(onSubscription.later_payment, '15.19');
+      assert.equal(onSubscription.first_payment, '25.19');
+      // When the session still has room, its copy is the same JSON.
+      if (p.get('metadata[monthly_plan]'))
+        assert.equal(p.get('metadata[monthly_plan]'), p.get('subscription_data[metadata][monthly_plan]'));
+    },
+    MEM_ENV,
+  );
+});
+test('an annual plan has no monthly plan details on the subscription', async () => {
+  const w = unlinked(world({ priceOverride: RECURRING }));
+  await withApp(
+    w,
+    async ({ post }) => {
+      const r = await post({ ...BUY, billing: 'annual' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.equal(w.stripePosts[0].params.get('subscription_data[metadata][monthly_plan]'), null);
+    },
+    MEM_ENV,
+  );
+});

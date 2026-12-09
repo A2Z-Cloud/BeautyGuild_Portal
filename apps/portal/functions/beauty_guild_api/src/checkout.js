@@ -1372,17 +1372,21 @@ function registerCheckoutRoutes(
           discountsEntry: discountsEntry(),
         }),
       };
-      // Stripe allows 50 filled metadata keys. The plan is also on the subscription, so it is only added here while there is room.
-      if (b.plan && filledCount(meta) < MAX_FILLED_KEYS)
-        meta.monthly_plan = JSON.stringify({
-          payments: plans.PAYMENTS,
-          first_payment: pounds(b.plan.firstPaymentPence),
-          later_payment: pounds(b.plan.laterPaymentPence),
-          one_off_total: pounds(b.plan.oneOffPence),
-          year_one_total: pounds(b.plan.yearOneTotalPence),
-          admin_fee: pounds(b.plan.adminPence),
-          admin_fee_net: (b.plan.adminPence / 120).toFixed(2),
-        });
+      // Stripe allows 50 filled metadata keys on the session. The monthly plan (the admin fee and the later payment) goes on the session while
+      // there is room, and always on the subscription, which has its own 50 keys. Creator needs it to post the admin fee as its own Books
+      // line (CR8), so it must never be lost: on a large basket the session copy is dropped and Creator reads the subscription's.
+      const monthlyPlanJson = b.plan
+        ? JSON.stringify({
+            payments: plans.PAYMENTS,
+            first_payment: pounds(b.plan.firstPaymentPence),
+            later_payment: pounds(b.plan.laterPaymentPence),
+            one_off_total: pounds(b.plan.oneOffPence),
+            year_one_total: pounds(b.plan.yearOneTotalPence),
+            admin_fee: pounds(b.plan.adminPence),
+            admin_fee_net: (b.plan.adminPence / 120).toFixed(2),
+          })
+        : null;
+      if (monthlyPlanJson && filledCount(meta) < MAX_FILLED_KEYS) meta.monthly_plan = monthlyPlanJson;
       meta = fitToStripeLimit(meta);
       const params = new URLSearchParams({
         mode: b.mode,
@@ -1427,6 +1431,7 @@ function registerCheckoutRoutes(
       if (b.plan) {
         params.set('subscription_data[metadata][plan]', 'monthly');
         params.set('subscription_data[metadata][contact_id]', String(b.contact?.id || ''));
+        params.set('subscription_data[metadata][monthly_plan]', monthlyPlanJson);
         // Billing date (auto-renewals-spec.md, decision D2). `start` is the policy's own commencement, chosen up to 30 days ahead for
         // insurance. No scheduled end is sent (see the note at the top of this file): Stripe rejects it and Creator reads it as auto-renew off.
         if (renewalBillingEnabled) {

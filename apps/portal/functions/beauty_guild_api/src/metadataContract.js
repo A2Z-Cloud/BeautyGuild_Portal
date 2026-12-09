@@ -10,14 +10,17 @@ const DESCRIPTIONS = {
   // Always present
   email: "The customer's verified sign-in email.",
   name: "The customer's full name (from the CRM Contact, or the name typed before a Contact exists).",
-  currency: 'Always GBP.',
-  status: 'Always `pending` when the session is made; the real outcome arrives with the payment events.',
-  source: 'Always `portal_v2`, so Creator can tell portal sessions from any other source.',
+  currency: 'Always GBP. Left out when the session is at Stripe\'s 50 key limit.',
+  status:
+    'Always `pending` when the session is made; the real outcome arrives with the payment events. Left out when the session is at Stripe\'s 50 key limit.',
+  source:
+    'Always `portal_v2`, so Creator can tell portal sessions from any other source. Left out when the session is at Stripe\'s 50 key limit.',
   type: 'The purchase type: membership, membership_insurance, insurance, accreditation, membership_change, additional_venue or membership_addon.',
   contact_id: 'The CRM Contact id. Always set when paying: the portal makes the Contact first if there is none.',
   // Membership
   quote_reference: 'A reference for this quote (`BGP-` and a time code). Not unique across retries.',
-  entry_point: '`member` if the customer already had a Contact, `public` if the portal made one at payment.',
+  entry_point:
+    '`member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe\'s 50 key limit.',
   membership_profile_id: "The member profile of the customer's current membership. Empty for a new member.",
   existing_membership:
     'JSON of the current membership (type, start_date, expiry_date, deal_id) when renewing or upgrading. Empty for a new member.',
@@ -84,7 +87,7 @@ const DESCRIPTIONS = {
   branch_yearly_amount:
     'The full yearly gross price of the extra branches bought, which they cost from the next renewal (what Creator should add to the renewal). `0.00` if none.',
   monthly_plan:
-    "Monthly plans only, and only while there is room under Stripe's 50 key limit (it is also on the subscription): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`.",
+    "Monthly plans only, and only while there is room under Stripe's 50 key limit (it is always on the subscription, see Subscription metadata): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`.",
   // Insurance
   insurance_start_date: 'The policy start date (yyyy-mm-dd).',
   insurance_end_date: 'The policy end date (yyyy-mm-dd).',
@@ -290,6 +293,8 @@ const SESSION_TYPES = {
 const SUBSCRIPTION = {
   plan: '`annual` or `monthly`.',
   contact_id: 'The CRM Contact id, so a renewal can find the customer without the session.',
+  monthly_plan:
+    "Monthly plans only, always: the same JSON as the session's `monthly_plan` (`later_payment`, `admin_fee`, `admin_fee_net` and the rest). The session copy is left out when the session is at Stripe's 50 key limit, so read it here when the session has none.",
 };
 const SUBSCRIPTION_REQUIRED = ['plan', 'contact_id'];
 
@@ -341,17 +346,20 @@ function renderMarkdown() {
 }
 
 // Stripe rejects a session with more than 50 filled metadata keys (empty values do not count; checked in test mode on
-// 24 Oct 2026), and the biggest purchase (Join page details, a branch, add-ons, insurance, monthly) is right at the limit.
-// So that a member is never stopped from paying, the least useful keys go first: a `..._amount_net` whose gross
-// `..._amount` is `0.00` (it carries no information), then `monthly_plan` (the plan is also on the subscription).
+// 24 Oct 2026 and again on 8 Dec 2026), and the biggest purchase (Join page details, a branch, add-ons, insurance, monthly) is
+// over it by one. So that a member is never stopped from paying, the least useful keys go first: a `..._amount_net` whose gross
+// `..._amount` is `0.00` (it carries no information), then `monthly_plan` (the plan is always on the subscription too), then the
+// keys that are constants or labels. Creator's saved code reads none of `currency`, `status`, `source` or `entry_point`
+// (checked in the Creator IDE on 9 Dec 2026), and the real-Stripe contract test runs the biggest monthly purchase.
 const MAX_FILLED_KEYS = 50;
+const LOW_VALUE_KEYS = ['currency', 'status', 'source', 'entry_point'];
 const filledCount = meta => Object.values(meta).filter(v => v !== '').length;
 function fitToStripeLimit(meta) {
   const out = { ...meta };
   const droppable = Object.keys(out).filter(
     k => k.endsWith('_amount_net') && out[k.replace(/_net$/, '')] === '0.00' && out[k] === '0.00',
   );
-  for (const k of [...droppable, 'monthly_plan']) {
+  for (const k of [...droppable, 'monthly_plan', ...LOW_VALUE_KEYS]) {
     if (filledCount(out) <= MAX_FILLED_KEYS) break;
     delete out[k];
   }
@@ -364,6 +372,7 @@ const TESTED_ELSEWHERE = new Set(['insurance_change']);
 module.exports = {
   TESTED_ELSEWHERE,
   MAX_FILLED_KEYS,
+  LOW_VALUE_KEYS,
   filledCount,
   fitToStripeLimit,
   DESCRIPTIONS,
