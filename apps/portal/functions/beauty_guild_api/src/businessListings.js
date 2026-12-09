@@ -153,6 +153,14 @@ function registerBusinessListingRoutes(
     );
     return rows.filter(row => String(row.Listing_Owner?.id) === String(owner.id));
   }
+  async function listingById(req, id) {
+    try {
+      const rows = await call(req, module + '/' + id + '?fields=' + uri(LISTING_FIELDS));
+      return (Array.isArray(rows) ? rows : []).find(row => String(row.id) === String(id)) || null;
+    } catch {
+      return null;
+    }
+  }
   // A member saves a listing (D4, section 10, point 1): push at once if it is published. WordPress being down must
   // never block the save (section 10, Failures) - the CRM write already happened before this runs, so a failure here
   // is logged and swallowed, never thrown - a failed push still writes the record's sync-state fields (T15c,
@@ -223,7 +231,9 @@ function registerBusinessListingRoutes(
         throw new HttpError(409, 'LISTING_LIMIT', 'You have reached the number of business listings allowed.');
       const id = await writer.create(req, module, { ...fields, Listing_Owner: owner.id });
       await pushListingToWebsite(req, owner, id);
-      res.status(201).json({ id });
+      // The new listing, read by id (the CRM search can miss a row created a moment ago), so the page can show it at once.
+      const created = await listingById(req, id);
+      res.status(201).json({ id, ...(created ? { listing: map(created) } : {}) });
     }),
   );
   router.put(

@@ -234,3 +234,17 @@ test('WordPress being down while saving a listing does not fail the member save,
   assert.equal(statePut.record.Website_Sync_Status, 'Pending');
   assert.match(statePut.record.Website_Sync_Error, /^\[attempt 1\]/);
 });
+
+test('creating a listing answers with it even when the CRM search has not indexed it yet', async () => {
+  const state = listingWorld();
+  state.searchLag = ['Business_Listings'];
+  const created = await call(state, 'POST', '', fields);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.listing.name, 'Studio A');
+  assert.equal(created.body.listing.id, created.body.id);
+  assert.deepEqual(
+    (await call(state)).body.listings,
+    [],
+    'the search still misses it, so the page needs the answer above',
+  );
+});

@@ -24,3 +24,11 @@ export function saveErrorMessage(error) {
 
 export const listingLevelText = listing =>
   listing.level + ' listing' + (listing.enhancedUntil ? ' until ' + formatDate(listing.enhancedUntil) : '');
+
+// The CRM's search can miss a listing created a moment ago, so the list read straight after a save may not hold it.
+// `created` is the save's own answer ({ id, listing }); its listing is added when the list lacks it.
+export const withCreatedListing = (listings, created) => {
+  const list = Array.isArray(listings) ? listings : [];
+  const listing = created && created.listing;
+  return listing && listing.id && !list.some(l => String(l.id) === String(listing.id)) ? [...list, listing] : list;
+};
