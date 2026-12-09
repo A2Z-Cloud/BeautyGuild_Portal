@@ -45,7 +45,13 @@ export function recentApplicationIds(storage = browserStorage(), now = Date.now(
 // `extra` is { related: { centreId, linkId }, courseIds } from the save, kept for the same five minutes so "Edit application" can fetch those
 // records by id: a CRM search can miss rows created a minute or two ago, which left the form blank.
 const CRM_ID = /^\d{10,25}$/;
-const cleanIds = list => (Array.isArray(list) ? list.map(String).filter(i => CRM_ID.test(i)).slice(0, 50) : []);
+const cleanIds = list =>
+  Array.isArray(list)
+    ? list
+        .map(String)
+        .filter(i => CRM_ID.test(i))
+        .slice(0, 50)
+    : [];
 export function rememberRecentApplication(
   id,
   storage = browserStorage(),
