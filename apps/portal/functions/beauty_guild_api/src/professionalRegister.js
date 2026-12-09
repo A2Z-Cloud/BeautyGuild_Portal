@@ -111,34 +111,40 @@ function registerProfessionalRegisterRoutes(
       reason: !membership ? 'MEMBERSHIP_NOT_CURRENT' : !insuranceInForce ? 'INSURANCE_EVIDENCE_PENDING' : null,
     };
   }
+  const ENTRY_FIELDS = 'Contact,Membership,Registration_End_Date,' + REGISTER_SYNC_FIELDS;
+  const mapEntry = entry => ({
+    id: String(entry.id),
+    published: entry.Published === true && entry.Staff_Unpublish !== true,
+    staffUnpublished: entry.Staff_Unpublish === true,
+    status: entry.Registration_Status || null,
+    endDate: entry.Registration_End_Date || null,
+    // The raw CRM row, for the website push below (T15b): has the eligibility fields plus the mapping fields
+    // registerEntryPayload reads (REGISTER_SYNC_FIELDS) and Website_ID, nothing this route's own response
+    // shape above did not already read from CRM.
+    record: entry,
+  });
   async function ownEntry(req) {
     if (!module) return null;
     const contactId = String(req.portalContact.id);
     const rows = await call(
       req,
-      module +
-        '/search?criteria=' +
-        uri('(Contact:equals:' + contactId + ')') +
-        '&fields=' +
-        uri('Contact,Membership,Registration_End_Date,' + REGISTER_SYNC_FIELDS),
+      module + '/search?criteria=' + uri('(Contact:equals:' + contactId + ')') + '&fields=' + uri(ENTRY_FIELDS),
     );
     // One entry per Contact. Two concurrent activations can still create two rows until a CRM unique rule on Contact is
     // verified (PR #170, Q9), so the oldest (lowest id) is used and the member is never trapped on a duplicate.
     const owned = rows.filter(row => ownerId(row) === contactId).sort(byOldestId);
-    const entry = owned[0];
-    return entry
-      ? {
-          id: String(entry.id),
-          published: entry.Published === true && entry.Staff_Unpublish !== true,
-          staffUnpublished: entry.Staff_Unpublish === true,
-          status: entry.Registration_Status || null,
-          endDate: entry.Registration_End_Date || null,
-          // The raw CRM row, for the website push below (T15b): has the eligibility fields plus the mapping fields
-          // registerEntryPayload reads (REGISTER_SYNC_FIELDS) and Website_ID, nothing this route's own response
-          // shape above did not already read from CRM.
-          record: entry,
-        }
-      : null;
+    return owned[0] ? mapEntry(owned[0]) : null;
+  }
+  // A read by record id, which does not wait for the CRM's search index. Used right after a create, when the search can
+  // still miss the new row (9 December test: the member's page kept showing Activate and the website push was skipped).
+  async function entryById(req, id) {
+    try {
+      const rows = await call(req, module + '/' + uri(id) + '?fields=' + uri(ENTRY_FIELDS));
+      const row = Array.isArray(rows) ? rows.find(r => String(r.id) === String(id)) : null;
+      return row ? mapEntry(row) : null;
+    } catch {
+      return null;
+    }
   }
   // A member saves or activates an entry (D4, section 10, point 1): push at once if it is published - this is almost
   // always a no-op right after activate (see the comment in /activate below), but still wired in for correctness and
@@ -148,7 +154,7 @@ function registerProfessionalRegisterRoutes(
   // websiteSyncState.js's recordSyncFailure, itself never throwing either), but that write's own failure is also
   // only ever logged, never thrown.
   async function pushEntryToWebsite(req, entry) {
-    if (!entry) return;
+    if (!entry || !entry.record) return;
     let result;
     try {
       result = await syncToWebsite({
@@ -239,7 +245,7 @@ function registerProfessionalRegisterRoutes(
         Activated_On: new Date(now()).toISOString().slice(0, 10),
         Last_Edited_By: 'Portal',
       });
-      const entry = await ownEntry(req);
+      const entry = (await ownEntry(req)) || (await entryById(req, createdId));
       await pushEntryToWebsite(req, entry);
       // A concurrent activation may have won: answer with the oldest entry either way.
       res

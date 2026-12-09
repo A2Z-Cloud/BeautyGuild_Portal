@@ -231,3 +231,14 @@ test('WordPress being down during activate does not fail the member save, but is
   assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Pending');
   assert.match(state.crmPuts[0].record.Website_Sync_Error, /^\[attempt 1\]/);
 });
+
+test('activation answers with the new entry even when the CRM search has not indexed it yet', async () => {
+  const state = registerWorld();
+  state.searchLag = ['Register_Entries'];
+  const created = await activate(state);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.existing, false);
+  assert.ok(created.body.entry, 'the page gets the entry, so it stops showing Activate');
+  assert.equal(created.body.entry.id, state.crm.Register_Entries[0].id);
+  assert.equal(state.crmPosts.length, 1);
+});
