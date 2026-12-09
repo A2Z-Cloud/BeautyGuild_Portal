@@ -3,6 +3,7 @@ import { LegalLinks } from './LegalLinks.jsx';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   Award,
+  BadgeCheck,
   Bookmark,
   BookOpen,
   FileText,
@@ -10,12 +11,12 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  CircleHelp,
   ClipboardList,
   GraduationCap,
   House,
   Menu,
   ShieldCheck,
+  Store,
   UserRound,
   LogIn,
   X,
@@ -60,6 +61,14 @@ const sections = [
   { label: 'My records', path: '/records', icon: ClipboardList },
   { label: 'Saved applications', path: '/drafts', icon: Bookmark, when: () => INTEGRATIONS.crmDrafts },
   { label: 'My schools', path: '/schools', icon: Building2, when: () => INTEGRATIONS.schoolServices },
+  // The professional register and the member's business listings (switched by the register and business listing flags).
+  {
+    label: 'My registration',
+    path: '/my-registration',
+    icon: BadgeCheck,
+    when: () => INTEGRATIONS.professionalRegister,
+  },
+  { label: 'My business', path: '/my-business', icon: Store, when: () => INTEGRATIONS.businessListings },
 ];
 const secondary = [
   { label: 'GTi Courses', path: '/gti-courses', icon: BookOpen },
@@ -71,7 +80,7 @@ const secondary = [
     icon: FileText,
     when: () => INTEGRATIONS.workdrive && INTEGRATIONS.crmRecords,
   },
-  { label: 'Help', path: '/help', icon: CircleHelp },
+  // Help is not in the menu until the page has real content (it shows "Coming soon"). The /help route stays.
 ];
 function NavItems({ items, onNavigate, collapsed }) {
   return (

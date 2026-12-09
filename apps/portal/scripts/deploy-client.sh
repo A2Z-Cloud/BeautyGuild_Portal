@@ -40,6 +40,10 @@ export VITE_PUBLIC_SCHOOL_VERIFICATION=true
 # VITE_PORTAL_MEMBERSHIP_CHANGES=false scripts/deploy-client.sh switches them off.
 export VITE_PORTAL_INSURANCE_CHANGES=true
 export VITE_PORTAL_MEMBERSHIP_CHANGES="${VITE_PORTAL_MEMBERSHIP_CHANGES:-true}"
+# Switched on in Development on 9 December: the class size field on the school edit page (the function's SCHOOL_CLASS_SIZE_FIELD is set), and the
+# sign-up email returning the customer to their application. Each can be switched off with VITE_PORTAL_<name>=false scripts/deploy-client.sh.
+export VITE_PORTAL_CLASS_SIZE="${VITE_PORTAL_CLASS_SIZE:-true}"
+export VITE_PORTAL_SIGNUP_REDIRECT="${VITE_PORTAL_SIGNUP_REDIRECT:-true}"
 # Associate to Full upgrade with the unused fee credited. On by default (3 November). Build with VITE_PORTAL_MEMBERSHIP_UPGRADE=false scripts/deploy-client.sh to switch it off, and keep it
 # in step with the function's PORTAL_MEMBERSHIP_UPGRADE_ENABLED (a client with it on and a function with it off just shows the full price).
 export VITE_PORTAL_MEMBERSHIP_UPGRADE="${VITE_PORTAL_MEMBERSHIP_UPGRADE:-true}"
