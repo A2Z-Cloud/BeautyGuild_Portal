@@ -38,7 +38,9 @@ export function autoRenewControl(item, preferences) {
         next: false,
         button: 'Turn off auto-renewal',
         confirm:
-          'Your ' + what + ' will stop renewing automatically at the end of its term. Your current term is not cancelled and nothing is refunded.',
+          'Your ' +
+          what +
+          ' will stop renewing automatically at the end of its term. Your current term is not cancelled and nothing is refunded.',
       }
     : {
         service: item.kind,

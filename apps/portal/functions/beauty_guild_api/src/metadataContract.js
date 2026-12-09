@@ -10,17 +10,17 @@ const DESCRIPTIONS = {
   // Always present
   email: "The customer's verified sign-in email.",
   name: "The customer's full name (from the CRM Contact, or the name typed before a Contact exists).",
-  currency: 'Always GBP. Left out when the session is at Stripe\'s 50 key limit.',
+  currency: "Always GBP. Left out when the session is at Stripe's 50 key limit.",
   status:
-    'Always `pending` when the session is made; the real outcome arrives with the payment events. Left out when the session is at Stripe\'s 50 key limit.',
+    "Always `pending` when the session is made; the real outcome arrives with the payment events. Left out when the session is at Stripe's 50 key limit.",
   source:
-    'Always `portal_v2`, so Creator can tell portal sessions from any other source. Left out when the session is at Stripe\'s 50 key limit.',
+    "Always `portal_v2`, so Creator can tell portal sessions from any other source. Left out when the session is at Stripe's 50 key limit.",
   type: 'The purchase type: membership, membership_insurance, insurance, accreditation, membership_change, additional_venue or membership_addon.',
   contact_id: 'The CRM Contact id. Always set when paying: the portal makes the Contact first if there is none.',
   // Membership
   quote_reference: 'A reference for this quote (`BGP-` and a time code). Not unique across retries.',
   entry_point:
-    '`member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe\'s 50 key limit.',
+    "`member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe's 50 key limit.",
   membership_profile_id: "The member profile of the customer's current membership. Empty for a new member.",
   existing_membership:
     'JSON of the current membership (type, start_date, expiry_date, deal_id) when renewing or upgrading. Empty for a new member.',

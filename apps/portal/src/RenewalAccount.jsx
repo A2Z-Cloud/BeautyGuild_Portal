@@ -16,7 +16,10 @@ export function RenewalAccount() {
       await portalApi.saveAutoRenew(control.service, control.next);
       setState(prev => ({
         ...prev,
-        preferences: { ...prev.preferences, [item.kind]: { ...prev.preferences?.[item.kind], autoRenew: control.next } },
+        preferences: {
+          ...prev.preferences,
+          [item.kind]: { ...prev.preferences?.[item.kind], autoRenew: control.next },
+        },
       }));
       setResult(prev => ({
         ...prev,
