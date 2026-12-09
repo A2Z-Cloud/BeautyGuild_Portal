@@ -36,8 +36,10 @@ export VITE_PORTAL_CRM_ACCREDITATION=true
 export VITE_PORTAL_PUBLIC_QUOTES=true
 export VITE_PUBLIC_SCHOOL_VERIFICATION=true
 # Insurance changes (MTA R3-4) on the Development client. The server switches (PORTAL_INSURANCE_CHANGES_*) are separate, and a change
-# only saves or takes payment when those are on too. Membership changes (VITE_PORTAL_MEMBERSHIP_CHANGES) stay off here for now.
+# only saves or takes payment when those are on too. Membership changes (VITE_PORTAL_MEMBERSHIP_CHANGES) are on from 9 December, in step with the function's PORTAL_MEMBERSHIP_CHANGES_ENABLED.
+# VITE_PORTAL_MEMBERSHIP_CHANGES=false scripts/deploy-client.sh switches them off.
 export VITE_PORTAL_INSURANCE_CHANGES=true
+export VITE_PORTAL_MEMBERSHIP_CHANGES="${VITE_PORTAL_MEMBERSHIP_CHANGES:-true}"
 # Associate to Full upgrade with the unused fee credited. On by default (3 November). Build with VITE_PORTAL_MEMBERSHIP_UPGRADE=false scripts/deploy-client.sh to switch it off, and keep it
 # in step with the function's PORTAL_MEMBERSHIP_UPGRADE_ENABLED (a client with it on and a function with it off just shows the full price).
 export VITE_PORTAL_MEMBERSHIP_UPGRADE="${VITE_PORTAL_MEMBERSHIP_UPGRADE:-true}"
