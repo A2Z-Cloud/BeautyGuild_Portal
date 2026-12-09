@@ -3,8 +3,9 @@
 // (group G6, spec W9 tier 2). Reads show the entry and listings with the staff-only state: Staff_Unpublish and its reason, the listing level
 // and Enhanced_Until, and the website sync state. Edits go through the customer's own validation (businessListings.clean) and are saved with
 // Last_Edited_By 'Staff'. Staff can also unpublish (with a required reason) and republish, grant an Enhanced listing without payment, and ask
-// for a website sync retry. The sync itself (task T15) is not built: the retry only marks the record Pending, and answers "not available yet"
-// until PORTAL_WEBSITE_SYNC_ENABLED is true. The CRM write is the only thing that happens here; Staff_Unpublish is only ever set or cleared by
+// for a website sync retry. The sync itself is built (T15a to T15c): the retry marks the record Pending for the nightly reconcile
+// in websiteSyncRoute.js to pick up, and answers "not available yet", changing nothing, until PORTAL_WEBSITE_SYNC_ENABLED is true.
+// The CRM write is the only thing that happens here; Staff_Unpublish is only ever set or cleared by
 // a staff member through these routes (the function that syncs never clears it, D11). Every change is a CRM Note on the record.
 const { HttpError } = require('./errors');
 const { clean: cleanListing, map: mapListing, assertCanEdit, ID, LISTING_FIELDS } = require('./businessListings');
