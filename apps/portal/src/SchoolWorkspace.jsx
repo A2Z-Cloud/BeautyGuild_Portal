@@ -22,6 +22,7 @@ import { formatDate } from './format.js';
 import { INTEGRATIONS, portalApi } from './services/api.js';
 import { CLASS_SIZE_ERROR, isClassSize } from './venueInputs.js';
 import { DocumentsPanel } from './DocumentsPanel.jsx';
+import { insuranceFolders } from './accountDocuments.js';
 import { ChangeHistory, CoverSummary } from './MembershipCover.jsx';
 import { GUILD_PHONE } from './insuranceInputs.js';
 import { upgradeLink } from './membershipUpgrade.js';
@@ -781,6 +782,20 @@ export function MembershipManagement() {
 }
 
 export function AccountDocuments() {
+  const [policies, setPolicies] = useState([]);
+  useEffect(() => {
+    if (!INTEGRATIONS.workdrive || !INTEGRATIONS.crmRecords) return;
+    let active = true;
+    portalApi
+      .listRecords('insurance')
+      .then(records => active && setPolicies(insuranceFolders(records)))
+      .catch(() => {
+        /* The membership folder still shows; policy folders only add to it. */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   if (!INTEGRATIONS.workdrive)
     return (
       <div className="page">
@@ -789,14 +804,18 @@ export function AccountDocuments() {
       </div>
     );
   // The server picks the member's own membership folder ("current"): the active membership that has a WorkDrive folder.
+  // Each paid insurance policy has its own folder (certificate, schedule and wordings); it is listed once it has files.
   return (
     <div className="page">
       <PageHeading
         eyebrow="YOUR ACCOUNT"
         title="My documents"
-        description="Documents linked to your Guild membership."
+        description="Documents linked to your Guild membership and insurance."
       />
-      <DocumentsPanel kind="membership" id="current" />
+      <DocumentsPanel kind="membership" id="current" title="Membership" />
+      {policies.map(p => (
+        <DocumentsPanel key={p.id} kind="insurance" id={p.id} title={p.title} hideWhenEmpty />
+      ))}
     </div>
   );
 }

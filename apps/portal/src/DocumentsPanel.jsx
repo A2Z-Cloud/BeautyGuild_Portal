@@ -5,7 +5,7 @@ import { Notice } from './UiParts.jsx';
 import { timeAgo } from './timeAgo.js';
 
 // The folder browser for one record's WorkDrive folder. `stack` holds the folders opened so far, for the breadcrumb.
-export function DocumentsPanel({ kind, id }) {
+export function DocumentsPanel({ kind, id, title = 'Documents', hideWhenEmpty = false }) {
   const [stack, setStack] = useState([]),
     [data, setData] = useState({ loading: true, items: [], error: '', message: '', empty: false });
   const value = stack.map(f => f.id).join('.');
@@ -31,13 +31,16 @@ export function DocumentsPanel({ kind, id }) {
       active = false;
     };
   }, [kind, id, value]);
+  // A secondary folder (one policy among several on My documents) shows nothing until it has files, and nothing if it cannot be read.
+  if (hideWhenEmpty && INTEGRATIONS.workdrive && (data.loading || data.error || (!data.items.length && !stack.length)))
+    return null;
   if (!INTEGRATIONS.workdrive)
     return (
       <Notice title="Documents coming soon">You will be able to view and download your documents here soon.</Notice>
     );
   return (
     <section className="surface padded">
-      <h2>Documents</h2>
+      <h2>{title}</h2>
       {stack.length > 0 && (
         <nav className="doc-crumbs" aria-label="Folder">
           <ol>
