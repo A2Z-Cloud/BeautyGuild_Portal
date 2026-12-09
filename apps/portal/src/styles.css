@@ -4364,3 +4364,53 @@ button.doc-card {
   font-size: 12px;
   color: #6c5e6b;
 }
+
+/* My business: the listing card and the edit form (the shared .fields-grid and .field rules do the field layout) */
+.business-card + .business-card,
+.business-card + .btn,
+.business-card + .business-form,
+.btn + .business-form {
+  margin-top: 18px;
+}
+.business-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 4px;
+}
+.business-card-head h2 {
+  margin: 0;
+}
+.business-card .detail-list {
+  margin: 14px 0 18px;
+}
+.field-wide {
+  grid-column: 1 / -1;
+}
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.field > legend {
+  margin-bottom: 9px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.field > small.muted {
+  color: #817782;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+@media (min-width: 640px) {
+  .business-form .multi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
