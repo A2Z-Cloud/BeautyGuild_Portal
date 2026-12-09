@@ -1448,6 +1448,12 @@
         const base=window.BGJourney12.apiRequest(j);
         const payload={...base};
         if(window.BGStaffAddons?.quoteInputs&&kind==='membership')Object.assign(payload,window.BGStaffAddons.quoteInputs());
+        // A voucher or waiver is recorded against one application, so the portal needs its reference: the saved draft's journey id.
+        if(payload.voucherCode||payload.waivers?.length){
+          const ref=String(j.remote?.journeyId||'');
+          if(!ref)throw Error('Save to CRM first so this application has a reference, then apply the voucher or waiver.');
+          payload.applicationId=ref;
+        }
         const result=await withTimeout(window.BGStaffApi.call('quote',payload),60000,'The pricing service did not answer in time. Press Calculate live quotation to try again.');
         if(result?.error||result?.ok===false||!result?.quote)throw Error(result?.message||result?.error||'The pricing service did not return a quote. Try again.');
         j.liveQuote=result;j.lastQuoteInputs=JSON.stringify(base);j.discountedQuote=Boolean(payload.voucherCode||payload.waivers?.length||result.quote?.discount||result.quote?.discounts?.length);
