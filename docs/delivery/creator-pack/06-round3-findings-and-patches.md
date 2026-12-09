@@ -2,7 +2,7 @@
 
 **From:** Tega Oghoro, A2Z Cloud. **For:** the Creator developer. **Date:** 9 December 2026. **Development and Stripe test mode only.**
 
-On 8 December I paid one monthly Associate-with-insurance checkout with a test card and read the result in Creator, the CRM and the portal. The pipeline works end to end. Reading the saved Creator code afterwards turned up five things to change. Each has the exact lines. **Nothing in this document has been applied to Creator.** Apply the patches in the same way as Part 3: compare each Find block with your saved code first, and tell me where yours differs.
+On 8 December I paid one monthly Associate-with-insurance checkout with a test card and read the result in Creator, the CRM and the portal. The pipeline works end to end. Reading the saved Creator code and the Books invoice afterwards turned up six things to change. Each has the exact lines. **Nothing in this document has been applied to Creator.** Apply the patches in the same way as Part 3: compare each Find block with your saved code first, and tell me where yours differs.
 
 ## 1. What the test showed
 
@@ -14,6 +14,7 @@ Test payment: Full Member (Non-Salon) with insurance, monthly, £25.19 first pay
 | Creator `Subscription` #127 | Active, Monthly, first payment 25.19, term 08-Dec-2026 to 07-Dec-2027. `Cancel_At_Period_End` false, `Term_End` blank (no scheduled end), no `Sync_Error`. **`Auto_Renew` false. `Later_Payment_Amount` blank** (F4) |
 | CRM Deal | Stage Active, `Payment_Status` Paid, `Stripe_Subscription_ID` set. `Auto_Renew` ticked (the CRM field default). **`Auto_Renew_Changed_Source`, `Auto_Renew_Changed_On`, `Consent_Text_Version` and `Consent_Given_On` all blank** (F3) |
 | CRM policy BG000179 | Application Status Completed, Paid, Monthly, 8 Dec 2026 to 7 Dec 2027, Risk Status Clear. The portal writes `Auto_Renew` on the policy itself at checkout (`insurance.js`), so no Creator change is needed |
+| Books invoice INV-000161 | Posted and Paid, £25.19. **No separate admin fee line**: the folded £6.08 membership line is split zero-rate £4.20 and standard-rate £1.88, so VAT is £1.98 where it should be about £2.16. The smaller monthly accreditation invoice INV-000160 is right (it has a "Monthly Payment Admin Fee" line of £1.50 with VAT £0.25) because its session still carried `monthly_plan`. The session for #127 had 56 keys and **no `monthly_plan`** (F5) |
 | Stripe log, expired sessions | A dozen `checkout.session.expired` rows from 20:14 to 20:33 are still **Processing** with no error message (F1) |
 
 **The portal no longer sends `cancel_at`.** Stripe Checkout rejects it ("Received unknown parameter: subscription_data[cancel_at]"), and your own functions treat any scheduled end as "auto-renew off" (`CRM.sync_auto_renew`) and an ended subscription as Cancelled (`Creator.process_subscription_event`). So the fixed 12 payments (D3) is withdrawn, and a monthly subscription has **no scheduled end while auto-renew is on**. `Creator.set_auto_renew` is the only thing that sets one. Tests T4 and T5 in [04-tests.md](04-tests.md) read accordingly: a monthly plan carries on, and an end appears only after auto-renew is turned off.
@@ -135,12 +136,55 @@ In `Creator.process_membership_payment` (saved lines 152 to 165) and `Creator.pr
 
 If P10 is applied, the variable `opted_out` is declared in a different function from the one in 5.2, so there is no clash. Declare it once per function.
 
-## 6. Still open (not for Creator to do now)
+## 6. F5: use `monthly_plan` from the subscription when the session has none
+
+A large monthly basket (membership, insurance, Join page details) fills Stripe's 50 metadata keys, so the portal leaves `monthly_plan` out of the **session**. `Books.expand_combined_lines` then has no `admin_fee`, the £1.50 admin fee is not split into its own line, and the VAT is wrong (F-evidence above). Later monthly invoices read the same stored snapshot (`Subscription.Checkout_Metadata_JSON`), so they are wrong too.
+
+The portal now puts `monthly_plan` on the **subscription** metadata for every monthly plan (portal PR 267), which has its own 50 keys. Creator should read it from there when the session lacks it, and add it to the metadata it stores, so every later invoice finds it. This needs portal PR 267 to be deployed first. Subscriptions created before it have no `monthly_plan` anywhere and cannot be fixed this way.
+
+### 6.1 `Creator.process_membership_payment` and `Creator.process_accreditation_payment`
+
+`subscription_id` is already set (`subscription_id = session.get("subscription");`, saved line 82 in the first function and 61 in the second) before the `monthly_plan` block. In each function, find:
+
+```deluge
+monthly_plan = Map();
+if(ifnull(metadata.get("monthly_plan"),"") != "")
+{
+	monthly_plan = metadata.get("monthly_plan").toMap();
+}
+```
+
+Replace with:
+
+```deluge
+// A large basket cannot carry monthly_plan on the session (Stripe's 50 key limit). The portal keeps it on the subscription.
+// Add it to the metadata so the stored snapshot (Checkout_Metadata_JSON) has it for every later invoice too.
+if(ifnull(metadata.get("monthly_plan"),"") == "" && subscription_id != null)
+{
+	plan_subscription = thisapp.Stripe.call_stripe_api("https://api.stripe.com/v1/subscriptions/" + subscription_id,"GET",null);
+	plan_json = ifnull(ifnull(plan_subscription.get("metadata"),Map()).get("monthly_plan"),"").toString();
+	if(plan_json != "")
+	{
+		metadata.put("monthly_plan",plan_json);
+	}
+}
+monthly_plan = Map();
+if(ifnull(metadata.get("monthly_plan"),"") != "")
+{
+	monthly_plan = metadata.get("monthly_plan").toMap();
+}
+```
+
+`metadata` is stored later as `Checkout_Metadata_JSON` (`sub_data.put("metadata_json",metadata.toString());`), which is what `process_recurring_payment` reads as `snapshot`, so that function needs no change. If the Stripe read fails, `plan_subscription.get("metadata")` is null and the block does nothing, which is today's behaviour.
+
+An invoice that has already been posted without the admin fee line (INV-000161) is not corrected by this. Credit and re-issue it in Books if the test data matters.
+
+## 7. Still open (not for Creator to do now)
 
 1. **No CRM automation calls `Creator.set_auto_renew`.** I scrolled the whole CRM workflow rule list: none is on `Auto_Renew`, so turning auto-renew off in the portal or the CRM changes only the CRM, and Stripe keeps charging. The brief calls this A7. It is a CRM workflow on the Deal and the policy, "Auto_Renew edited" then a signed call to `POST /renewals/auto-renew` (see `03-renewals-spec.md` section 3). `set_auto_renew` and `sync_auto_renew` are still marked draft and untested.
 2. **A future-dated start with a joining fee.** Checkout will not take `proration_behavior: none` with a one-time price, so the first monthly payment cannot be moved to the policy date there. The portal bills from the payment date in that case. A trial to the start date would work in Checkout, but the first invoice after a trial has `billing_reason=subscription_cycle`, which `process_recurring_payment` (CR1) would read as a renewal. Decide with the Guild before changing anything.
 
-## 7. Tests to run after applying
+## 8. Tests to run after applying
 
 Send me the result of each. Use test card `4242 4242 4242 4242` unless stated.
 
@@ -153,3 +197,4 @@ Send me the result of each. Use test card `4242 4242 4242 4242` unless stated.
 | R3-5 | Pay a monthly checkout with the box **ticked** ("do not renew automatically") | `Subscription.Auto_Renew` false, Deal `Auto_Renew` **false**, source **Checkout**. No `cancel_at` on the Stripe subscription |
 | R3-6 | After R3-4, change anything on the subscription in Stripe so a `customer.subscription.updated` event fires | `sync_auto_renew` reports `in_sync`. Nothing is written back to the Deal |
 | R3-7 | Create a Reserved voucher redemption for two vouchers, then expire a session that reserved one | Only that voucher's `Current_Usage_Count` changes |
+| R3-8 | After portal PR 267 is deployed, pay the biggest monthly basket (membership, insurance, Join page details) | The session has no `monthly_plan`, the subscription does. The Books invoice has a separate **Monthly Payment Admin Fee £1.50 with VAT £0.25**, the membership lines add up to the monthly share without it, and the next monthly invoice (test clock) is split the same way |
