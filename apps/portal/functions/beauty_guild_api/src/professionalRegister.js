@@ -4,13 +4,17 @@ const { HttpError } = require('./errors');
 const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
 const { syncToWebsite } = require('./websiteSync');
+const { syncSuccessFields, recordSyncFailure } = require('./websiteSyncState');
 const uri = value => encodeURIComponent(String(value));
 // The CRM fields the website feed needs for a register entry (professional-register-spec.md, section 10, D12): the
 // eligibility fields (Published, Staff_Unpublish, Registration_Status) plus the mapping fields websiteSync.js's
-// registerEntryPayload reads, and Website_ID to compare against after a push. Shared by this module's own
-// push-on-save hook (T15b) and the A9 signed route (websiteSyncRoute.js), so neither reads a different set of fields.
+// registerEntryPayload reads, and Website_ID to compare against after a push. Website_Sync_Status/Website_Sync_Error
+// (T15c) are read so a failed push's escalation (websiteSyncState.js's recordSyncFailure) has the record's CURRENT
+// state without a second CRM read. Shared by this module's own push-on-save hook (T15b), the A9 signed route
+// (websiteSyncRoute.js) and its nightly reconcile route, so none of them reads a different set of fields.
 const REGISTER_SYNC_FIELDS =
-  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo';
+  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo,' +
+  'Website_Sync_Status,Website_Sync_Error';
 // CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
 const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
 const ownerId = row => String(row?.Contact?.id || '');
@@ -140,11 +144,14 @@ function registerProfessionalRegisterRoutes(
   // always a no-op right after activate (see the comment in /activate below), but still wired in for correctness and
   // for any future place that re-reads an entry after a CRM-side change. WordPress being down must never block a
   // member save (section 10, Failures): the CRM write already happened before this is called, so a failure here is
-  // logged and swallowed, never thrown. T15c (retries, Website_Sync_Status) is explicitly out of scope here.
+  // logged and swallowed, never thrown - a failed push still writes the record's sync-state fields (T15c,
+  // websiteSyncState.js's recordSyncFailure, itself never throwing either), but that write's own failure is also
+  // only ever logged, never thrown.
   async function pushEntryToWebsite(req, entry) {
     if (!entry) return;
+    let result;
     try {
-      const result = await syncToWebsite({
+      result = await syncToWebsite({
         kind: 'register_entry',
         record: entry.record,
         postType: config.websiteRegisterPostType,
@@ -152,8 +159,6 @@ function registerProfessionalRegisterRoutes(
         fetchImpl,
         now,
       });
-      if (result.websiteId != null && String(result.websiteId) !== String(entry.record.Website_ID || ''))
-        await writer.update(req, module, entry.id, { Website_ID: result.websiteId });
     } catch (err) {
       log(
         JSON.stringify({
@@ -165,7 +170,26 @@ function registerProfessionalRegisterRoutes(
           message: err && err.message,
         }),
       );
+      await recordSyncFailure({
+        req,
+        writer,
+        module,
+        id: entry.id,
+        currentStatus: entry.record.Website_Sync_Status,
+        currentError: entry.record.Website_Sync_Error,
+        message: err && err.message,
+        now,
+        log,
+      });
+      return;
     }
+    // One combined write: the sync-state fields (T15c) alongside Website_ID where it changed, so a successful push
+    // never costs a second CRM round trip. Nothing is written for a benign 'skipped' action (switch off, no post
+    // type configured, or simply not eligible with no Website_ID yet) - nothing was actually pushed to WordPress.
+    const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
+    if (result.websiteId != null && String(result.websiteId) !== String(entry.record.Website_ID || ''))
+      fields.Website_ID = result.websiteId;
+    if (Object.keys(fields).length) await writer.update(req, module, entry.id, fields);
   }
   // The route's own response never includes the raw CRM record (REGISTER_SYNC_FIELDS) ownEntry also reads for the
   // website push below - that stays internal to this module.

@@ -181,6 +181,10 @@ test('creating a listing under a published, current owner pushes to WordPress an
   assert.equal(state.crmPuts.length, 1);
   assert.equal(state.crmPuts[0].module, 'Business_Listings');
   assert.equal(state.crmPuts[0].record.Website_ID, 909);
+  // T15c: the same combined write also marks the record Synced, with no second CRM round trip.
+  assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Synced');
+  assert.equal(state.crmPuts[0].record.Website_Sync_Error, null);
+  assert.ok(state.crmPuts[0].record.Website_Synced_On);
 });
 
 test('editing a listing under an owner that is not Published never calls WordPress', async () => {
@@ -214,15 +218,19 @@ test('the listing has its own Staff_Unpublish column, and it alone suppresses th
   assert.equal(wpCalls[0].body.status, 'draft');
 });
 
-test('WordPress being down while saving a listing does not fail the member save', async () => {
+test('WordPress being down while saving a listing does not fail the member save, but is retried (T15c, W9)', async () => {
   const state = listingWorld({ entries: [publishedOwner()] });
   withWordPress(state, { fail: true });
   const created = await call(state, 'POST', '', fields, WEBSITE_ENV);
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.ok(created.body.id);
-  // Swallowed, not retried (T15c): no Website_ID write on this failure path.
+  // No Website_ID write on this failure path, but the sync-state fields now record the first attempt: Pending (not
+  // yet Failed - escalation needs MAX_ATTEMPTS), with the attempt-tagged error text.
   assert.equal(
     state.crmPuts.find(p => p.record && p.record.Website_ID !== undefined),
     undefined,
   );
+  const statePut = state.crmPuts.find(p => p.record && p.record.Website_Sync_Status !== undefined);
+  assert.equal(statePut.record.Website_Sync_Status, 'Pending');
+  assert.match(statePut.record.Website_Sync_Error, /^\[attempt 1\]/);
 });

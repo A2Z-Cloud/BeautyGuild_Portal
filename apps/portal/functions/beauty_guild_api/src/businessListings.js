@@ -5,14 +5,19 @@ const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
 const { ABOUT_MAX, AREAS_MAX, NAME_MIN, NAME_MAX, EMAIL_MAX, validSocial } = require('./businessListingRules');
 const { syncToWebsite, mergeBusinessListingEligibility } = require('./websiteSync');
+const { syncSuccessFields, recordSyncFailure } = require('./websiteSyncState');
 const uri = value => encodeURIComponent(String(value));
 const ID = /^\d{10,25}$/;
 const EDITABLE = new Set(['name', 'about', 'publicEmail', 'instagram', 'facebook', 'deliveryModes', 'areasCovered']);
 const MODES = new Set(['Salon', 'Therapist home', 'Mobile']);
 // Website_ID (task T15b, professional-register-spec.md section 10) is read here so a push-on-save can tell a create
 // from an update, and so the A9 signed route (websiteSyncRoute.js) reads the same field list this module does.
+// Website_Sync_Status/Website_Sync_Error (T15c) are read for the same reason REGISTER_SYNC_FIELDS reads them in
+// professionalRegister.js: a failed push's escalation (websiteSyncState.js's recordSyncFailure) needs the record's
+// CURRENT state without a second CRM read, and the nightly reconcile route reads this same field list too.
 const LISTING_FIELDS =
-  'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish,Website_ID';
+  'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish,Website_ID,' +
+  'Website_Sync_Status,Website_Sync_Error';
 function clean(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !EDITABLE.has(key)))
     throw new HttpError(422, 'INVALID_LISTING', 'Check the business details and try again.');
@@ -150,11 +155,14 @@ function registerBusinessListingRoutes(
   }
   // A member saves a listing (D4, section 10, point 1): push at once if it is published. WordPress being down must
   // never block the save (section 10, Failures) - the CRM write already happened before this runs, so a failure here
-  // is logged and swallowed, never thrown. T15c (retries, Website_Sync_Status) is explicitly out of scope here.
+  // is logged and swallowed, never thrown - a failed push still writes the record's sync-state fields (T15c,
+  // websiteSyncState.js's recordSyncFailure, itself never throwing either), but that write's own failure is also
+  // only ever logged, never thrown.
   async function pushListingToWebsite(req, owner, id) {
+    let listingRow = null;
     try {
       const rows = await call(req, module + '/' + id + '?fields=' + uri(LISTING_FIELDS));
-      const listingRow = rows.find(row => String(row.id) === String(id));
+      listingRow = rows.find(row => String(row.id) === String(id));
       if (!listingRow) return;
       const record = mergeBusinessListingEligibility(listingRow, owner);
       const result = await syncToWebsite({
@@ -165,8 +173,12 @@ function registerBusinessListingRoutes(
         fetchImpl,
         now,
       });
+      // One combined write: the sync-state fields (T15c) alongside Website_ID where it changed, so a successful push
+      // never costs a second CRM round trip. Nothing is written for a benign 'skipped' action.
+      const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
       if (result.websiteId != null && String(result.websiteId) !== String(listingRow.Website_ID || ''))
-        await writer.update(req, module, id, { Website_ID: result.websiteId });
+        fields.Website_ID = result.websiteId;
+      if (Object.keys(fields).length) await writer.update(req, module, id, fields);
     } catch (err) {
       log(
         JSON.stringify({
@@ -178,6 +190,17 @@ function registerBusinessListingRoutes(
           message: err && err.message,
         }),
       );
+      await recordSyncFailure({
+        req,
+        writer,
+        module,
+        id,
+        currentStatus: listingRow ? listingRow.Website_Sync_Status : null,
+        currentError: listingRow ? listingRow.Website_Sync_Error : null,
+        message: err && err.message,
+        now,
+        log,
+      });
     }
   }
   router.get(
