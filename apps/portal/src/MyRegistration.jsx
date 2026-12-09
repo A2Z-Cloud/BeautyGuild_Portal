@@ -64,7 +64,9 @@ export default function MyRegistration() {
               <dl className="detail-list">
                 <div>
                   <dt>Registration status</dt>
-                  <dd>{view.status}</dd>
+                  <dd>
+                    <span className="status">{view.status}</span>
+                  </dd>
                 </div>
                 <div>
                   <dt>End date</dt>
@@ -74,7 +76,9 @@ export default function MyRegistration() {
               {view.note && <p>{view.note}</p>}
               {INTEGRATIONS.businessListings && (
                 <p>
-                  <Link to="/my-business">Manage my business listings</Link>
+                  <Link className="btn btn-secondary" to="/my-business">
+                    Manage my business listings
+                  </Link>
                 </p>
               )}
             </>

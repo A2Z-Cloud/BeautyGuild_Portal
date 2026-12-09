@@ -86,10 +86,32 @@ export default function MyBusiness() {
         </p>
       )}
       {state.listings.map(listing => (
-        <section className="surface padded" key={listing.id}>
-          <h2>{listing.name}</h2>
-          <p>{listingLevelText(listing)}</p>
-          {listing.staffUnpublished && <p>The Guild has unpublished this listing.</p>}
+        <section className="surface padded business-card" key={listing.id}>
+          <div className="business-card-head">
+            <h2>{listing.name}</h2>
+            <span className="status">{listingLevelText(listing)}</span>
+          </div>
+          {listing.staffUnpublished && <p className="muted">The Guild has unpublished this listing.</p>}
+          <dl className="detail-list">
+            {listing.deliveryModes?.length > 0 && (
+              <div>
+                <dt>How you work</dt>
+                <dd>{listing.deliveryModes.join(', ')}</dd>
+              </div>
+            )}
+            {listing.areasCovered && (
+              <div>
+                <dt>Areas covered</dt>
+                <dd>{listing.areasCovered}</dd>
+              </div>
+            )}
+            {listing.publicEmail && (
+              <div>
+                <dt>Public email</dt>
+                <dd>{listing.publicEmail}</dd>
+              </div>
+            )}
+          </dl>
           {INTEGRATIONS.businessListingWrites && (
             <button type="button" className="btn btn-secondary" onClick={() => start(listing)}>
               Edit basic details
@@ -103,79 +125,106 @@ export default function MyBusiness() {
         </button>
       )}
       {editing && (
-        <form className="surface padded" onSubmit={save}>
+        <form className="surface padded business-form" onSubmit={save}>
           <h2>{editing === 'new' ? 'Add a business' : 'Edit business details'}</h2>
-          <label htmlFor="business-name">Business name</label>
-          <input
-            id="business-name"
-            required
-            minLength={NAME_MIN}
-            maxLength={NAME_MAX}
-            value={form.name}
-            onChange={e => set('name', e.target.value)}
-          />
-          <label htmlFor="business-about">About your business</label>
-          <textarea
-            id="business-about"
-            maxLength={ABOUT_MAX}
-            value={form.about}
-            onChange={e => set('about', e.target.value)}
-          />
-          <label htmlFor="business-email">Public email</label>
-          <input
-            id="business-email"
-            type="email"
-            maxLength={EMAIL_MAX}
-            value={form.publicEmail}
-            onChange={e => set('publicEmail', e.target.value)}
-          />
-          <label htmlFor="business-instagram">Instagram</label>
-          <input
-            id="business-instagram"
-            maxLength={SOCIAL_MAX}
-            value={form.instagram}
-            onChange={e => set('instagram', e.target.value)}
-          />
-          <label htmlFor="business-facebook">Facebook</label>
-          <input
-            id="business-facebook"
-            maxLength={SOCIAL_MAX}
-            value={form.facebook}
-            onChange={e => set('facebook', e.target.value)}
-          />
-          <fieldset>
-            <legend>How you work</legend>
-            {modes.map(mode => (
-              <label key={mode} className="auth-checkbox">
-                <input
-                  type="checkbox"
-                  checked={form.deliveryModes.includes(mode)}
-                  onChange={e =>
-                    set(
-                      'deliveryModes',
-                      e.target.checked
-                        ? [...form.deliveryModes, mode]
-                        : form.deliveryModes.filter(value => value !== mode),
-                    )
-                  }
-                />{' '}
-                {mode}
-              </label>
-            ))}
-          </fieldset>
-          <label htmlFor="business-areas">Areas covered</label>
-          <textarea
-            id="business-areas"
-            maxLength={AREAS_MAX}
-            value={form.areasCovered}
-            onChange={e => set('areasCovered', e.target.value)}
-          />
-          <button className="btn btn-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save business details'}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
-            Cancel
-          </button>
+          <div className="fields-grid">
+            <div className="field field-wide">
+              <label htmlFor="business-name">Business name</label>
+              <input
+                id="business-name"
+                required
+                minLength={NAME_MIN}
+                maxLength={NAME_MAX}
+                value={form.name}
+                onChange={e => set('name', e.target.value)}
+              />
+            </div>
+            <div className="field field-wide">
+              <label htmlFor="business-about">About your business</label>
+              <textarea
+                id="business-about"
+                rows={4}
+                maxLength={ABOUT_MAX}
+                value={form.about}
+                onChange={e => set('about', e.target.value)}
+              />
+              <small className="muted">
+                {form.about.length} of {ABOUT_MAX} characters
+              </small>
+            </div>
+            <div className="field field-wide">
+              <label htmlFor="business-email">Public email</label>
+              <input
+                id="business-email"
+                type="email"
+                maxLength={EMAIL_MAX}
+                value={form.publicEmail}
+                onChange={e => set('publicEmail', e.target.value)}
+              />
+              <small className="muted">The address customers see on your listing.</small>
+            </div>
+            <div className="field">
+              <label htmlFor="business-instagram">Instagram</label>
+              <input
+                id="business-instagram"
+                maxLength={SOCIAL_MAX}
+                value={form.instagram}
+                onChange={e => set('instagram', e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="business-facebook">Facebook</label>
+              <input
+                id="business-facebook"
+                maxLength={SOCIAL_MAX}
+                value={form.facebook}
+                onChange={e => set('facebook', e.target.value)}
+              />
+            </div>
+            <fieldset className="field field-wide">
+              <legend>How you work</legend>
+              <div className="multi-grid">
+                {modes.map(mode => {
+                  const checked = form.deliveryModes.includes(mode);
+                  return (
+                    <label key={mode} className={'radio-choice' + (checked ? ' selected' : '')}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={e =>
+                          set(
+                            'deliveryModes',
+                            e.target.checked
+                              ? [...form.deliveryModes, mode]
+                              : form.deliveryModes.filter(value => value !== mode),
+                          )
+                        }
+                      />
+                      <span>{mode}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="field field-wide">
+              <label htmlFor="business-areas">Areas covered</label>
+              <textarea
+                id="business-areas"
+                rows={3}
+                maxLength={AREAS_MAX}
+                value={form.areasCovered}
+                onChange={e => set('areasCovered', e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save business details'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
+              Cancel
+            </button>
+          </div>
         </form>
       )}
       <p className="muted">
