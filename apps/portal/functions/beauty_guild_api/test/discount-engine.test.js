@@ -406,10 +406,10 @@ test('the store reads waivers from the CRM and redemptions from Creator, and ign
   );
   assert.deepEqual(creatorCalls[0], [
     'Voucher_Redemptions_Report',
-    '(Voucher == 1011174000000000001 && Contacts == 1011174000000000099)',
+    '(Voucher.ID == 1011174000000000001 && Contacts.ID == 1011174000000000099)',
   ]);
   await store.redemptions('1011174000000000001');
-  assert.equal(creatorCalls[1][1], '(Voucher == 1011174000000000001)', 'for everyone');
+  assert.equal(creatorCalls[1][1], '(Voucher.ID == 1011174000000000001)', 'for everyone');
   // Ids that are not CRM ids never reach a query, and the checks fail closed.
   await assert.rejects(store.joiningWaivers('1) or (x'), e => e.code === 'DISCOUNT_LOG_UNAVAILABLE');
   await assert.rejects(store.redemptions('1" || 1==1'), e => e.code === 'DISCOUNT_LOG_UNAVAILABLE');

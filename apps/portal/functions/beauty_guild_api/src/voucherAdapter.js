@@ -238,9 +238,9 @@ function createCrmStore({
       const criteria =
         '(' +
         f.voucher +
-        ' == ' +
+        '.ID == ' +
         id(voucherId, 'voucher') +
-        (contactId ? ' && ' + f.contact + ' == ' + id(contactId, 'person') : '') +
+        (contactId ? ' && ' + f.contact + '.ID == ' + id(contactId, 'person') : '') +
         ')';
       const rows = await creator(req, REDEMPTION_REPORT, criteria);
       if (rows.length >= REDEMPTION_PAGE) throw unavailable('voucher redemption history');
