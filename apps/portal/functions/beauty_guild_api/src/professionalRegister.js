@@ -13,7 +13,7 @@ const uri = value => encodeURIComponent(String(value));
 // state without a second CRM read. Shared by this module's own push-on-save hook (T15b), the A9 signed route
 // (websiteSyncRoute.js) and its nightly reconcile route, so none of them reads a different set of fields.
 const REGISTER_SYNC_FIELDS =
-  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo,' +
+  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo,Registration_End_Date,' +
   'Website_Sync_Status,Website_Sync_Error';
 // CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
 const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
