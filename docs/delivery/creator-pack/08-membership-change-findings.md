@@ -35,6 +35,8 @@ Effect: the portal Invoices page shows the row as `#38` (the record number) inst
 
 **Ask.** Find the write path for `membership_change` in Creator (it is probably separate from `process_membership_payment`) and make it fill the same fields as a membership invoice: Books invoice number, net, VAT, invoice and due dates, the secure payment URL, and the customer name from the CRM Contact. Then re-pay a branch change to check.
 
+**Same gap on an insurance change.** The BG000168 MTA (REV-5, £95.65, Stripe session `cs_test_b0qrq9kt...`) was paid later the same day. Stripe delivered `checkout.session.completed` (no pending webhooks), REV-5 moved from Awaiting Payment to **Scheduled** (its effective date is 10 Dec 2026), and Creator wrote record **40**, "Insurance change (1 start date(s))", Paid, with a Books invoice id and `INV-000165.pdf`. It has the same blanks as record 38 (Books number, net, VAT, dates, URL) and a stray customer name ("johannes oghoro", not the policyholder Test Dec 7). So the fix is for the shared invoice-record write, not only `membership_change`.
+
 ## Gap 2: the membership's branch line did not change
 
 After payment the portal's Branches and extras page reads "Branches on this membership: Guild of Beauty Therapists" while the table below it lists the Holistic extra as Active. The portal reads that line from the Deal's branch field(s).
@@ -48,4 +50,5 @@ After payment the portal's Branches and extras page reads "Branches on this memb
 | MC-1 | Add a second branch by a membership change and pay | A complete invoice record: Books number, net, VAT, both dates, URL, the right customer name |
 | MC-2 | Open the portal Invoices page | The row reads `INV-...`, not `#NN`, with the right amount |
 | MC-3 | Open Branches and extras | The branch line and the extras table agree |
+| MC-5 | Pay an insurance change (MTA) | Record has the same full set of fields, with the policyholder's name. On the effective date the revision moves from Scheduled to applied and the policy shows the new premium (not yet checked: REV-5 takes effect 10 Dec 2026) |
 | MC-4 | Check Books | One invoice, the branch line at £14.96 (or the quoted amount) with VAT as the quote shows |
