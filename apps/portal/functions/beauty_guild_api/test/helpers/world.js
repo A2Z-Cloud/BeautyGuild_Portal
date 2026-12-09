@@ -125,6 +125,14 @@ function world({
         Object.assign(rows.find(row => String(row.id) === id) || {}, record);
         return json({ data: [{ status: 'success', details: { id } }] });
       }
+      // A read by record id (not the search) finds the row at once. state.searchLag = ['Module'] makes that module's /search return
+      // nothing, like the CRM's search index right after a create.
+      const byId = crmPath.match(/^[A-Za-z_]+\/(\d{10,25})(?:\?|$)/);
+      if (byId) {
+        const row = rows.find(r => String(r.id) === byId[1]);
+        return row ? json({ data: [row] }) : json(null, 204);
+      }
+      if (state.searchLag && state.searchLag.includes(crmModule) && crmPath.includes('/search')) return json(null, 204);
       state.crmReads.push(decodeURIComponent(crmPath));
       return rows.length ? json({ data: rows }) : json(null, 204);
     }
