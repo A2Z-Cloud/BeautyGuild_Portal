@@ -9,6 +9,7 @@ import {
   listingProblem,
   saveErrorMessage,
   shouldLoadBusinesses,
+  withCreatedListing,
 } from './myBusinessState.js';
 
 const blank = {
@@ -58,9 +59,10 @@ export default function MyBusiness() {
     setSaving(true);
     setState(old => ({ ...old, error: '' }));
     try {
-      if (editing === 'new') await portalApi.createMyBusiness(form);
+      let created = null;
+      if (editing === 'new') created = await portalApi.createMyBusiness(form);
       else await portalApi.updateMyBusiness(editing, form);
-      const listings = await portalApi.listMyBusinesses();
+      const listings = withCreatedListing(await portalApi.listMyBusinesses(), created);
       setState({ loading: false, listings, error: '' });
       setEditing(null);
     } catch (error) {

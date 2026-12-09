@@ -9,6 +9,7 @@ import {
   saveErrorMessage,
   shouldLoadBusinesses,
   SOCIAL_MESSAGE,
+  withCreatedListing,
 } from './myBusinessState.js';
 
 const require = createRequire(import.meta.url);
@@ -62,4 +63,12 @@ test('listing level uses UK dates', () => {
     listingLevelText({ level: 'Enhanced', enhancedUntil: '2027-12-03' }),
     'Enhanced listing until 3 Dec 2027',
   );
+});
+
+test('a listing the CRM search has not indexed yet is added from the save answer, once', () => {
+  const created = { id: '55', listing: { id: '55', name: 'R3 Test Salon' } };
+  assert.deepEqual(withCreatedListing([], created), [created.listing]);
+  assert.deepEqual(withCreatedListing([created.listing], created), [created.listing]);
+  assert.deepEqual(withCreatedListing([{ id: '1' }], null), [{ id: '1' }]);
+  assert.deepEqual(withCreatedListing(undefined, { id: '55' }), []);
 });
