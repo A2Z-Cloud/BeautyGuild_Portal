@@ -145,6 +145,7 @@ test('a staff listing edit uses the customer validation, writes the same fields 
   assert.equal(custPut.Last_Edited_By, 'Portal');
   const [note] = notes(w);
   assert.deepEqual(note.record.Parent_Id, { module: { api_name: 'Business_Listings' }, id: LISTING });
+  assert.equal(note.record.$se_module, 'Business_Listings', 'this CRM refuses a Note without $se_module');
   assert.match(note.record.Note_Content, /Reason: Customer asked by phone/);
 });
 

@@ -273,6 +273,7 @@ function createCancellationConfirm({
           '). Net refund £' +
           pounds(plan.netRefundPence) +
           '.',
+        $se_module: MODULE,
         Parent_Id: { module: { api_name: MODULE }, id: rec.id },
       });
     } catch {

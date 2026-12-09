@@ -97,6 +97,7 @@ test('a staff toggle writes the same fields as the customer toggle, with source 
   assert.equal(logRow.Changed_By, 'Sam Staff (CRM user 1011174000000000042)');
   const [note] = notes(w);
   assert.deepEqual(note.record.Parent_Id, { module: { api_name: 'Deals' }, id: DEAL });
+  assert.equal(note.record.$se_module, 'Deals', 'this CRM refuses a Note without $se_module');
   assert.match(note.record.Note_Content, /membership auto-renew: on -> off/);
   assert.match(note.record.Note_Content, /Reason: Customer asked on the phone/);
   // Equivalence: the customer route writes the same fields to the same record (only the source differs).

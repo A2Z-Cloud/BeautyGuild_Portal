@@ -154,6 +154,7 @@ test('a name and email change is saved, audited, and says the sign-in email is u
   assert.match(note.record.Note_Content, /Reason: Married name/);
   assert.match(note.record.Note_Content, /Last_Name: Test -> Smith/);
   assert.deepEqual(note.record.Parent_Id, { module: { api_name: 'Contacts' }, id: IDS.me });
+  assert.equal(note.record.$se_module, 'Contacts', 'this CRM refuses a Note without $se_module');
 });
 
 test('an email already used by another customer is refused', async () => {

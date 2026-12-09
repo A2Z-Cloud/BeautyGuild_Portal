@@ -1837,6 +1837,7 @@ function registerCheckoutRoutes(
                 'Quote ' + (r.quoteId || '') + ', status ' + r.status + '.',
                 new Date(now()).toISOString(),
               ].join('\n'),
+              $se_module: 'Policy_Revisions',
               Parent_Id: { module: { api_name: 'Policy_Revisions' }, id: r.id },
             },
             'note',
