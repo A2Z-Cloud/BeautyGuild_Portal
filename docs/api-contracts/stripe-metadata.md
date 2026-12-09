@@ -14,7 +14,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | Key | Present | Meaning |
 | --- | --- | --- |
 | `quote_reference` | always | A reference for this quote (`BGP-` and a time code). Not unique across retries. |
-| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. |
+| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe's 50 key limit. |
 | `membership_profile_id` | always | The member profile of the customer's current membership. Empty for a new member. |
 | `existing_membership` | always | JSON of the current membership (type, start_date, expiry_date, deal_id) when renewing or upgrading. Empty for a new member. |
 | `previous_membership_id` | always | The Deal being renewed or upgraded. Empty for a new membership. |
@@ -59,7 +59,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `town` | sometimes | Correspondence town. Left out when blank. |
 | `county` | sometimes | Correspondence county. Left out when blank. |
 | `postcode` | sometimes | Correspondence postcode. Left out when blank. |
-| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is also on the subscription): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
+| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is always on the subscription, see Subscription metadata): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
 | `discounts` | sometimes | Only with PORTAL_DISCOUNTS_ENABLED and a discount applied. One JSON array, one entry per discounted item: `{"source":"referral\|voucher\|staff_waiver","code":"ACC-0140","reason":"Goodwill Gesture","applied_by":"customer\|staff:<who>","sku":"MEM-JOIN","list_amount":"10.00","amount":"10.00"}`. `code` is empty for a waiver and `reason` is only on a waiver. A referral also has `school_id` and `accreditation_id` (`code` is the school's Accreditation Reference); a voucher has `voucher_id`; a branch discount has `stripe_coupon_id` (and `amount` is what the coupon really gives). Fields that do not fit under Stripe's 500 character limit are dropped in this order: `list_amount`, `school_id`, `accreditation_id`, `reason`, `applied_by`. A fully waived line is not on the invoice (the joining fee shows `joining_fee_amount` `0.00`), so book `list_amount` and `amount` from here; a part-discounted one-off line is on the session at the lowered price. The additional branch keeps its full price and the discount is a Stripe coupon on the invoice (`discount_amounts`). Creator records the redemption from this entry when the first payment succeeds. |
 
 ### `membership_insurance`
@@ -67,7 +67,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | Key | Present | Meaning |
 | --- | --- | --- |
 | `quote_reference` | always | A reference for this quote (`BGP-` and a time code). Not unique across retries. |
-| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. |
+| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe's 50 key limit. |
 | `membership_profile_id` | always | The member profile of the customer's current membership. Empty for a new member. |
 | `existing_membership` | always | JSON of the current membership (type, start_date, expiry_date, deal_id) when renewing or upgrading. Empty for a new member. |
 | `previous_membership_id` | always | The Deal being renewed or upgraded. Empty for a new membership. |
@@ -115,7 +115,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `town` | sometimes | Correspondence town. Left out when blank. |
 | `county` | sometimes | Correspondence county. Left out when blank. |
 | `postcode` | sometimes | Correspondence postcode. Left out when blank. |
-| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is also on the subscription): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
+| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is always on the subscription, see Subscription metadata): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
 | `discounts` | sometimes | Only with PORTAL_DISCOUNTS_ENABLED and a discount applied. One JSON array, one entry per discounted item: `{"source":"referral\|voucher\|staff_waiver","code":"ACC-0140","reason":"Goodwill Gesture","applied_by":"customer\|staff:<who>","sku":"MEM-JOIN","list_amount":"10.00","amount":"10.00"}`. `code` is empty for a waiver and `reason` is only on a waiver. A referral also has `school_id` and `accreditation_id` (`code` is the school's Accreditation Reference); a voucher has `voucher_id`; a branch discount has `stripe_coupon_id` (and `amount` is what the coupon really gives). Fields that do not fit under Stripe's 500 character limit are dropped in this order: `list_amount`, `school_id`, `accreditation_id`, `reason`, `applied_by`. A fully waived line is not on the invoice (the joining fee shows `joining_fee_amount` `0.00`), so book `list_amount` and `amount` from here; a part-discounted one-off line is on the session at the lowered price. The additional branch keeps its full price and the discount is a Stripe coupon on the invoice (`discount_amounts`). Creator records the redemption from this entry when the first payment succeeds. |
 | `upgrade_credit` | sometimes | Only on an upgrade from Associate to Full with the upgrade credit switched on: the unused Associate membership fee credited against this payment, gross (a one-time Stripe coupon on the first invoice, so `total_amount` is already net of it). Not a cash refund. |
 | `previous_subscription_id` | sometimes | Only on an upgrade with a credit: the Associate membership's Stripe subscription, which Creator ends at `membership_start` once this payment is verified (the old Associate must not renew). |
@@ -125,7 +125,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | Key | Present | Meaning |
 | --- | --- | --- |
 | `quote_reference` | always | A reference for this quote (`BGP-` and a time code). Not unique across retries. |
-| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. |
+| `entry_point` | always | `member` if the customer already had a Contact, `public` if the portal made one at payment. Left out when the session is at Stripe's 50 key limit. |
 | `membership_deal_id` | always | The member's current membership Deal. |
 | `membership_profile_id` | always | The member profile of the customer's current membership. Empty for a new member. |
 | `territory` | always | `uk`, `ci` (Channel Islands), `iom` (Isle of Man), `gi` (Gibraltar) or `international`, from the country given (territory-ipt-vat-spec.md). VAT treatment is not sent separately (Stripe key budget): it follows from territory, `standard` (as today) for `uk` and `iom`, `none` (no VAT inside the gross price) for `ci`, `gi` and `international`. |
@@ -159,7 +159,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | `membership_required` | always | `true` if the school had no membership, so one is bundled with the accreditation. |
 | `membership_id` | always | The Deal id of the school's current membership. Empty if none. |
 | `membership_details` | always | JSON of `required`, `type` (Associate or International when bundled), `start_date` and `expiry_date`. |
-| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is also on the subscription): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
+| `monthly_plan` | sometimes | Monthly plans only, and only while there is room under Stripe's 50 key limit (it is always on the subscription, see Subscription metadata): JSON of `payments`, `first_payment`, `later_payment`, `one_off_total` (the joining fee and add-ons charged in full with the first payment), `year_one_total` (what is paid over the first twelve months), `admin_fee` and `admin_fee_net`. |
 
 ### `additional_venue`
 
@@ -237,9 +237,9 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | --- | --- | --- |
 | `email` | always | The customer's verified sign-in email. |
 | `name` | always | The customer's full name (from the CRM Contact, or the name typed before a Contact exists). |
-| `currency` | always | Always GBP. |
-| `status` | always | Always `pending` when the session is made; the real outcome arrives with the payment events. |
-| `source` | always | Always `portal_v2`, so Creator can tell portal sessions from any other source. |
+| `currency` | always | Always GBP. Left out when the session is at Stripe's 50 key limit. |
+| `status` | always | Always `pending` when the session is made; the real outcome arrives with the payment events. Left out when the session is at Stripe's 50 key limit. |
+| `source` | always | Always `portal_v2`, so Creator can tell portal sessions from any other source. Left out when the session is at Stripe's 50 key limit. |
 | `type` | always | The purchase type: membership, membership_insurance, insurance, accreditation, membership_change, additional_venue or membership_addon. |
 | `contact_id` | always | The CRM Contact id. Always set when paying: the portal makes the Contact first if there is none. |
 
@@ -249,6 +249,7 @@ Every session has: `email`, `name`, `currency`, `status`, `source`, `type`, `con
 | --- | --- | --- |
 | `plan` | always | `annual` or `monthly`. |
 | `contact_id` | always | The CRM Contact id, so a renewal can find the customer without the session. |
+| `monthly_plan` | sometimes | Monthly plans only, always: the same JSON as the session's `monthly_plan` (`later_payment`, `admin_fee`, `admin_fee_net` and the rest). The session copy is left out when the session is at Stripe's 50 key limit, so read it here when the session has none. |
 
 ## Line item product metadata
 

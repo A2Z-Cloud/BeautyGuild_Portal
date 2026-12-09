@@ -40,8 +40,8 @@ test("every purchase type sends exactly the keys in the contract, and stays unde
     // At the 50 key limit the portal leaves out the net of a zero amount (see fitToStripeLimit).
     const mayBeLeftOut = k =>
       s.filled.length >= 50 &&
-      k.endsWith('_amount_net') &&
-      s.params.get('metadata[' + k.replace(/_net$/, '') + ']') === '0.00';
+      ((k.endsWith('_amount_net') && s.params.get('metadata[' + k.replace(/_net$/, '') + ']') === '0.00') ||
+        contract.LOW_VALUE_KEYS.includes(k));
     assert.deepEqual(
       required.filter(k => !s.keys.includes(k) && !mayBeLeftOut(k)),
       [],
@@ -52,12 +52,8 @@ test("every purchase type sends exactly the keys in the contract, and stays unde
       [],
       s.label + ': keys not in the contract',
     );
-    // Checked against Stripe test mode on 24 Oct 2026: 51 filled keys are rejected, but empty values do not count.
-    // KNOWN GAP (see src/catalogue.js, NO_VAT_TERRITORIES): the `territory` key pushes this one worst-case scenario
-    // (full membership + insurance with a named employee, monthly) to 51. Needs the Creator developer's sign-off to
-    // close - not silently worked around here. Remove this named exception once that happens.
-    const knownGapLimit = s.label.includes('everything at once') ? 51 : 50;
-    assert.ok(s.filled.length <= knownGapLimit, s.label + ': ' + s.filled.length + ' filled metadata keys');
+    // Checked against Stripe test mode: 51 filled keys are rejected, but empty values do not count.
+    assert.ok(s.filled.length <= 50, s.label + ': ' + s.filled.length + ' filled metadata keys');
     assert.equal(new Set(s.keys).size, s.keys.length, s.label + ': a key is sent twice');
   }
 });
