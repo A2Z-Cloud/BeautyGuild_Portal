@@ -1,0 +1,102 @@
+void CRM.a7_auto_renew_change(string module_name, string record_id)
+{
+	// DRAFT, UNTESTED. CRM automation A7 (crm-configuration.md section 5, CR4): the Auto_Renew checkbox on a Deal or an
+	// Insurance_Policy was edited, so make Stripe agree through Creator.set_auto_renew (creator-pack/06-...).
+	// Called by the workflow rule in creator-pack/07-a7-auto-renew-workflow.md, with the workflow's own module and record id.
+	//
+	// WHY A LOOKUP: the CRM holds no Stripe subscription id. Creator's Subscription record does, with CRM_Membership_ID (Deal)
+	// and CRM_Insurance_Policy_ID (policy) and Term_End, so this function asks Creator for them first.
+	//
+	// WHO CHANGED IT (no loop, one source of truth):
+	//   Auto_Renew_Changed_On within the last 120 seconds and Source Stripe or Checkout -> the system made the change (Creator's
+	//     sync or the checkout). Stripe already agrees. Do nothing.
+	//   Changed_On within 120 seconds and Source Portal -> the portal wrote the checkbox, its own log row and the source. Push
+	//     to Stripe only (the portal does not call Stripe).
+	//   Anything else -> a staff edit in the CRM. Push to Stripe, then write Source CRM, Changed_On now, and one
+	//     Renewal_Preference_Log row.
+	// Safe to run again: Creator.set_auto_renew returns already_done when Stripe already holds the state.
+	// Settings (CRM variables, separate per environment): creator_a7_url (the custom API endpoint, public key included),
+	//   creator_shared_secret (the same value as Creator's Renewals.crm_shared_secret), creator_reports_url (read API base for the lookup),
+	//   creator_connection (a Zoho Creator connection that can read Subscription).
+	try
+	{
+		if(module_name != "Deals" && module_name != "Insurance_Policy")
+		{
+			return;
+		}
+		service = if(module_name == "Deals","Membership","Insurance");
+		record = zoho.crm.getRecordById(module_name,record_id.toLong());
+		auto_on = ifnull(record.get("Auto_Renew"),true);
+		if(auto_on == "false" || auto_on == "No")
+		{
+			auto_on = false;
+		}
+		state = if(auto_on == false,"off","on");
+		source = ifnull(record.get("Auto_Renew_Changed_Source"),"").toString();
+		changed_on = ifnull(record.get("Auto_Renew_Changed_On"),"").toString();
+		system_made = false;
+		if(changed_on != "")
+		{
+			age_seconds = (zoho.currenttime.toLong() - changed_on.toTime("yyyy-MM-dd'T'HH:mm:ssXXX").toLong()) / 1000;
+			system_made = age_seconds >= -120 && age_seconds <= 120;
+		}
+		if(system_made && (source == "Stripe" || source == "Checkout"))
+		{
+			return;
+		}
+		staff_edit = !(system_made && source == "Portal");
+		// 1. Find the subscription in Creator
+		lookup_field = if(module_name == "Deals","CRM_Membership_ID","CRM_Insurance_Policy_ID");
+		found = invokeurl
+		[
+			url :thisapp_creator_reports_url + "/Subscription_Report?criteria=(" + lookup_field + "==\"" + record_id + "\")&max_records=5"
+			type :GET
+			connection:"creator_connection"
+		];
+		rows = ifnull(found.get("data"),List());
+		if(rows.size() == 0)
+		{
+			info "A7: no Creator subscription for " + module_name + " " + record_id + ", so there is nothing to change in Stripe.";
+			return;
+		}
+		sub = rows.get(0);
+		subscription_id = ifnull(sub.get("Stripe_Subscription_ID"),"").toString();
+		term_end = ifnull(sub.get("Term_End"),"").toString();
+		if(term_end != "")
+		{
+			term_end = term_end.toDate("dd-MMM-yyyy").toString("yyyy-MM-dd");
+		}
+		if(subscription_id == "" || (state == "off" && term_end == ""))
+		{
+			info "A7: the subscription id or term end is missing for " + module_name + " " + record_id;
+			return;
+		}
+		// 2. Call Creator.set_auto_renew. Read the time from Creator if the CRM clock is out (it was an hour out on 28 October).
+		timestamp = (zoho.currenttime.toLong() / 1000).toString();
+		to_sign = "auto_renew|" + subscription_id + "|" + state + "|" + term_end + "|" + timestamp;
+		signature = zoho.encryption.hmacsha256(thisapp_creator_shared_secret,to_sign);
+		reply = invokeurl
+		[
+			url :thisapp_creator_a7_url
+			type :POST
+			parameters:{"subscription_id":subscription_id,"state":state,"term_end":term_end,"timestamp":timestamp,"signature":signature}.toString()
+		];
+		status = ifnull(reply.get("status"),"error").toString();
+		if(status != "ok" && status != "already_done")
+		{
+			// Leave the checkbox as staff set it, and make the failure visible
+			zoho.crm.createRecord("Tasks",{"Subject":"Auto-renew did not reach Stripe","Description":"A7 could not change auto-renew in Stripe for " + module_name + " " + record_id + ": " + ifnull(reply.get("message"),"no message").toString(),"What_Id":{"id":record_id},"$se_module":module_name});
+			return;
+		}
+		// 3. A staff edit: record who and when. The portal already did this for its own change.
+		if(staff_edit)
+		{
+			now_text = zoho.currenttime.toString("yyyy-MM-dd'T'HH:mm:ssXXX");
+			zoho.crm.updateRecord(module_name,record_id.toLong(),{"Auto_Renew_Changed_On":now_text,"Auto_Renew_Changed_Source":"CRM"});
+			zoho.crm.createRecord("Renewal_Preference_Log",{"Name":service + " auto-renew " + state,"Record_Id":record_id,"Service":service,"From_Value":!auto_on,"To_Value":auto_on,"Changed_On":now_text,"Source":"CRM"});
+		}
+	}	catch (e)
+	{
+		info "A7 failed: " + e.toString();
+	}
+}
