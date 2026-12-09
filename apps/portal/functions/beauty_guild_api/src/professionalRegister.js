@@ -3,7 +3,14 @@ const express = require('express');
 const { HttpError } = require('./errors');
 const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
+const { syncToWebsite } = require('./websiteSync');
 const uri = value => encodeURIComponent(String(value));
+// The CRM fields the website feed needs for a register entry (professional-register-spec.md, section 10, D12): the
+// eligibility fields (Published, Staff_Unpublish, Registration_Status) plus the mapping fields websiteSync.js's
+// registerEntryPayload reads, and Website_ID to compare against after a push. Shared by this module's own
+// push-on-save hook (T15b) and the A9 signed route (websiteSyncRoute.js), so neither reads a different set of fields.
+const REGISTER_SYNC_FIELDS =
+  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo';
 // CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
 const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
 const ownerId = row => String(row?.Contact?.id || '');
@@ -42,6 +49,8 @@ function registerProfessionalRegisterRoutes(
     crmApiDomain,
     fetchImpl = fetch,
     now = Date.now,
+    config = {},
+    log = console.log,
   },
 ) {
   const router = express.Router();
@@ -107,7 +116,7 @@ function registerProfessionalRegisterRoutes(
         '/search?criteria=' +
         uri('(Contact:equals:' + contactId + ')') +
         '&fields=' +
-        uri('Contact,Membership,Published,Staff_Unpublish,Registration_Status,Registration_End_Date'),
+        uri('Contact,Membership,Registration_End_Date,' + REGISTER_SYNC_FIELDS),
     );
     // One entry per Contact. Two concurrent activations can still create two rows until a CRM unique rule on Contact is
     // verified (PR #170, Q9), so the oldest (lowest id) is used and the member is never trapped on a duplicate.
@@ -120,14 +129,61 @@ function registerProfessionalRegisterRoutes(
           staffUnpublished: entry.Staff_Unpublish === true,
           status: entry.Registration_Status || null,
           endDate: entry.Registration_End_Date || null,
+          // The raw CRM row, for the website push below (T15b): has the eligibility fields plus the mapping fields
+          // registerEntryPayload reads (REGISTER_SYNC_FIELDS) and Website_ID, nothing this route's own response
+          // shape above did not already read from CRM.
+          record: entry,
         }
       : null;
   }
+  // A member saves or activates an entry (D4, section 10, point 1): push at once if it is published - this is almost
+  // always a no-op right after activate (see the comment in /activate below), but still wired in for correctness and
+  // for any future place that re-reads an entry after a CRM-side change. WordPress being down must never block a
+  // member save (section 10, Failures): the CRM write already happened before this is called, so a failure here is
+  // logged and swallowed, never thrown. T15c (retries, Website_Sync_Status) is explicitly out of scope here.
+  async function pushEntryToWebsite(req, entry) {
+    if (!entry) return;
+    try {
+      const result = await syncToWebsite({
+        kind: 'register_entry',
+        record: entry.record,
+        postType: config.websiteRegisterPostType,
+        config,
+        fetchImpl,
+        now,
+      });
+      if (result.websiteId != null && String(result.websiteId) !== String(entry.record.Website_ID || ''))
+        await writer.update(req, module, entry.id, { Website_ID: result.websiteId });
+    } catch (err) {
+      log(
+        JSON.stringify({
+          event: 'website_sync_push',
+          source: 'register_activate',
+          id: entry.id,
+          outcome: 'error',
+          code: err && err.code,
+          message: err && err.message,
+        }),
+      );
+    }
+  }
+  // The route's own response never includes the raw CRM record (REGISTER_SYNC_FIELDS) ownEntry also reads for the
+  // website push below - that stays internal to this module.
+  const publicEntry = entry =>
+    entry
+      ? {
+          id: entry.id,
+          published: entry.published,
+          staffUnpublished: entry.staffUnpublished,
+          status: entry.status,
+          endDate: entry.endDate,
+        }
+      : null;
   router.get(
     '/me',
     safe(async (req, res) => {
       const [eligibilityResult, entry] = await Promise.all([eligibility(req), ownEntry(req)]);
-      res.json({ eligibility: eligibilityResult, entry });
+      res.json({ eligibility: eligibilityResult, entry: publicEntry(entry) });
     }),
   );
   router.post(
@@ -139,7 +195,10 @@ function registerProfessionalRegisterRoutes(
       if (!eligible.canActivate)
         throw new HttpError(409, eligible.reason, 'Your registration cannot be activated yet.');
       const existing = await ownEntry(req);
-      if (existing) return res.json({ entry: existing, existing: true });
+      if (existing) {
+        await pushEntryToWebsite(req, existing);
+        return res.json({ entry: publicEntry(existing), existing: true });
+      }
       // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
       // scheduled CRM function sets it. Membership_Number is copied only when its source field is configured.
       const createdId = await writer.create(req, module, {
@@ -150,12 +209,20 @@ function registerProfessionalRegisterRoutes(
         Last_Edited_By: 'Portal',
       });
       const entry = await ownEntry(req);
+      await pushEntryToWebsite(req, entry);
       // A concurrent activation may have won: answer with the oldest entry either way.
       res
         .status(entry && entry.id === createdId ? 201 : 200)
-        .json({ entry, existing: !entry || entry.id !== createdId });
+        .json({ entry: publicEntry(entry), existing: !entry || entry.id !== createdId });
     }),
   );
   app.use('/portal/register', router);
 }
-module.exports = { registerProfessionalRegisterRoutes, eligibleMembership, hasInsurance, byOldestId, ownerId };
+module.exports = {
+  registerProfessionalRegisterRoutes,
+  eligibleMembership,
+  hasInsurance,
+  byOldestId,
+  ownerId,
+  REGISTER_SYNC_FIELDS,
+};

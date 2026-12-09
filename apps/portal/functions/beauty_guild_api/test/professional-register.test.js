@@ -144,3 +144,79 @@ test('an activation that loses a race answers with the winning entry', async () 
   assert.equal(result.body.existing, true);
   assert.equal(result.body.entry.id, '1011174000000000030');
 });
+
+// T15b, section 10: a member saves or activates an entry - push at once if it is published. Right after a fresh
+// activation Published is essentially always false (see the comment above /activate in professionalRegister.js), so
+// these tests use the "existing entry" early-return path, which is also reached whenever activate is called again -
+// to exercise the hook with an entry CRM has already published.
+const WP_BASE = 'https://paula356.sg-host.com';
+const WEBSITE_ENV = {
+  PORTAL_WEBSITE_SYNC_ENABLED: 'true',
+  WEBSITE_SYNC_SECRET: 'push-on-save-test-secret-0123456789-abcdef',
+  PORTAL_WEBSITE_REGISTER_POST_TYPE: 'register-entry',
+  WORDPRESS_BASE_URL: WP_BASE,
+  WORDPRESS_USERNAME: 'BG A2ZCloud',
+  WORDPRESS_APP_PASSWORD: 'app-pass',
+};
+// Wraps a state's CRM fetchImpl with a fake WordPress, the same style test/website-sync.test.js uses for T15a.
+function withWordPress(state, { nextId = 901, fail = false } = {}) {
+  const base = state.fetchImpl;
+  const wpCalls = [];
+  state.fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.startsWith(WP_BASE)) return base(url, init);
+    if (fail) throw new Error('WordPress is down');
+    const body = init.body ? JSON.parse(init.body) : {};
+    wpCalls.push({ url: u, method: init.method, body });
+    const match = u.match(/\/wp-json\/wp\/v2\/[^/]+\/(\d+)$/);
+    const id = match ? Number(match[1]) : nextId;
+    const responseBody = { id, status: body.status || 'publish' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(responseBody), json: async () => responseBody };
+  };
+  return wpCalls;
+}
+const publishedEntry = (overrides = {}) => ({
+  id: '1011174000000000041',
+  Contact: { id: ME },
+  Published: true,
+  Staff_Unpublish: false,
+  Registration_Status: 'Current',
+  Website_ID: '',
+  Name: 'Jamie Lee',
+  Membership_Number: 'BG-1001',
+  Branches: ['Beauty'],
+  ...overrides,
+});
+
+test('an eligible entry is pushed to WordPress on activate, and Website_ID is written back', async () => {
+  const state = registerWorld({ entries: [publishedEntry()] });
+  const wpCalls = withWordPress(state, { nextId: 888 });
+  const result = await activate(state, WEBSITE_ENV);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.existing, true);
+  assert.equal(wpCalls.length, 1);
+  assert.equal(wpCalls[0].body.title, 'Jamie Lee');
+  assert.equal(state.crmPuts.length, 1);
+  assert.equal(state.crmPuts[0].module, 'Register_Entries');
+  assert.equal(state.crmPuts[0].record.Website_ID, 888);
+});
+
+test('an ineligible activation (not yet Published) never calls WordPress', async () => {
+  const state = registerWorld();
+  const wpCalls = withWordPress(state);
+  const result = await activate(state, WEBSITE_ENV);
+  assert.equal(result.status, 201);
+  assert.equal(wpCalls.length, 0);
+  assert.equal(state.crmPuts.length, 0);
+});
+
+test('WordPress being down during activate does not fail the member save', async () => {
+  const state = registerWorld({ entries: [publishedEntry()] });
+  withWordPress(state, { fail: true });
+  const result = await activate(state, WEBSITE_ENV);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.existing, true);
+  assert.equal(result.body.entry.id, '1011174000000000041');
+  // Swallowed, not retried (T15c): Website_ID is left untouched on this failure path.
+  assert.equal(state.crmPuts.length, 0);
+});

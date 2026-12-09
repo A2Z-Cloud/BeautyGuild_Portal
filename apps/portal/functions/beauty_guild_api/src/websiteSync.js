@@ -166,6 +166,20 @@ async function syncToWebsite({ kind, record, postType, config, fetchImpl = fetch
   return { action: 'created', websiteId: created.id };
 }
 
+// Business_Listings carries its own Staff_Unpublish column, separate from the owner Register_Entries row's
+// Staff_Unpublish (section 10, point 3) - either one alone must suppress the push, so the effective value is true if
+// EITHER is true. Published and Registration_Status always come from the owner: the listing has no such fields of
+// its own. Shared by T15b's two callers (the A9 route and the push-on-save hook in businessListings.js) so the merge
+// is written once, not duplicated.
+function mergeBusinessListingEligibility(listingRow, ownerRow) {
+  return {
+    ...listingRow,
+    Published: ownerRow.Published,
+    Registration_Status: ownerRow.Registration_Status,
+    Staff_Unpublish: ownerRow.Staff_Unpublish === true || listingRow.Staff_Unpublish === true,
+  };
+}
+
 module.exports = {
   syncToWebsite,
   isEligible,
@@ -173,4 +187,5 @@ module.exports = {
   businessListingPayload,
   addressText,
   mapFields,
+  mergeBusinessListingEligibility,
 };

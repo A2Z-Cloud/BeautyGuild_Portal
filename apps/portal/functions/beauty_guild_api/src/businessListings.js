@@ -4,12 +4,15 @@ const { HttpError } = require('./errors');
 const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
 const { ABOUT_MAX, AREAS_MAX, NAME_MIN, NAME_MAX, EMAIL_MAX, validSocial } = require('./businessListingRules');
+const { syncToWebsite, mergeBusinessListingEligibility } = require('./websiteSync');
 const uri = value => encodeURIComponent(String(value));
 const ID = /^\d{10,25}$/;
 const EDITABLE = new Set(['name', 'about', 'publicEmail', 'instagram', 'facebook', 'deliveryModes', 'areasCovered']);
 const MODES = new Set(['Salon', 'Therapist home', 'Mobile']);
+// Website_ID (task T15b, professional-register-spec.md section 10) is read here so a push-on-save can tell a create
+// from an update, and so the A9 signed route (websiteSyncRoute.js) reads the same field list this module does.
 const LISTING_FIELDS =
-  'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish';
+  'Listing_Owner,Name,About,Public_Email,Instagram,Facebook,Delivery_Modes,Areas_Covered,Listing_Level,Enhanced_Until,Staff_Unpublish,Website_ID';
 function clean(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !EDITABLE.has(key)))
     throw new HttpError(422, 'INVALID_LISTING', 'Check the business details and try again.');
@@ -94,6 +97,9 @@ function registerBusinessListingRoutes(
     getCrmHeaders,
     crmApiDomain,
     fetchImpl = fetch,
+    now = Date.now,
+    config = {},
+    log = console.log,
   },
 ) {
   const router = express.Router();
@@ -124,7 +130,9 @@ function registerBusinessListingRoutes(
         '/search?criteria=' +
         uri('(Contact:equals:' + req.portalContact.id + ')') +
         '&fields=' +
-        uri('Contact,Registration_Status,Staff_Unpublish'),
+        // Published is read here (not used by assertCanEdit) only so the website push below (T15b) has the owner's
+        // eligibility fields without a second CRM read - businessListingPayload's own fields have no Published of its own.
+        uri('Contact,Registration_Status,Staff_Unpublish,Published'),
     );
     // As in professionalRegister.js: if two entries exist for one Contact, the oldest is used rather than trapping the member.
     const own = rows
@@ -139,6 +147,38 @@ function registerBusinessListingRoutes(
       module + '/search?criteria=' + uri('(Listing_Owner:equals:' + owner.id + ')') + '&fields=' + uri(LISTING_FIELDS),
     );
     return rows.filter(row => String(row.Listing_Owner?.id) === String(owner.id));
+  }
+  // A member saves a listing (D4, section 10, point 1): push at once if it is published. WordPress being down must
+  // never block the save (section 10, Failures) - the CRM write already happened before this runs, so a failure here
+  // is logged and swallowed, never thrown. T15c (retries, Website_Sync_Status) is explicitly out of scope here.
+  async function pushListingToWebsite(req, owner, id) {
+    try {
+      const rows = await call(req, module + '/' + id + '?fields=' + uri(LISTING_FIELDS));
+      const listingRow = rows.find(row => String(row.id) === String(id));
+      if (!listingRow) return;
+      const record = mergeBusinessListingEligibility(listingRow, owner);
+      const result = await syncToWebsite({
+        kind: 'business_listing',
+        record,
+        postType: config.websiteBusinessPostType,
+        config,
+        fetchImpl,
+        now,
+      });
+      if (result.websiteId != null && String(result.websiteId) !== String(listingRow.Website_ID || ''))
+        await writer.update(req, module, id, { Website_ID: result.websiteId });
+    } catch (err) {
+      log(
+        JSON.stringify({
+          event: 'website_sync_push',
+          source: 'business_listing_save',
+          id,
+          outcome: 'error',
+          code: err && err.code,
+          message: err && err.message,
+        }),
+      );
+    }
   }
   router.get(
     '/',
@@ -159,6 +199,7 @@ function registerBusinessListingRoutes(
       if (maxListings > 0 && (await listings(req, owner)).length >= maxListings)
         throw new HttpError(409, 'LISTING_LIMIT', 'You have reached the number of business listings allowed.');
       const id = await writer.create(req, module, { ...fields, Listing_Owner: owner.id });
+      await pushListingToWebsite(req, owner, id);
       res.status(201).json({ id });
     }),
   );
@@ -173,6 +214,7 @@ function registerBusinessListingRoutes(
       const row = (await listings(req, owner)).find(item => String(item.id) === req.params.id);
       if (!row) throw new HttpError(404, 'NOT_FOUND', 'Business listing not found.');
       await writer.update(req, module, req.params.id, clean(req.body));
+      await pushListingToWebsite(req, owner, req.params.id);
       res.json({ id: req.params.id });
     }),
   );

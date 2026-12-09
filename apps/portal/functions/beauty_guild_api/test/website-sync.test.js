@@ -14,6 +14,9 @@ function cfg(extra = {}) {
     WORDPRESS_BASE_URL: WP_BASE,
     WORDPRESS_USERNAME: 'BG A2ZCloud',
     WORDPRESS_APP_PASSWORD: 'app-pass',
+    // Not used by syncToWebsite itself (T15a), but loadConfig now requires it whenever the switch above is on, because
+    // the signed route A9 calls (T15b, websiteSyncRoute.js) shares the same switch and needs its own secret.
+    WEBSITE_SYNC_SECRET: 'website-sync-test-secret-0123456789-abcdef',
     ...extra,
   });
 }
