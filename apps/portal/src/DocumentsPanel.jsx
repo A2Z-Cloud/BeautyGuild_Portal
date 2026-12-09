@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, Folder } from 'lucide-react';
+import { ChevronRight, FileText, Folder } from 'lucide-react';
 import { portalApi, INTEGRATIONS } from './services/api.js';
 import { Notice } from './UiParts.jsx';
 import { timeAgo } from './timeAgo.js';
@@ -38,19 +38,31 @@ export function DocumentsPanel({ kind, id }) {
   return (
     <section className="surface padded">
       <h2>Documents</h2>
-      <nav className="doc-crumbs" aria-label="Folder">
-        <button type="button" className="text-link" onClick={() => setStack([])}>
-          Documents
-        </button>
-        {stack.map((f, i) => (
-          <span key={f.id}>
-            {' / '}
-            <button type="button" className="text-link" onClick={() => setStack(s => s.slice(0, i + 1))}>
-              {f.name}
-            </button>
-          </span>
-        ))}
-      </nav>
+      {stack.length > 0 && (
+        <nav className="doc-crumbs" aria-label="Folder">
+          <ol>
+            <li>
+              <button type="button" className="doc-crumb" onClick={() => setStack([])}>
+                Documents
+              </button>
+            </li>
+            {stack.map((f, i) => (
+              <li key={f.id}>
+                <ChevronRight size={14} aria-hidden="true" />
+                {i === stack.length - 1 ? (
+                  <span className="doc-crumb current" aria-current="page">
+                    {f.name}
+                  </span>
+                ) : (
+                  <button type="button" className="doc-crumb" onClick={() => setStack(s => s.slice(0, i + 1))}>
+                    {f.name}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       {data.loading ? (
         <p role="status">Loading documents…</p>
       ) : data.error ? (
@@ -61,9 +73,11 @@ export function DocumentsPanel({ kind, id }) {
             const modified = timeAgo(x.modifiedTimeMs) || x.modifiedAt || '';
             const body = (
               <>
-                {x.isFolder ? <Folder size={28} aria-hidden="true" /> : <FileText size={28} aria-hidden="true" />}
-                <strong>{x.name}</strong>
-                {modified && <span>Modified {modified}</span>}
+                <span className="doc-icon">
+                  {x.isFolder ? <Folder size={24} aria-hidden="true" /> : <FileText size={24} aria-hidden="true" />}
+                </span>
+                <strong title={x.name}>{x.name}</strong>
+                {modified && <span className="doc-meta">Modified {modified}</span>}
               </>
             );
             return x.isFolder ? (
@@ -80,14 +94,14 @@ export function DocumentsPanel({ kind, id }) {
                 {body}
                 <span className="doc-actions">
                   <a
-                    className="text-link"
+                    className="doc-action"
                     href={portalApi.getDocumentDownloadUrl(kind, id, x.id, value, true)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Open
                   </a>
-                  <a className="text-link" href={portalApi.getDocumentDownloadUrl(kind, id, x.id, value)}>
+                  <a className="doc-action primary" href={portalApi.getDocumentDownloadUrl(kind, id, x.id, value)}>
                     Download
                   </a>
                 </span>

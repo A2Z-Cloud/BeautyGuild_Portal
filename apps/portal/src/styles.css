@@ -4090,37 +4090,124 @@ iframe {
   margin: 4px 0 16px;
   font-size: 0.9rem;
 }
+.doc-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8a7a85;
+}
+.doc-crumb {
+  background: none;
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  color: #d32a7d;
+  cursor: pointer;
+}
+.doc-crumb:hover {
+  background: #fff3f9;
+  text-decoration: underline;
+}
+.doc-crumb.current {
+  color: #1f1b1d;
+  cursor: default;
+}
+.doc-crumb.current:hover {
+  background: none;
+  text-decoration: none;
+}
 .doc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
 }
 .doc-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   align-items: flex-start;
-  padding: 14px;
+  padding: 16px;
   text-align: left;
   font: inherit;
   color: inherit;
   background: var(--surface, #fff);
-  border: 1px solid var(--line, #ddd);
-  border-radius: 10px;
+  border: 1px solid #efe6ec;
+  border-radius: 12px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.doc-card:hover {
+  border-color: #f3b8d6;
+  box-shadow: 0 4px 14px rgba(211, 42, 125, 0.08);
 }
 button.doc-card {
   cursor: pointer;
 }
-.doc-card strong {
-  overflow-wrap: anywhere;
+.doc-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: #fff3f9;
+  color: #d32a7d;
 }
-.doc-card > span {
-  font-size: 0.85rem;
-  opacity: 0.75;
+.doc-card strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+.doc-meta {
+  font-size: 0.8rem;
+  color: #7a6b75;
 }
 .doc-actions {
   display: flex;
-  gap: 14px;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.doc-action {
+  padding: 6px 14px;
+  border: 1px solid #d32a7d;
+  border-radius: 99px;
+  background: #fff;
+  color: #d32a7d;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.doc-action:hover {
+  background: #fff3f9;
+}
+.doc-action.primary {
+  background: #d32a7d;
+  color: #fff;
+}
+.doc-action.primary:hover {
+  background: #b8236b;
+}
+.doc-action:focus-visible,
+.doc-crumb:focus-visible {
+  outline: 2px solid #d32a7d;
+  outline-offset: 2px;
 }
 
 /* A button on its own row under a card grid needs room above and below it. */
