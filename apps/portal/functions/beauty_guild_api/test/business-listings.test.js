@@ -139,3 +139,90 @@ test('two register entries for one contact use the oldest instead of trapping th
   assert.equal(read.status, 200);
   assert.equal(read.body.listings.length, 1);
 });
+
+// T15b, section 10: a member saves a listing - push at once if it is published. The merge (section 10, the eligibility
+// merge) takes Published and Registration_Status from the owner entry, and Staff_Unpublish from either row.
+const WP_BASE = 'https://paula356.sg-host.com';
+const WEBSITE_ENV = {
+  PORTAL_WEBSITE_SYNC_ENABLED: 'true',
+  WEBSITE_SYNC_SECRET: 'push-on-save-test-secret-0123456789-abcdef',
+  PORTAL_WEBSITE_BUSINESS_POST_TYPE: 'business-listing',
+  WORDPRESS_BASE_URL: WP_BASE,
+  WORDPRESS_USERNAME: 'BG A2ZCloud',
+  WORDPRESS_APP_PASSWORD: 'app-pass',
+};
+// Wraps a state's CRM fetchImpl with a fake WordPress, the same style test/website-sync.test.js uses for T15a.
+function withWordPress(state, { nextId = 901, fail = false } = {}) {
+  const base = state.fetchImpl;
+  const wpCalls = [];
+  state.fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.startsWith(WP_BASE)) return base(url, init);
+    if (fail) throw new Error('WordPress is down');
+    const body = init.body ? JSON.parse(init.body) : {};
+    wpCalls.push({ url: u, method: init.method, body });
+    const match = u.match(/\/wp-json\/wp\/v2\/[^/]+\/(\d+)$/);
+    const id = match ? Number(match[1]) : nextId;
+    const responseBody = { id, status: body.status || 'publish' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(responseBody), json: async () => responseBody };
+  };
+  return wpCalls;
+}
+const publishedOwner = (overrides = {}) =>
+  entry({ Published: true, Staff_Unpublish: false, Registration_Status: 'Current', ...overrides });
+
+test('creating a listing under a published, current owner pushes to WordPress and writes Website_ID back', async () => {
+  const state = listingWorld({ entries: [publishedOwner()] });
+  const wpCalls = withWordPress(state, { nextId: 909 });
+  const created = await call(state, 'POST', '', fields, WEBSITE_ENV);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(wpCalls.length, 1);
+  assert.equal(wpCalls[0].body.title, 'Studio A');
+  assert.equal(state.crmPuts.length, 1);
+  assert.equal(state.crmPuts[0].module, 'Business_Listings');
+  assert.equal(state.crmPuts[0].record.Website_ID, 909);
+});
+
+test('editing a listing under an owner that is not Published never calls WordPress', async () => {
+  const state = listingWorld({
+    entries: [entry({ Registration_Status: 'Current' })], // Published left unset: not eligible
+    listings: [{ id: LISTING, Listing_Owner: { id: ENTRY }, Name: 'Studio A' }],
+  });
+  const wpCalls = withWordPress(state);
+  const edited = await call(state, 'PUT', '/' + LISTING, { ...fields, name: 'Studio B' }, WEBSITE_ENV);
+  assert.equal(edited.status, 200);
+  assert.equal(wpCalls.length, 0);
+  assert.equal(
+    state.crmPuts.find(p => p.record.Website_ID !== undefined),
+    undefined,
+  );
+});
+
+test('the listing has its own Staff_Unpublish column, and it alone suppresses the push even though the owner is published', async () => {
+  // assertCanEdit only checks the OWNER entry's Staff_Unpublish (D6/D10/D11), not the listing's own column, so a
+  // member can still save this listing - the merge (section 10) is what stops the push.
+  const state = listingWorld({
+    entries: [publishedOwner()],
+    listings: [
+      { id: LISTING, Listing_Owner: { id: ENTRY }, Name: 'Studio A', Staff_Unpublish: true, Website_ID: '77' },
+    ],
+  });
+  const wpCalls = withWordPress(state);
+  const edited = await call(state, 'PUT', '/' + LISTING, fields, WEBSITE_ENV);
+  assert.equal(edited.status, 200);
+  assert.equal(wpCalls.length, 1);
+  assert.equal(wpCalls[0].body.status, 'draft');
+});
+
+test('WordPress being down while saving a listing does not fail the member save', async () => {
+  const state = listingWorld({ entries: [publishedOwner()] });
+  withWordPress(state, { fail: true });
+  const created = await call(state, 'POST', '', fields, WEBSITE_ENV);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.ok(created.body.id);
+  // Swallowed, not retried (T15c): no Website_ID write on this failure path.
+  assert.equal(
+    state.crmPuts.find(p => p.record && p.record.Website_ID !== undefined),
+    undefined,
+  );
+});

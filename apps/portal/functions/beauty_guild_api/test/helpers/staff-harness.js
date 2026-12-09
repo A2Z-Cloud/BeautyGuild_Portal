@@ -16,6 +16,9 @@ const ENV = {
   PORTAL_STAFF_API_ENABLED: 'true',
   STAFF_API_SECRET: SECRET,
   PORTAL_STAFF_API_ROLES: 'Administrator, Standard',
+  // Needed only because some tests also turn on PORTAL_WEBSITE_SYNC_ENABLED (the website sync route, T15b, has its
+  // own secret, separate from STAFF_API_SECRET); harmless for tests that never call that route.
+  WEBSITE_SYNC_SECRET: 'website-sync-test-secret-0123456789-abcdef',
 };
 let counter = 0;
 

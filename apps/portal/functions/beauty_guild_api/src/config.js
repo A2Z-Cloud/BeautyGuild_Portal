@@ -38,6 +38,21 @@ function staffSecrets(env) {
   return Object.freeze(secrets);
 }
 
+// Website sync route signing secrets (websiteSyncRoute.js, task T15b): the signed route the CRM's nightly function (A9)
+// calls to ask the portal to re-read a record and push it (professional-register-spec.md, section 10, D12). A9 is a
+// scheduled CRM system function, not a logged-in staff member, so it does not share STAFF_API_SECRET - a leak of one
+// secret must not let a caller use the other route. Same two-secret rotation convention as staffSecrets above, gated
+// on the same PORTAL_WEBSITE_SYNC_ENABLED switch the rest of the website feed uses (no separate switch for the route).
+function websiteSyncSecrets(env) {
+  if (env.PORTAL_WEBSITE_SYNC_ENABLED !== 'true') return [];
+  const secrets = [env.WEBSITE_SYNC_SECRET, env.WEBSITE_SYNC_SECRET_PREVIOUS]
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  if (!secrets.length) throw new Error('WEBSITE_SYNC_SECRET is required when PORTAL_WEBSITE_SYNC_ENABLED is true');
+  if (secrets.some(v => v.length < 32)) throw new Error('The website sync secrets must be at least 32 characters');
+  return Object.freeze(secrets);
+}
+
 function loadConfig(env = process.env) {
   return Object.freeze({
     crmApiDomain: httpsUrl(env.CRM_API_DOMAIN, 'https://www.zohoapis.eu', 'CRM_API_DOMAIN'),
@@ -220,6 +235,8 @@ function loadConfig(env = process.env) {
       /^[A-Za-z][A-Za-z0-9-]{0,79}$/.test(env.PORTAL_WEBSITE_BUSINESS_POST_TYPE)
         ? env.PORTAL_WEBSITE_BUSINESS_POST_TYPE
         : '',
+    // Task T15b: the signed route A9 calls (websiteSyncRoute.js), its own secrets.
+    websiteSyncRouteSecrets: websiteSyncSecrets(env),
     // API name of the free-text "where you completed it" field on the CRM Qualifications module. Unset: the value is not sent.
     qualificationCentreField: String(env.PORTAL_QUALIFICATION_CENTRE_FIELD || '').trim(),
     creatorApiDomain: httpsUrl(env.CREATOR_API_DOMAIN, 'https://www.zohoapis.eu', 'CREATOR_API_DOMAIN'),

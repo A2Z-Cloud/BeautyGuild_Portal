@@ -18,6 +18,7 @@ const { registerVoucherRoutes } = require('./vouchers');
 const { registerDraftRoutes } = require('./crmDrafts');
 const { registerSchoolRoutes, createSchoolRouter } = require('./schoolServices');
 const { registerStaffRoutes } = require('./staff');
+const { registerWebsiteSyncRoute } = require('./websiteSyncRoute');
 const { createStaffAudit } = require('./staffAudit');
 const { createStaffTabs } = require('./staffTabs');
 const { createStaffSchools } = require('./staffSchools');
@@ -87,6 +88,7 @@ function createApp({
       !req.path.startsWith('/portal/drafts') &&
       !req.path.startsWith('/portal/management') &&
       !req.path.startsWith('/staff') &&
+      !req.path.startsWith('/sync/website') &&
       !req.path.startsWith('/portal/media') &&
       !req.path.startsWith('/portal/profile') &&
       !req.path.startsWith('/portal/auto-renew') &&
@@ -232,6 +234,8 @@ function createApp({
     crmApiDomain: config.crmApiDomain,
     fetchImpl,
     now,
+    config,
+    log,
   });
   registerBusinessListingRoutes(app, {
     enabled: config.recordsEnabled && config.registerEnabled && config.businessListingsEnabled,
@@ -243,6 +247,9 @@ function createApp({
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,
     fetchImpl,
+    now,
+    config,
+    log,
   });
   registerRenewalAccountRoutes(app, {
     enabled: config.recordsEnabled && config.renewalAccountEnabled,
@@ -498,6 +505,17 @@ function createApp({
     windowSeconds: config.staffApiWindowSeconds,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,
+    fetchImpl,
+    now,
+    log,
+  });
+  // A9 (the CRM's nightly function): a signed route, its own secret, no staff identity involved (see websiteSyncRoute.js).
+  registerWebsiteSyncRoute(app, {
+    enabled: config.websiteSyncEnabled,
+    secrets: config.websiteSyncRouteSecrets,
+    call: crmRead,
+    writer: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
+    config,
     fetchImpl,
     now,
     log,
