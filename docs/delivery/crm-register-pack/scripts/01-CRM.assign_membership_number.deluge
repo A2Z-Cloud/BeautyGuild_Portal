@@ -1,0 +1,73 @@
+void CRM.assign_membership_number(string profile_id)
+{
+	// DRAFT, UNTESTED. Gives a Member Profile (API module "Membership") its Guild membership number, once.
+	// Rule: the first time the membership is Current and Guild_Membership_Number is empty, set it to the next number in the series.
+	//   next = the larger of  membership_number_start  and  (the highest 6 digit number already issued) + 1.
+	// Reading the highest number from the CRM, instead of keeping a counter, means imported legacy numbers raise the series
+	// automatically and there is no variable to write. The field is unique, so if two profiles race for the same number the CRM
+	// refuses the second and this function retries with the next one.
+	// Never renumbers: a profile that already has a number is left alone (staff may overwrite by hand).
+	// Called by the workflow rule "A2Z - Membership Number" (Member Profile, created or edited). Org variables used:
+	//   membership_number_start  6 digits, set by the Guild: above the highest number ever issued in Enki, with a gap
+	//   crm_connection           the name of a Zoho CRM connection with the COQL read scope (used for the highest number)
+	// @input.profile_id - the Member Profile record id
+	try
+	{
+		profile = zoho.crm.getRecordById("Membership",profile_id.toLong());
+		if(ifnull(profile.get("Current_Membership_Status"),"").toString() != "Current")
+		{
+			return;
+		}
+		if(ifnull(profile.get("Guild_Membership_Number"),"").toString().trim() != "")
+		{
+			return;
+		}
+		start_text = ifnull(zoho.crm.getOrgVariable("membership_number_start"),"").toString().trim();
+		if(start_text.length() != 6 || !start_text.isNumber())
+		{
+			info "assign_membership_number: membership_number_start is not set to 6 digits, so nothing was assigned.";
+			return;
+		}
+		next = start_text.toLong();
+		// The highest 6 digit number already issued (text compares correctly because every number has 6 digits). VERIFY the COQL text range.
+		query = "select Guild_Membership_Number from Membership where Guild_Membership_Number >= '100000' and Guild_Membership_Number <= '999999' order by Guild_Membership_Number desc limit 1";
+		coql = invokeurl
+		[
+			url :"https://www.zohoapis.eu/crm/v3/coql"
+			type :POST
+			parameters:{"select_query":query}.toString()
+			connection:"crm_connection"
+		];
+		rows = ifnull(coql.get("data"),List());
+		if(rows.size() > 0)
+		{
+			highest = rows.get(0).get("Guild_Membership_Number").toString();
+			if(highest.length() == 6 && highest.isNumber() && highest.toLong() + 1 > next)
+			{
+				next = highest.toLong() + 1;
+			}
+		}
+		attempts = 0;
+		while(attempts < 5)
+		{
+			// No workflow trigger on this write, so the rule does not run again
+			result = zoho.crm.updateRecord("Membership",profile_id.toLong(),{"Guild_Membership_Number":next.toString()});
+			if(result.get("status") != "error" && result.get("code") != "DUPLICATE_DATA")
+			{
+				info "assign_membership_number: " + profile_id + " is now " + next;
+				return;
+			}
+			if(ifnull(result.get("code"),"").toString() != "DUPLICATE_DATA")
+			{
+				info "assign_membership_number: update failed: " + result.toString();
+				return;
+			}
+			next = next + 1;
+			attempts = attempts + 1;
+		}
+		info "assign_membership_number: gave up after 5 duplicate numbers for " + profile_id;
+	}	catch (e)
+	{
+		info "assign_membership_number failed: " + e.toString();
+	}
+}

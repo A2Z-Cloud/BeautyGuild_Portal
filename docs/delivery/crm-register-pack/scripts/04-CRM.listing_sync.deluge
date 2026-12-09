@@ -1,0 +1,29 @@
+void CRM.listing_sync(string listing_id)
+{
+	// DRAFT, UNTESTED. Called by the workflow rule "A2Z - Listing website sync" on Business_Listings (edited: Listing_Level, Enhanced_Until
+	// or Staff_Unpublish changed). Pushes the listing to the website unless the change came from the portal (it pushes its own saves) or
+	// from the portal's own write-back of the sync fields (the loop guard, same as CRM.register_sync).
+	// A listing's own content edited by staff in the CRM is not pushed at once: the nightly reconcile picks it up (recently changed records).
+	// An owner who lapses is handled by the register push and the nightly reconcile, because the portal merges the owner's status into the listing.
+	try
+	{
+		listing = zoho.crm.getRecordById("Business_Listings",listing_id.toLong());
+		if(ifnull(listing.get("Last_Edited_By"),"").toString() == "Portal")
+		{
+			return;
+		}
+		synced_on = ifnull(listing.get("Website_Synced_On"),"").toString();
+		if(synced_on != "")
+		{
+			age_seconds = (zoho.currenttime.toLong() - synced_on.toTime("yyyy-MM-dd'T'HH:mm:ssXXX").toLong()) / 1000;
+			if(age_seconds >= 0 && age_seconds <= 20)
+			{
+				return;
+			}
+		}
+		thisapp.CRM.website_push("Business_Listings",listing_id);
+	}	catch (e)
+	{
+		info "listing_sync failed for " + listing_id + ": " + e.toString();
+	}
+}

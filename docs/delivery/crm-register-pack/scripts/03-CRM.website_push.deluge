@@ -1,0 +1,79 @@
+// ============================================================================
+// DRAFT, UNTESTED. The CRM side of the website feed (professional-register-spec.md section 10). Three functions in this file.
+// The CRM never sends field values: it only tells the portal WHICH record changed. The portal re-reads the record from the CRM,
+// maps it and writes to WordPress, then saves Website_ID and the sync status back (CRM stays the source of truth).
+// Signing follows staff-api-handoff.md, with its OWN secret (a leak of one secret must not open the other route).
+// Org variables: website_sync_secret (the same value as the portal's WEBSITE_SYNC_SECRET), staff_api_base_url (already exists:
+// the portal function URL, ending /server/beauty_guild_api), website_sync_user_id (optional: a CRM user id to sign as; the route only
+// checks the format, so any valid 19 digit CRM id will do. Defaults to the user running the rule).
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Function 1 of 3.  Namespace CRM, name website_sync_call.  Return type: map.   Parameters: string route, string body
+// ---------------------------------------------------------------------------
+map CRM.website_sync_call(string route, string body)
+{
+	// route: "/sync/website" or "/sync/website/reconcile" (exactly what the portal function receives, no "/server/beauty_guild_api").
+	// body: the JSON text. It is signed and sent as exactly the same text.
+	base_url = zoho.crm.getOrgVariable("staff_api_base_url");
+	secret = zoho.crm.getOrgVariable("website_sync_secret");      // never log this
+	user_id = ifnull(zoho.crm.getOrgVariable("website_sync_user_id"),"").toString();
+	if(user_id == "")
+	{
+		user_id = zoho.loginuserid.toString();
+	}
+	// Sign with the portal's clock, as the Deluge clock can be hours out
+	time_response = invokeurl [ url :base_url + "/staff/time"  type :GET ];
+	time = time_response.get("serverTime").toLong().toString();
+	nonce = zoho.encryption.sha256(zoho.currenttime.toString() + user_id + zoho.currenttime.toLong().toString()).subString(0,32);
+	nl = zoho.encryption.urlDecode("%0A");                       // a REAL newline
+	body_hash = zoho.encryption.sha256(body);
+	to_sign = "POST" + nl + route + nl + body_hash + nl + time + nl + nonce + nl + user_id;
+	signature = zoho.encryption.hmacsha256(secret,to_sign);       // base64 is accepted
+	headers = Map();
+	headers.put("X-Staff-User",user_id);
+	headers.put("X-Staff-Time",time);
+	headers.put("X-Staff-Nonce",nonce);
+	headers.put("X-Staff-Signature",signature);
+	headers.put("Content-Type","application/json");
+	return invokeurl [ url :base_url + route  type :POST  parameters :body  headers :headers ];
+}
+
+// ---------------------------------------------------------------------------
+// Function 2 of 3.  Namespace CRM, name website_push.  Return type: void.   Parameters: string module_name, string record_id
+// ---------------------------------------------------------------------------
+void CRM.website_push(string module_name, string record_id)
+{
+	// module_name: "Register_Entries" or "Business_Listings". The portal answers {"ok":true,"action":"created|updated|unpublished|republished|skipped","websiteId":..}.
+	// A refusal or an error is logged here. The portal records its own sync status on the record, and the nightly reconcile retries Failed ones.
+	try
+	{
+		body = "{\"module\":\"" + module_name + "\",\"id\":\"" + record_id + "\"}";
+		reply = thisapp.CRM.website_sync_call("/sync/website",body);
+		if(ifnull(reply.get("ok"),false) != true)
+		{
+			info "website_push: " + module_name + " " + record_id + " was not accepted: " + reply.toString();
+		}
+	}	catch (e)
+	{
+		info "website_push failed for " + module_name + " " + record_id + ": " + e.toString();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Function 3 of 3.  Namespace CRM, name website_reconcile.  Return type: void.   No parameters.
+// ---------------------------------------------------------------------------
+void CRM.website_reconcile()
+{
+	// The nightly safety net, run by a Schedule (Setup, Automation, Schedules, "A2Z - Website reconcile", daily). The portal lists published
+	// and recently changed records, retries Pending and Failed ones, and fixes drift (for example a listing whose owner has lapsed, or a
+	// paid listing past Enhanced_Until). The body is ignored by the route.
+	try
+	{
+		reply = thisapp.CRM.website_sync_call("/sync/website/reconcile","{}");
+		info "website_reconcile: " + reply.toString();
+	}	catch (e)
+	{
+		info "website_reconcile failed: " + e.toString();
+	}
+}

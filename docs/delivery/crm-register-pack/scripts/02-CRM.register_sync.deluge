@@ -1,0 +1,97 @@
+void CRM.register_sync(string entry_id, boolean force)
+{
+	// DRAFT, UNTESTED. Run after "A2Z - Register Status" (A9) on a Register entry. Does three things, in order:
+	//   1. Membership number: copies Guild_Membership_Number from the Member Profile when the entry has none (or a different one).
+	//   2. Branches: sets Register_Entries.Branches from the membership, so the website lists the member under the right branches.
+	//        = the Deal's Membership_Branch  +  every Membership_Extension of type Branch with status Active.
+	//        CRM value                          -> register branch (WordPress bg_branch term)
+	//        Guild of Beauty Therapists         -> Beauty Therapists (27)
+	//        Guild of Holistic Therapists       -> Holistic Therapists (30)
+	//        Guild of Nail Technicians          -> Nail Technicians (28)
+	//        Guild of Hairdresser and Barber    -> Hairdressers and Barbers (29)
+	//        Guild of Therapy Lecturers         -> none (not a register branch; Guild to confirm)
+	//        The list is written in the fixed order Beauty, Hairdressers, Holistic, Nail.
+	//   3. Website push: asks the portal to push the entry to WordPress (CRM.website_push, script 03), unless the change came from the
+	//        portal (it pushes its own saves) or from the portal's own write-back of the sync fields (the loop guard).
+	// @input.entry_id - the Register_Entries record id
+	// @input.force    - true from the nightly function, which has no "who changed it" to look at: skips the two guards.
+	try
+	{
+		entry = zoho.crm.getRecordById("Register_Entries",entry_id.toLong());
+		profile_ref = entry.get("Membership");
+		if(profile_ref == null)
+		{
+			return;
+		}
+		profile = zoho.crm.getRecordById("Membership",profile_ref.get("id").toLong());
+		changes = Map();
+		// 1. Membership number
+		number = ifnull(profile.get("Guild_Membership_Number"),"").toString().trim();
+		if(number != "" && ifnull(entry.get("Membership_Number"),"").toString() != number)
+		{
+			changes.put("Membership_Number",number);
+		}
+		// 2. Branches
+		wanted = List();
+		deal_ref = profile.get("Current_Membership");
+		if(deal_ref != null)
+		{
+			deal_id = deal_ref.get("id").toString();
+			deal = zoho.crm.getRecordById("Deals",deal_id.toLong());
+			guild_names = List();
+			guild_names.add(ifnull(deal.get("Membership_Branch"),"").toString());
+			extras = zoho.crm.searchRecords("Membership_Extension","((Membership_Extension:equals:" + deal_id + ")and(Extension_Type:equals:Branch)and(Status:equals:Active))");
+			for each  ex in ifnull(extras,List())
+			{
+				guild_names.add(ifnull(ex.get("Membership_Branch"),"").toString());
+			}
+			map_to = Map();
+			map_to.put("Guild of Beauty Therapists","Beauty Therapists");
+			map_to.put("Guild of Hairdresser and Barber","Hairdressers and Barbers");
+			map_to.put("Guild of Holistic Therapists","Holistic Therapists");
+			map_to.put("Guild of Nail Technicians","Nail Technicians");
+			// Fixed output order
+			for each  register_name in {"Beauty Therapists","Hairdressers and Barbers","Holistic Therapists","Nail Technicians"}
+			{
+				for each  g in guild_names
+				{
+					if(map_to.get(g) == register_name && !wanted.contains(register_name))
+					{
+						wanted.add(register_name);
+					}
+				}
+			}
+		}
+		current = ifnull(entry.get("Branches"),List());
+		if(wanted.toString() != current.toString())
+		{
+			changes.put("Branches",wanted);
+		}
+		if(changes.size() > 0)
+		{
+			// No workflow trigger, so this does not start the rule again
+			zoho.crm.updateRecord("Register_Entries",entry_id.toLong(),changes);
+		}
+		// 3. Website push, with the two guards (skipped when force is true)
+		if(!force)
+		{
+			if(ifnull(entry.get("Last_Edited_By"),"").toString() == "Portal")
+			{
+				return;
+			}
+			synced_on = ifnull(entry.get("Website_Synced_On"),"").toString();
+			if(synced_on != "")
+			{
+				age_seconds = (zoho.currenttime.toLong() - synced_on.toTime("yyyy-MM-dd'T'HH:mm:ssXXX").toLong()) / 1000;
+				if(age_seconds >= 0 && age_seconds <= 20)
+				{
+					return;
+				}
+			}
+		}
+		thisapp.CRM.website_push("Register_Entries",entry_id);
+	}	catch (e)
+	{
+		info "register_sync failed for " + entry_id + ": " + e.toString();
+	}
+}
