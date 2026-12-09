@@ -43,17 +43,27 @@ function staffSecrets(env) {
 // scheduled CRM system function, not a logged-in staff member, so it does not share STAFF_API_SECRET - a leak of one
 // secret must not let a caller use the other route. Same two-secret rotation convention as staffSecrets above, gated
 // on the same PORTAL_WEBSITE_SYNC_ENABLED switch the rest of the website feed uses (no separate switch for the route).
-function websiteSyncSecrets(env) {
-  if (env.PORTAL_WEBSITE_SYNC_ENABLED !== 'true') return [];
+// Fail safe: a missing or short secret turns the whole website sync off and logs why. It never stops the function starting
+// (a missing secret once took the whole portal down).
+function websiteSyncState(env) {
+  if (env.PORTAL_WEBSITE_SYNC_ENABLED !== 'true') return { enabled: false, secrets: Object.freeze([]) };
   const secrets = [env.WEBSITE_SYNC_SECRET, env.WEBSITE_SYNC_SECRET_PREVIOUS]
     .map(v => String(v || '').trim())
     .filter(Boolean);
-  if (!secrets.length) throw new Error('WEBSITE_SYNC_SECRET is required when PORTAL_WEBSITE_SYNC_ENABLED is true');
-  if (secrets.some(v => v.length < 32)) throw new Error('The website sync secrets must be at least 32 characters');
-  return Object.freeze(secrets);
+  const problem = !secrets.length
+    ? 'WEBSITE_SYNC_SECRET is not set'
+    : secrets.some(v => v.length < 32)
+      ? 'the website sync secrets must be at least 32 characters'
+      : '';
+  if (problem) {
+    console.error('website_sync_disabled', { reason: problem + ', so website sync is off' });
+    return { enabled: false, secrets: Object.freeze([]) };
+  }
+  return { enabled: true, secrets: Object.freeze(secrets) };
 }
 
 function loadConfig(env = process.env) {
+  const websiteSync = websiteSyncState(env);
   return Object.freeze({
     crmApiDomain: httpsUrl(env.CRM_API_DOMAIN, 'https://www.zohoapis.eu', 'CRM_API_DOMAIN'),
     crmConnectionName: String(env.CRM_CONNECTION_NAME || 'zohocrm').trim(),
@@ -156,7 +166,7 @@ function loadConfig(env = process.env) {
     // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffRegisterEnabled: env.PORTAL_STAFF_REGISTER_ENABLED === 'true',
     // The website sync (task T15) is not built. Off: the staff retry answers 'not available yet'. On: the retry marks the record Pending for it to pick up.
-    websiteSyncEnabled: env.PORTAL_WEBSITE_SYNC_ENABLED === 'true',
+    websiteSyncEnabled: websiteSync.enabled,
     // Staff versions of the customer portal routes (Staff Workspace Round 2 spec, W9). Each group has its own switch, off unless 'true'.
     staffPaymentsEnabled: env.PORTAL_STAFF_PAYMENTS_ENABLED === 'true',
     // A waiver on a staff payment link (P5), which writes the Waive_Logs row. Off unless 'true'; also needs PORTAL_DISCOUNTS_ENABLED.
@@ -236,7 +246,7 @@ function loadConfig(env = process.env) {
         ? env.PORTAL_WEBSITE_BUSINESS_POST_TYPE
         : '',
     // Task T15b: the signed route A9 calls (websiteSyncRoute.js), its own secrets.
-    websiteSyncRouteSecrets: websiteSyncSecrets(env),
+    websiteSyncRouteSecrets: websiteSync.secrets,
     // API name of the free-text "where you completed it" field on the CRM Qualifications module. Unset: the value is not sent.
     qualificationCentreField: String(env.PORTAL_QUALIFICATION_CENTRE_FIELD || '').trim(),
     creatorApiDomain: httpsUrl(env.CREATOR_API_DOMAIN, 'https://www.zohoapis.eu', 'CREATOR_API_DOMAIN'),
