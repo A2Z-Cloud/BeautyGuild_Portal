@@ -226,3 +226,13 @@ test('the portal definitions are the refreshed snapshot and the widget serves no
  assert.ok(html.indexOf('r2-review.js')<html.indexOf('v12-journeys.js'),'the review rules load before the journey module');
  assert.match(html,/r2-review\.css/);
 });
+
+test('a voucher or waiver quote sends the saved draft journey id as applicationId, and asks to save first when there is none',()=>{
+ const src=fs.readFileSync(path.join(APP,'widget.js'),'utf8');
+ const at=src.indexOf("action==='journey-quote'");
+ const block=src.slice(at,at+2600);
+ assert.match(block,/payload\.voucherCode\|\|payload\.waivers\?\.length/);
+ assert.match(block,/j\.remote\?\.journeyId/);
+ assert.match(block,/payload\.applicationId=ref/);
+ assert.match(block,/Save to CRM first/);
+});
