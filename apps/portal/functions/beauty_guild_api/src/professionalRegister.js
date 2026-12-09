@@ -225,7 +225,14 @@ function registerProfessionalRegisterRoutes(
       }
       // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
       // scheduled CRM function sets it. Membership_Number is copied only when its source field is configured.
+      // Name is the module's one mandatory field (the CRM refuses the record without it, 9 December test), and it is the name the website shows.
+      const entryName =
+        [req.portalContact.First_Name, req.portalContact.Last_Name]
+          .map(v => String(v || '').trim())
+          .filter(Boolean)
+          .join(' ') || 'Guild member';
       const createdId = await writer.create(req, module, {
+        Name: entryName,
         Contact: req.portalContact.id,
         Membership: eligible.membershipId,
         ...(eligible.membershipNumber ? { Membership_Number: eligible.membershipNumber } : {}),
