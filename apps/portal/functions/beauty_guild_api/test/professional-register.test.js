@@ -57,6 +57,9 @@ test('current membership and paid in-force Guild insurance allow activation', as
   assert.equal(created.body.existing, false);
   assert.equal(state.crm.Register_Entries.length, 1);
   assert.equal(state.crmPosts[0].record.Membership, '1011174000000000011');
+  // Name is mandatory in the CRM module: without it the CRM refuses the record (found in the 9 December Development test).
+  assert.equal(typeof state.crmPosts[0].record.Name, 'string');
+  assert.ok(state.crmPosts[0].record.Name.trim().length > 0);
   assert.equal(state.crmPosts[0].record.Last_Edited_By, 'Portal');
   assert.equal(state.crmPosts[0].record.Activated_On, TODAY);
   const again = await activate(state);
