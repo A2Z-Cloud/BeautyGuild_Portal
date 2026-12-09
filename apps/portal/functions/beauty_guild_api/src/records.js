@@ -111,7 +111,11 @@ function mapDetails(row) {
   };
 }
 function createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl = fetch }) {
-  async function call(req, path) {
+  // Everything call() does, but keeping the CRM's own `info` object (page_token/more_records) too - call() still
+  // discards it, unchanged, for every one of its many existing callers. Only the T15c nightly reconcile route
+  // (websiteSyncRoute.js) needs more_records, to page through a genuine bulk sweep rather than one contact's own
+  // handful of rows, so it is the only caller of raw().
+  async function raw(req, path) {
     const headers = await getCrmHeaders(req);
     let r;
     try {
@@ -119,7 +123,7 @@ function createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl = fetch }) {
     } catch {
       throw new HttpError(502, 'CRM_UNAVAILABLE', 'Records are temporarily unavailable.');
     }
-    if (r.status === 204) return [];
+    if (r.status === 204) return { data: [], info: null };
     if (!r.ok) {
       throw new HttpError(502, 'CRM_UNAVAILABLE', 'Records are temporarily unavailable.');
     }
@@ -130,9 +134,12 @@ function createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl = fetch }) {
       throw new HttpError(502, 'CRM_UNAVAILABLE', 'Records are temporarily unavailable.');
     }
     if (!Array.isArray(body?.data)) throw new HttpError(502, 'CRM_UNAVAILABLE', 'Records are temporarily unavailable.');
-    return body.data;
+    return { data: body.data, info: body.info || null };
   }
-  return { call };
+  async function call(req, path) {
+    return (await raw(req, path)).data;
+  }
+  return { call, raw };
 }
 async function resolveContact(req, call, user) {
   if (!user?.id || !user.email) throw new HttpError(401, 'SIGN_IN_REQUIRED', 'Sign in to see your records.');

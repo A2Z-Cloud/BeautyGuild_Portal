@@ -323,7 +323,8 @@ function createApp({
   });
   // The staff cancellation quote (read only) and confirm (ends the Stripe subscription and refunds). Confirm needs its own switch, a test key and the
   // CRM cancellation module (cancellationConfirm.js); the quote it relies on is the one above.
-  const crmRead = createCrmClient({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }).call;
+  const crmClient = createCrmClient({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl });
+  const crmRead = crmClient.call;
   const staffCancellationQuote = createCancellationQuotes({
     enabled: config.cancellationsEnabled,
     call: crmRead,
@@ -514,6 +515,9 @@ function createApp({
     enabled: config.websiteSyncEnabled,
     secrets: config.websiteSyncRouteSecrets,
     call: crmRead,
+    // T15c: the nightly reconcile route's own bulk sweep needs info.more_records for real pagination - crmRead
+    // (crmClient.call) alone discards it, the same way it does for every other caller in this function.
+    crmRaw: crmClient.raw,
     writer: createCrmWriter({ getCrmHeaders, crmApiDomain: config.crmApiDomain, fetchImpl }),
     config,
     fetchImpl,

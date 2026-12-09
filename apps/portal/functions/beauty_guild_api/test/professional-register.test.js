@@ -199,6 +199,10 @@ test('an eligible entry is pushed to WordPress on activate, and Website_ID is wr
   assert.equal(state.crmPuts.length, 1);
   assert.equal(state.crmPuts[0].module, 'Register_Entries');
   assert.equal(state.crmPuts[0].record.Website_ID, 888);
+  // T15c: the same combined write also marks the record Synced, with no second CRM round trip.
+  assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Synced');
+  assert.equal(state.crmPuts[0].record.Website_Sync_Error, null);
+  assert.ok(state.crmPuts[0].record.Website_Synced_On);
 });
 
 test('an ineligible activation (not yet Published) never calls WordPress', async () => {
@@ -210,13 +214,17 @@ test('an ineligible activation (not yet Published) never calls WordPress', async
   assert.equal(state.crmPuts.length, 0);
 });
 
-test('WordPress being down during activate does not fail the member save', async () => {
+test('WordPress being down during activate does not fail the member save, but is retried (T15c, W9)', async () => {
   const state = registerWorld({ entries: [publishedEntry()] });
   withWordPress(state, { fail: true });
   const result = await activate(state, WEBSITE_ENV);
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.existing, true);
   assert.equal(result.body.entry.id, '1011174000000000041');
-  // Swallowed, not retried (T15c): Website_ID is left untouched on this failure path.
-  assert.equal(state.crmPuts.length, 0);
+  // Website_ID is left untouched on this failure path, but the sync-state fields now record the first attempt:
+  // Pending (not yet Failed - escalation needs MAX_ATTEMPTS), with the attempt-tagged error text.
+  assert.equal(state.crmPuts.length, 1);
+  assert.equal('Website_ID' in state.crmPuts[0].record, false);
+  assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Pending');
+  assert.match(state.crmPuts[0].record.Website_Sync_Error, /^\[attempt 1\]/);
 });
