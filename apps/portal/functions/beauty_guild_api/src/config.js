@@ -209,6 +209,20 @@ function loadConfig(env = process.env) {
     wordpressBaseUrl: httpsUrl(env.WORDPRESS_BASE_URL, 'https://paula356.sg-host.com', 'WORDPRESS_BASE_URL'),
     wordpressUsername: String(env.WORDPRESS_USERNAME || 'BG A2ZCloud').trim(),
     wordpressAppPassword: String(env.WORDPRESS_APP_PASSWORD || '6Vuw JFzS bKH2 3O8r VPo8 gyQv'),
+    // Website feed: portal to WordPress (professional-register-spec.md, section 10, D12, task T15a). websiteSyncEnabled
+    // already exists above (staffRegister.js's sync retry, G6); these two post type slugs are the new setting this task
+    // adds, both empty until the website developer confirms the real ones (Q6) - websiteSync.js refuses to push when a
+    // slug is empty even if the switch is on.
+    websiteRegisterPostType:
+      env.PORTAL_WEBSITE_REGISTER_POST_TYPE &&
+      /^[A-Za-z][A-Za-z0-9-]{0,79}$/.test(env.PORTAL_WEBSITE_REGISTER_POST_TYPE)
+        ? env.PORTAL_WEBSITE_REGISTER_POST_TYPE
+        : '',
+    websiteBusinessPostType:
+      env.PORTAL_WEBSITE_BUSINESS_POST_TYPE &&
+      /^[A-Za-z][A-Za-z0-9-]{0,79}$/.test(env.PORTAL_WEBSITE_BUSINESS_POST_TYPE)
+        ? env.PORTAL_WEBSITE_BUSINESS_POST_TYPE
+        : '',
     // API name of the free-text "where you completed it" field on the CRM Qualifications module. Unset: the value is not sent.
     qualificationCentreField: String(env.PORTAL_QUALIFICATION_CENTRE_FIELD || '').trim(),
     creatorApiDomain: httpsUrl(env.CREATOR_API_DOMAIN, 'https://www.zohoapis.eu', 'CREATOR_API_DOMAIN'),
