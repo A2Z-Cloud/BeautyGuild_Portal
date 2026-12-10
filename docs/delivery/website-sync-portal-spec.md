@@ -40,6 +40,7 @@ A new signed-in route, for example `POST /portal/website-media`, modelled on `me
 - Replacing an image: upload the new file, save the new id, then delete the old WordPress media item (`DELETE /wp-json/wp/v2/media/<id>?force=true`). If the delete fails, log it and carry on: an orphan is harmless, a missing image is not.
 - Removing an image: clear the id on the CRM, delete the media item, and push.
 - Gallery: up to 4 ids, kept in order.
+- Every CRM write here sets `Last_Edited_By` to `Portal`, so the CRM's workflow rule skips it (the portal pushes it itself, below).
 - Then call the existing push for the record so the website shows it at once.
 
 Client: the My registration page gets a photo upload; My business gets logo and gallery uploads. Show the thumbnail from the returned `url` (store nothing but the id).
@@ -54,7 +55,7 @@ The listing's `main_member` is the owner's register post, and `guild_members` ar
 
 ### 3.4 Treatments (`price_list`)
 
-Parked until the Guild's Treatment ids are loaded (the CRM `Treatments` module is empty; `Treatment_ID` must hold the website `bg_treatment` term id, 105 terms). When loaded: `acf.price_list = [{ treatment, duration, price_type, price }]`.
+Parked until the Guild's Treatment ids are loaded (the CRM `Treatments` module is empty; `Treatment_ID` must hold the website `bg_treatment` term id: 95 treatments under 10 categories, 105 terms). When loaded: `acf.price_list = [{ treatment, duration, price_type, price }]`.
 
 ### 3.5 Settings and go live
 
@@ -103,3 +104,22 @@ The existing `Photo` and `Logo` file fields stay for staff to view. The media id
 | 1 | Production WordPress address and the application password owner | Guild and A2Z |
 | 2 | Are media items deleted on replace, or kept? (this spec deletes them) | Guild |
 | 3 | Treatment ids loaded when? | Guild |
+
+## Shared interface (identical in PR 293 and PR 295)
+
+Karthik builds both halves, so these names and rules are fixed in one place. If one changes, change it in both documents.
+
+| Item | Agreed value |
+|---|---|
+| Route the CRM calls | `POST /sync/website` with `{"module":"Register_Entries"\|"Business_Listings","id":"<CRM id>"}`. Nightly: `POST /sync/website/reconcile` with `{}` |
+| Signing | The Staff API pattern: headers `X-Staff-User`, `X-Staff-Time`, `X-Staff-Nonce`, `X-Staff-Signature`. Time from `GET /staff/time`. Signed text: `METHOD`, path, body sha256, time, nonce, user id, joined by real newlines |
+| Secret | Portal setting `WEBSITE_SYNC_SECRET` (and `_PREVIOUS` when rotating). CRM org variable `website_sync_secret`. The same value. Not the staff API secret. Verified live in Development on 10 Dec 2026 |
+| Portal answers | `{"ok":true,"action":"created\|updated\|unpublished\|republished\|skipped","websiteId":n}`, or an error with a `code` |
+| Who writes to the CRM | The portal writes back `Website_ID`, `Website_Sync_Status` (Synced, Pending, Failed), `Website_Synced_On` and `Website_Sync_Error`. The CRM never sends field values |
+| Who pushes what | **Member saves in the portal:** the portal pushes itself. Every portal write sets `Last_Edited_By` to `Portal`. **Staff or workflow changes in the CRM:** the CRM calls the route. The CRM functions skip a record whose `Last_Edited_By` is `Portal` or whose `Website_Synced_On` is within 20 seconds (the loop guard) |
+| Images | The portal uploads to WordPress and stores the media id on the CRM (fields below). The CRM never handles image files for the website. The sync sends the ids as ACF image fields |
+| New CRM fields | `Register_Entries.Photo_Media_ID` (number), `Business_Listings.Logo_Media_ID` (number), `Business_Listings.Gallery_Media_IDs` (text, comma separated, max 4). Created by the CRM administrator **before** the portal upload route is switched on |
+| Branch values | The CRM `Branches` values are exactly `Beauty Therapists`, `Hairdressers and Barbers`, `Holistic Therapists`, `Nail Technicians`. The portal maps them to website terms 27, 29, 30, 28. The CRM function writes these exact strings |
+| Treatments | 95 treatments under 10 categories, which is the website's 105 `bg_treatment` terms. `Treatment_ID` in the CRM holds the website term id. Parked until the Guild loads them |
+| Dependencies, in order | 1. CRM media id fields. 2. `WORDPRESS_APP_PASSWORD` and the two post type settings in `feature-flags.env` (`bg_register`, `business`), then a Development deploy. 3. Portal upload route (295). 4. CRM functions and rules (293). 5. Membership number rule switched on only after the Guild answers G1 to G3 |
+| Shared test | CRM-7 (staff unpublish) and P1 (photo upload) are run together once the website is connected: after both, the post is published with its photo, and a staff unpublish turns it to draft |
