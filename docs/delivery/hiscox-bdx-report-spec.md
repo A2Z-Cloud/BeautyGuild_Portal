@@ -41,7 +41,7 @@ Portal / Staff Workspace  -->  Stripe Checkout  -->  Creator (webhook, invoice, 
 |---|---|
 | Primary Membership ID (79) | The membership number. Set once for the life of the member. Source `Membership.Guild_Membership_Number` |
 | Broker Reference ID (2) | Hiscox calls it the Secondary Membership ID: Primary Membership ID, a hyphen, then a counter. **First time the member joins: `-0`. Renewals with no gap in cover: the counter stays the same. After a gap in cover and a new policy: the counter goes up by one.** Creator works it out when it writes the ledger row, by comparing this policy's `Policy_Start_Date` with the previous policy's `Policy_End_Date` (a gap is more than one day). The ledger already holds `Previous Policy ID` for this |
-| Tertiary Membership ID (80) | Unique for every policy term (Hiscox). Source not decided, see D5 |
+| Tertiary Membership ID (80) | Unique for every policy term (Hiscox). Decided 9 Dec 2026: the CRM membership number (D5) |
 | Hiscox Policy ID (3) | Blank. Hiscox fills it. (`Hiscox_Policy_Reference` on the policy is for claims matching, not this column) |
 
 This answers the open "meaning of the Broker Reference ID suffix" question from the 30 November spec.
@@ -154,7 +154,7 @@ Status key: **Ready** (source exists), **Rule** (computed in Creator or a settin
 | 76, 77 | Error Found by Hiscox, Error Details | Blank on the way out. Whether they come back, D8 | Blank |
 | 78 | Policy Term Start Date | Blank in the sample | Blank |
 | 79 | Primary Membership ID | Section 3.1 | Ready |
-| 80 | Tertiary Membership ID | D5 | Open |
+| 80 | Tertiary Membership ID | D5 | Rule: the CRM membership number (confirm with Hiscox) |
 
 ## 5. Cover sections (for columns 42 to 74)
 
@@ -195,7 +195,7 @@ Hiscox's own Endorsements tab files "Employers Liability Five Employees" under M
 | D2 | Which month a transaction sits in: effective date, processed date, or the later of the two. Example: a renewal processed 29 Sep, effective 1 Oct, appears in the October sample | Hiscox | The later of the two |
 | D3 | Transaction type for an insurance upgrade, a downgrade, and a negative MTA that is not a cancellation | Hiscox | Endorsement, negative amounts |
 | D4 | Fees (MTA, cancellation, admin, joining) are not in the Bdx | Hiscox | Excluded |
-| D5 | Source of the Tertiary Membership ID (unique per policy term; the sample holds six digit numbers, for example 423240) | Guild, Hiscox | None. Needs an answer |
+| D5 | Source of the Tertiary Membership ID (unique per policy term; the sample holds six digit numbers, for example 423240) | Guild, Hiscox | **Decided 9 Dec 2026:** use the CRM membership number, as we build for ongoing members, not external data. Hiscox to confirm it is acceptable (the sample holds six digit numbers, which matches the new 6 digit series) |
 | D6 | Days Covered on a cancellation (the sample says 364, Hiscox's note says adjusted) | Hiscox | Adjusted |
 | D7 | Monthly payers: one row for the whole term at the first payment, not one per instalment | Hiscox | One row at first payment |
 | D8 | Do the Error Found by Hiscox and Error Details columns come back, and who loads them | Hiscox | Not loaded |
@@ -234,7 +234,7 @@ Hiscox's own Endorsements tab files "Employers Liability Five Employees" under M
 
 ## 10. Order of work
 
-1. Decide D1, D2 and D5 with Hiscox (they change structure). In parallel, BDX-7 and BDX-8 in the CRM.
+1. Decide D1 and D2 with Hiscox (and confirm D5) (they change structure). In parallel, BDX-7 and BDX-8 in the CRM.
 2. BDX-1 to BDX-4 in Creator, starting with new business and MTA (the paths now live and tested), then cancellation.
 3. BDX-5 and BDX-6 (mappings) with the Guild.
 4. BDX-9 and BDX-10 in Analytics, then B1 to B10 against the October sample.
