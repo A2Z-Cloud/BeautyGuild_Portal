@@ -692,6 +692,20 @@ function createSchoolRouter({
               : venueRows,
           canAdd: writesEnabled && ACCREDITED.test(String(a.Accreditation_Status || '')),
           courses: accredited,
+          // The school's public page on the website (found by the main centre's name, as the profile does), so the staff
+          // workspace can offer "View school page". null when it is not set up, not found, or the switch is off.
+          schoolPageUrl:
+            config.schoolMediaEnabled && mainCentre?.name
+              ? await findSchoolPageUrl(
+                  {
+                    baseUrl: config.wordpressBaseUrl,
+                    username: config.wordpressUsername,
+                    appPassword: config.wordpressAppPassword,
+                    fetchImpl,
+                  },
+                  mainCentre.name,
+                )
+              : null,
         });
       }
       if (section === 'tutors') {

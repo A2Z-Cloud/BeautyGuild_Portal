@@ -559,3 +559,43 @@ test('only a Draft venue can be edited or removed, and removing it clears its re
     assert.ok(f.db.centres[MAIN]);
   });
 });
+
+const pageCfg = loadConfig({
+  PORTAL_SCHOOL_SERVICES_ENABLED: 'true',
+  PORTAL_SCHOOL_MEDIA_ENABLED: 'true',
+  WORDPRESS_USERNAME: 'BG A2ZCloud',
+  WORDPRESS_APP_PASSWORD: 'app-pass',
+});
+const withWordPress = (f, pages) => ({
+  ...f,
+  fetchImpl: async (url, opts) =>
+    String(url).includes('/wp-json/wp/v2/training-venue')
+      ? { ok: true, status: 200, json: async () => pages, text: async () => JSON.stringify(pages) }
+      : f.fetchImpl(url, opts),
+});
+
+test('venues carry the school page link for the staff workspace, found by the main centre name', async () => {
+  const f = withWordPress(fake(), [{ link: 'https://wp.test/training-venue/grace-school/' }]);
+  await withApp(
+    f,
+    async call => {
+      const r = await call(URL_BASE + '/venues');
+      assert.equal(r.status, 200);
+      assert.equal(r.body.schoolPageUrl, 'https://wp.test/training-venue/grace-school/');
+    },
+    pageCfg,
+  );
+});
+
+test('venues carry no school page link when the page is not found or the media switch is off', async () => {
+  await withApp(
+    withWordPress(fake(), []),
+    async call => {
+      assert.equal((await call(URL_BASE + '/venues')).body.schoolPageUrl, null);
+    },
+    pageCfg,
+  );
+  await withApp(fake(), async call => {
+    assert.equal((await call(URL_BASE + '/venues')).body.schoolPageUrl, null);
+  });
+});
