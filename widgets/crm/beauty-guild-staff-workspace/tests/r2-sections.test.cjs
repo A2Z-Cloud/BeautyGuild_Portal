@@ -194,6 +194,12 @@ test('school: the schools, a refused verification queue does not hide them, venu
  const venues={schoolId:'1000000000301',venues:[{id:'m1',name:'Grace School',isMain:true},{id:'1000000000402',name:'Grace Leeds',isMain:false,status:'Verified',publicEmail:'l@x.test',location:{latitude:'53.8',longitude:'-1.55'}}]};
  html=S.sectionHtml(S.SECTIONS[6],{status:'ready',data:c.get(C,'school').data,params:{venues}});
  assert.match(html,/Grace Leeds/);assert.doesNotMatch(html,/data-r2s-form="venue-m1"/);assert.match(html,/value="53\.8"/);
+ // The school page link: shown for an https link, with a note when there is none, and never for another scheme.
+ assert.match(html,/no page on the website yet/);
+ const withPage=S.sectionHtml(S.SECTIONS[6],{status:'ready',data:c.get(C,'school').data,params:{venues:{...venues,schoolPageUrl:'https://paula356.sg-host.com/training-venue/grace-school/'}}});
+ assert.match(withPage,/href="https:\/\/paula356\.sg-host\.com\/training-venue\/grace-school\/"[^>]*rel="noopener noreferrer">View school page/);
+ const bad=S.sectionHtml(S.SECTIONS[6],{status:'ready',data:c.get(C,'school').data,params:{venues:{...venues,schoolPageUrl:'javascript:alert(1)'}}});
+ assert.doesNotMatch(bad,/javascript:/);assert.doesNotMatch(bad,/View school page/);
  const v={schoolId:'1000000000301',venueId:'1000000000402',latitude:'53.9',longitude:'-1.6',publicEmail:'n@x.test',publicMobile:'07700 900123'};
  assert.match((await c.run(C,'school','venue_pin',{...v,reason:''})).notice.text,/Say why/);
  await c.run(C,'school','venue_pin',{...v,reason:'Moved the pin'});
