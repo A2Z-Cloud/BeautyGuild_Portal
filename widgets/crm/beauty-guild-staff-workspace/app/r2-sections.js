@@ -208,6 +208,13 @@
   const reasonBox = (hint = 'Why is this being changed?') => '<label class="r2s-f r2s-reason">Reason (required)<input type="text" data-r2s-f="reason" maxlength="500" placeholder="' + esc(hint) + '" /></label>';
   const btn = (op, label, cls = 'secondary', extra = '') => '<button type="button" class="button ' + cls + ' r2s-btn" data-r2s-op="' + esc(op) + '" ' + extra + '>' + esc(label) + '</button>';
   const row = (k, v) => '<div class="r2s-row"><dt>' + esc(k) + '</dt><dd>' + (v === '' || v == null ? '—' : esc(v)) + '</dd></div>';
+  // The school's public page on the website (the portal returns it with the venues). Only an https link is offered; if there is none, say so.
+  const pageLink = v => {
+    const url = String((v && v.schoolPageUrl) || '');
+    return /^https:\/\//.test(url)
+      ? '<p class="r2s-pagelink"><a class="button secondary r2s-btn" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">View school page</a></p>'
+      : '<p class="v12-muted">This school has no page on the website yet.</p>';
+  };
   const chip = (label, tone) => '<span class="r2-chip r2-chip--' + esc(tone || 'ok') + '">' + esc(label) + '</span>';
   const yesNo = v => (v ? 'On' : 'Off');
 
@@ -286,7 +293,7 @@
     const params = (st && st.params) || {};
     const venues = params.venues;
     return (schools.length ? '<ul class="r2s-files">' + schools.map(s => '<li><span>' + esc(s.name) + ' <small>' + esc(s.status || '') + '</small></span><button type="button" class="r2-edit" data-r2s-school="' + esc(s.id) + '">Venues</button></li>').join('') + '</ul>' : '<p class="v12-muted">This customer has no school application.</p>') +
-      (venues ? '<div class="r2s-venues">' + ((venues.venues || []).filter(x => !x.isMain).map(x => ({ ...x, latitude: x.latitude !== undefined ? x.latitude : (x.location || {}).latitude, longitude: x.longitude !== undefined ? x.longitude : (x.location || {}).longitude }))).map(x => '<section class="r2s-card" data-r2s-form="venue-' + esc(x.id) + '"><h5>' + esc(x.name) + ' ' + chip(x.status || x.state || '', 'ok') + '</h5><input type="hidden" data-r2s-f="schoolId" value="' + esc(venues.schoolId) + '" /><input type="hidden" data-r2s-f="venueId" value="' + esc(x.id) + '" />' +
+      (venues ? '<div class="r2s-venues">' + pageLink(venues) + ((venues.venues || []).filter(x => !x.isMain).map(x => ({ ...x, latitude: x.latitude !== undefined ? x.latitude : (x.location || {}).latitude, longitude: x.longitude !== undefined ? x.longitude : (x.location || {}).longitude }))).map(x => '<section class="r2s-card" data-r2s-form="venue-' + esc(x.id) + '"><h5>' + esc(x.name) + ' ' + chip(x.status || x.state || '', 'ok') + '</h5><input type="hidden" data-r2s-f="schoolId" value="' + esc(venues.schoolId) + '" /><input type="hidden" data-r2s-f="venueId" value="' + esc(x.id) + '" />' +
         '<div class="r2s-grid">' + field('publicEmail', 'Public email', x.publicEmail) + field('publicMobile', 'Public mobile', x.publicMobile) + field('latitude', 'Map latitude', x.latitude) + field('longitude', 'Map longitude', x.longitude) + '</div>' + reasonBox() + '<div class="r2s-actions">' + btn('venue_contact', 'Save public contact') + btn('venue_pin', 'Save map pin') + (x.state === 'draft' ? '<button type="button" class="button secondary r2s-btn" data-r2s-link="venue">Create venue payment link</button>' : '') + '</div></section>').join('') + '</div>' + ((venues.venues || []).some(x => !x.isMain) ? '' : '<p class="v12-muted">This school has no additional venues. The main centre is edited by the school.</p>') : '') +
       '<h5>Waiting for verification (all schools)</h5>' + (d.school_pending && d.school_pending.error ? '<p class="v12-muted">The verification queue is not available to you.</p>' : pending.length ? pending.map(c => '<section class="r2s-card" data-r2s-form="verify-' + esc(c.id) + '"><strong>' + esc(c.name) + '</strong> <small>' + esc([c.town, c.postcode].filter(Boolean).join(', ')) + '</small><input type="hidden" data-r2s-f="centreId" value="' + esc(c.id) + '" />' + reasonBox('For example: documents checked') + check('generateCode', 'Make a registration code if the school has none', false) + btn('verify', 'Verify', 'primary') + '</section>').join('') : '<p class="v12-muted">Nothing is waiting.</p>');
   }
