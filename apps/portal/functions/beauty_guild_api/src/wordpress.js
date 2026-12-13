@@ -41,6 +41,28 @@ async function uploadToWordPressMedia({ baseUrl, username, appPassword, fetchImp
   return { id: body.id, url: body.source_url };
 }
 
+// Deletes a WordPress media item (websiteMedia.js: replacing or removing a register photo, listing logo or gallery
+// image). Best-effort by design, the same as findSchoolPageUrl below - the website-sync-portal-spec.md (section 3.1)
+// is explicit: "If the delete fails, log it and carry on: an orphan is harmless, a missing image is not." So this
+// never throws; every call site would otherwise need its own try/catch to get that behaviour, and would eventually
+// get it wrong. A 404 (already gone, maybe deleted by a previous attempt or by hand) counts as success: the caller
+// only cares that nothing is left to clean up, not who removed it or when.
+async function deleteWordPressMedia({ baseUrl, username, appPassword, fetchImpl }, mediaId) {
+  if (!username || !appPassword) return { ok: false };
+  let response;
+  try {
+    response = await fetchImpl(baseUrl + '/wp-json/wp/v2/media/' + mediaId + '?force=true', {
+      method: 'DELETE',
+      headers: { Authorization: authHeader(username, appPassword) },
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    return { ok: false };
+  }
+  if (response.status === 404) return { ok: true };
+  return { ok: Boolean(response.ok) };
+}
+
 // Looks up the school's public page on WordPress (the "training-venue" post type) by name, for a "view public
 // page" link on the profile. Best-effort only: any failure (not configured, network, no match) returns null
 // rather than surfacing an error - the profile is still complete and useful without this link.
@@ -61,4 +83,4 @@ async function findSchoolPageUrl({ baseUrl, username, appPassword, fetchImpl }, 
   return typeof link === 'string' ? link : null;
 }
 
-module.exports = { uploadToWordPressMedia, findSchoolPageUrl };
+module.exports = { uploadToWordPressMedia, deleteWordPressMedia, findSchoolPageUrl };

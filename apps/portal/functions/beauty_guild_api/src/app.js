@@ -7,6 +7,7 @@ const { createRateLimiter, clientKey } = require('./rateLimit');
 const { registerRecordRoutes, createCrmClient, createRecordLists } = require('./records');
 const { registerProfessionalRegisterRoutes } = require('./professionalRegister');
 const { registerBusinessListingRoutes } = require('./businessListings');
+const { registerWebsiteMediaRoutes } = require('./websiteMedia');
 const { registerRenewalAccountRoutes } = require('./renewalAccount');
 const { registerProfileRoutes } = require('./profile');
 const { registerAutoRenewRoutes } = require('./autoRenew');
@@ -93,7 +94,8 @@ function createApp({
       !req.path.startsWith('/portal/profile') &&
       !req.path.startsWith('/portal/auto-renew') &&
       !req.path.startsWith('/portal/register') &&
-      !req.path.startsWith('/portal/business')
+      !req.path.startsWith('/portal/business') &&
+      !req.path.startsWith('/portal/website-media')
     )
       return next(new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     return next();
@@ -243,6 +245,18 @@ function createApp({
     entryModule: config.registerModule,
     module: config.businessListingModule,
     maxListings: config.registerMaxListings,
+    getCurrentUser,
+    getCrmHeaders,
+    crmApiDomain: config.crmApiDomain,
+    fetchImpl,
+    now,
+    config,
+    log,
+  });
+  registerWebsiteMediaRoutes(app, {
+    enabled: config.websiteSyncEnabled,
+    entryModule: config.registerModule,
+    listingModule: config.businessListingModule,
     getCurrentUser,
     getCrmHeaders,
     crmApiDomain: config.crmApiDomain,

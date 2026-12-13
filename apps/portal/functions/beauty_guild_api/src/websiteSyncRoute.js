@@ -160,7 +160,10 @@ function registerWebsiteSyncRoute(
       const ownerRows = ownerId
         ? await call(
             req,
-            'Register_Entries/' + ownerId + '?fields=' + uri('Published,Staff_Unpublish,Registration_Status'),
+            'Register_Entries/' +
+              ownerId +
+              '?fields=' +
+              uri('Published,Staff_Unpublish,Registration_Status,Website_ID'),
           )
         : [];
       const ownerRow = ownerRows.find(r => String(r.id) === String(ownerId));
