@@ -12,8 +12,12 @@ const uri = value => encodeURIComponent(String(value));
 // (T15c) are read so a failed push's escalation (websiteSyncState.js's recordSyncFailure) has the record's CURRENT
 // state without a second CRM read. Shared by this module's own push-on-save hook (T15b), the A9 signed route
 // (websiteSyncRoute.js) and its nightly reconcile route, so none of them reads a different set of fields.
+// Photo_Media_ID (task T15/websiteMedia.js) is the WordPress media id of the register photo, the field
+// registerEntryPayload's mediaId(record.Photo_Media_ID) now reads - the raw CRM file field, Photo, is not read here:
+// nothing else in the portal shows it to staff (checked, 13 Dec 2026), so there is no reason for this list to carry
+// a field only the CRM's own layout still uses.
 const REGISTER_SYNC_FIELDS =
-  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo,Registration_End_Date,' +
+  'Published,Staff_Unpublish,Registration_Status,Website_ID,Name,Membership_Number,Branches,Photo_Media_ID,Registration_End_Date,' +
   'Website_Sync_Status,Website_Sync_Error';
 // CRM record ids grow over time, so the shorter, then lexically smaller, id is the older record.
 const byOldestId = (a, b) => String(a.id).length - String(b.id).length || String(a.id).localeCompare(String(b.id));
@@ -41,6 +45,67 @@ function hasInsurance(rows, contactId, today) {
       inForce(row.Policy_Start_Date, row.Policy_End_Date, today),
   );
 }
+// A member saves or activates an entry (D4, section 10, point 1): push at once if it is published - this is almost
+// always a no-op right after activate (see the comment in /activate below), but still wired in for correctness and
+// for any future place that re-reads an entry after a CRM-side change. WordPress being down must never block a
+// member save (section 10, Failures): the CRM write already happened before this is called, so a failure here is
+// logged and swallowed, never thrown - a failed push still writes the record's sync-state fields (T15c,
+// websiteSyncState.js's recordSyncFailure, itself never throwing either), but that write's own failure is also
+// only ever logged, never thrown.
+//
+// A standalone, exported function (not a closure over registerProfessionalRegisterRoutes's own call/writer/config/
+// fetchImpl/now/log) so websiteMedia.js's upload/remove route (task T15/the website sync image upload) can trigger
+// the exact same push after writing a media id, without a third copy of this logic. Takes its dependencies
+// explicitly; `module` is the CRM module name (config.registerModule) rather than captured from a route's own
+// closure, for the same reason. `req` is kept as its own leading argument, not folded into the deps object, because
+// (unlike call/writer/config/fetchImpl/now/log, each stable for the life of the function this module registers) it
+// is the one thing that genuinely differs on every single request - writer.update and getCrmHeaders both need the
+// real Express req to reach Catalyst's own per-request connection, so there is no value this module could sensibly
+// default it to.
+async function pushEntryToWebsite(req, { call, writer, config, fetchImpl, now, log }, module, entry) {
+  if (!entry || !entry.record) return;
+  let result;
+  try {
+    result = await syncToWebsite({
+      kind: 'register_entry',
+      record: entry.record,
+      postType: config.websiteRegisterPostType,
+      config,
+      fetchImpl,
+      now,
+    });
+  } catch (err) {
+    log(
+      JSON.stringify({
+        event: 'website_sync_push',
+        source: 'register_activate',
+        id: entry.id,
+        outcome: 'error',
+        code: err && err.code,
+        message: err && err.message,
+      }),
+    );
+    await recordSyncFailure({
+      req,
+      writer,
+      module,
+      id: entry.id,
+      currentStatus: entry.record.Website_Sync_Status,
+      currentError: entry.record.Website_Sync_Error,
+      message: err && err.message,
+      now,
+      log,
+    });
+    return;
+  }
+  // One combined write: the sync-state fields (T15c) alongside Website_ID where it changed, so a successful push
+  // never costs a second CRM round trip. Nothing is written for a benign 'skipped' action (switch off, no post
+  // type configured, or simply not eligible with no Website_ID yet) - nothing was actually pushed to WordPress.
+  const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
+  if (result.websiteId != null && String(result.websiteId) !== String(entry.record.Website_ID || ''))
+    fields.Website_ID = result.websiteId;
+  if (Object.keys(fields).length) await writer.update(req, module, entry.id, fields);
+}
 function registerProfessionalRegisterRoutes(
   app,
   {
@@ -60,6 +125,8 @@ function registerProfessionalRegisterRoutes(
   const router = express.Router();
   const { call } = createCrmClient({ getCrmHeaders, crmApiDomain, fetchImpl });
   const writer = createCrmWriter({ getCrmHeaders, crmApiDomain, fetchImpl });
+  // The dependency bag pushEntryToWebsite (above) needs, built once here rather than at each of its two call sites.
+  const syncDeps = { call, writer, config, fetchImpl, now, log };
   router.use(async (req, res, next) => {
     try {
       if (!enabled) throw new HttpError(503, 'REGISTER_DISABLED', 'The Professional Register is not available yet.');
@@ -146,57 +213,6 @@ function registerProfessionalRegisterRoutes(
       return null;
     }
   }
-  // A member saves or activates an entry (D4, section 10, point 1): push at once if it is published - this is almost
-  // always a no-op right after activate (see the comment in /activate below), but still wired in for correctness and
-  // for any future place that re-reads an entry after a CRM-side change. WordPress being down must never block a
-  // member save (section 10, Failures): the CRM write already happened before this is called, so a failure here is
-  // logged and swallowed, never thrown - a failed push still writes the record's sync-state fields (T15c,
-  // websiteSyncState.js's recordSyncFailure, itself never throwing either), but that write's own failure is also
-  // only ever logged, never thrown.
-  async function pushEntryToWebsite(req, entry) {
-    if (!entry || !entry.record) return;
-    let result;
-    try {
-      result = await syncToWebsite({
-        kind: 'register_entry',
-        record: entry.record,
-        postType: config.websiteRegisterPostType,
-        config,
-        fetchImpl,
-        now,
-      });
-    } catch (err) {
-      log(
-        JSON.stringify({
-          event: 'website_sync_push',
-          source: 'register_activate',
-          id: entry.id,
-          outcome: 'error',
-          code: err && err.code,
-          message: err && err.message,
-        }),
-      );
-      await recordSyncFailure({
-        req,
-        writer,
-        module,
-        id: entry.id,
-        currentStatus: entry.record.Website_Sync_Status,
-        currentError: entry.record.Website_Sync_Error,
-        message: err && err.message,
-        now,
-        log,
-      });
-      return;
-    }
-    // One combined write: the sync-state fields (T15c) alongside Website_ID where it changed, so a successful push
-    // never costs a second CRM round trip. Nothing is written for a benign 'skipped' action (switch off, no post
-    // type configured, or simply not eligible with no Website_ID yet) - nothing was actually pushed to WordPress.
-    const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
-    if (result.websiteId != null && String(result.websiteId) !== String(entry.record.Website_ID || ''))
-      fields.Website_ID = result.websiteId;
-    if (Object.keys(fields).length) await writer.update(req, module, entry.id, fields);
-  }
   // The route's own response never includes the raw CRM record (REGISTER_SYNC_FIELDS) ownEntry also reads for the
   // website push below - that stays internal to this module.
   const publicEntry = entry =>
@@ -226,7 +242,7 @@ function registerProfessionalRegisterRoutes(
         throw new HttpError(409, eligible.reason, 'Your registration cannot be activated yet.');
       const existing = await ownEntry(req);
       if (existing) {
-        await pushEntryToWebsite(req, existing);
+        await pushEntryToWebsite(req, syncDeps, module, existing);
         return res.json({ entry: publicEntry(existing), existing: true });
       }
       // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
@@ -246,7 +262,7 @@ function registerProfessionalRegisterRoutes(
         Last_Edited_By: 'Portal',
       });
       const entry = (await ownEntry(req)) || (await entryById(req, createdId));
-      await pushEntryToWebsite(req, entry);
+      await pushEntryToWebsite(req, syncDeps, module, entry);
       // A concurrent activation may have won: answer with the oldest entry either way.
       res
         .status(entry && entry.id === createdId ? 201 : 200)
@@ -262,4 +278,5 @@ module.exports = {
   byOldestId,
   ownerId,
   REGISTER_SYNC_FIELDS,
+  pushEntryToWebsite,
 };

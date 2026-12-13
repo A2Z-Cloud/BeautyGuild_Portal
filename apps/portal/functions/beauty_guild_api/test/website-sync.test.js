@@ -2,7 +2,7 @@
 const test = require('node:test'),
   assert = require('node:assert/strict');
 const { loadConfig } = require('../src/config');
-const { syncToWebsite } = require('../src/websiteSync');
+const { syncToWebsite, mergeBusinessListingEligibility } = require('../src/websiteSync');
 
 const WP_BASE = 'https://paula356.sg-host.com';
 
@@ -347,4 +347,89 @@ test('W14: paid contact links go out only while Enhanced, with enhanced_until as
   assert.equal(calls[0].body.acf.enhanced_until, '20990304');
   assert.equal(calls[0].body.acf.instagram_url, 'https://i.test/a');
   assert.equal(calls[0].body.acf.tiktok_url, 'https://t.test/a');
+});
+
+// Part 4 (website-sync-portal-spec.md section 3.2): the mapping now reads the WordPress media id fields the portal's
+// own upload route (websiteMedia.js) writes, not the raw CRM file fields - extends W12/W13.
+test('W12b: a register entry maps its Photo_Media_ID to acf.therapist_photo, not the raw Photo file field', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'register_entry',
+    record: registerEntry({ Photo_Media_ID: 4042, Photo: 'ignored-file-field-value' }),
+    postType: 'bg_register',
+    config: cfg(),
+    fetchImpl,
+  });
+  assert.equal(calls[0].body.acf.therapist_photo, 4042);
+});
+
+test('W12c: a register entry with no Photo_Media_ID sends no therapist_photo at all', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'register_entry',
+    record: registerEntry(),
+    postType: 'bg_register',
+    config: cfg(),
+    fetchImpl,
+  });
+  assert.equal('therapist_photo' in calls[0].body.acf, false);
+});
+
+test('W13b: a listing maps Logo_Media_ID to acf.logo and Gallery_Media_IDs to acf.gallery, capped at 4, in order', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'business_listing',
+    record: businessListing({
+      Logo_Media_ID: 501,
+      Logo: 'ignored-file-field-value',
+      Gallery_Media_IDs: '601,602,603,604,605',
+    }),
+    postType: 'business',
+    config: cfg(),
+    fetchImpl,
+  });
+  assert.equal(calls[0].body.acf.logo, 501);
+  assert.deepEqual(calls[0].body.acf.gallery, [601, 602, 603, 604]);
+});
+
+test('W13c: a listing with an empty Gallery_Media_IDs sends no acf.gallery at all', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  await syncToWebsite({
+    kind: 'business_listing',
+    record: businessListing(),
+    postType: 'business',
+    config: cfg(),
+    fetchImpl,
+  });
+  assert.equal('gallery' in calls[0].body.acf, false);
+});
+
+// Part 5 (section 3.3): main_member/guild_members. The Listing_Team CRM module this would otherwise read a real
+// team from does not exist anywhere in this codebase (confirmed by grepping src/ and apps/portal/src/) - so
+// guild_members is always sent as an empty array, a deliberate, flagged gap, not a real team read. Only what Part 5
+// actually built is tested here: main_member resolving from (or omitted without) the owner's own Website_ID.
+test('P9: a listing whose owner already has a Website_ID sends it as acf.main_member; guild_members is always empty today', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  const record = mergeBusinessListingEligibility(businessListing(), {
+    Published: true,
+    Registration_Status: 'Current',
+    Staff_Unpublish: false,
+    Website_ID: '8001',
+  });
+  await syncToWebsite({ kind: 'business_listing', record, postType: 'business', config: cfg(), fetchImpl });
+  assert.equal(calls[0].body.acf.main_member, 8001);
+  assert.deepEqual(calls[0].body.acf.guild_members, []);
+});
+
+test('P10: an owner with no Website_ID yet is left out of main_member entirely (the nightly reconcile adds it later)', async () => {
+  const { fetchImpl, calls } = fakeWordPress();
+  const record = mergeBusinessListingEligibility(businessListing(), {
+    Published: true,
+    Registration_Status: 'Current',
+    Staff_Unpublish: false,
+    Website_ID: '',
+  });
+  await syncToWebsite({ kind: 'business_listing', record, postType: 'business', config: cfg(), fetchImpl });
+  assert.equal('main_member' in calls[0].body.acf, false);
+  assert.deepEqual(calls[0].body.acf.guild_members, []);
 });

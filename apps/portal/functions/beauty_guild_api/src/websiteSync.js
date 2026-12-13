@@ -101,7 +101,9 @@ function registerEntryPayload(record) {
   };
   if (acf.registration_status === 'not_current' && record.Registration_End_Date)
     acf.registration_end_date = ymd(record.Registration_End_Date);
-  const photo = mediaId(record.Photo);
+  // Photo_Media_ID (task T15, websiteMedia.js) is the WordPress media id the portal itself uploaded and stored on the
+  // CRM record - the raw CRM file field, Photo, cannot become a media id without that upload, so it is never read here.
+  const photo = mediaId(record.Photo_Media_ID);
   if (photo != null) acf.therapist_photo = photo;
   const branches = (Array.isArray(record.Branches) ? record.Branches : [])
     .map(name => BRANCH_TERMS[name])
@@ -136,6 +138,18 @@ function customTreatments(rows) {
     }));
 }
 
+// Up to 4 gallery media ids, in order, parsed out of the CRM's comma-separated text field. Anything that does not
+// parse as a plain WordPress media id (mediaId()) is dropped rather than sent through broken - a stray space or an
+// empty slot from a removed id is more likely than a real corrupt value, and either way the website would rather
+// have a short, valid gallery than a request WordPress refuses outright.
+function galleryIds(value) {
+  return String(value || '')
+    .split(',')
+    .map(part => mediaId(part.trim()))
+    .filter(id => id != null)
+    .slice(0, 4);
+}
+
 // Treatment prices (price_list) wait on the Treatment ids (Q7). Paid-only (Enhanced and within the paid term): contact
 // links and phone. The About text is sent in full: the website applies its own limit.
 function businessListingPayload(record, today) {
@@ -162,8 +176,26 @@ function businessListingPayload(record, today) {
   if (hours) acf.opening_hours = hours;
   const custom = customTreatments(record.Custom_Treatments);
   if (custom.length) acf.custom_treatments = custom;
-  const logo = mediaId(record.Logo);
+  // Logo_Media_ID/Gallery_Media_IDs (task T15, websiteMedia.js) are the WordPress media ids the portal itself
+  // uploaded and stored on the CRM record - the raw CRM file field, Logo, cannot become a media id without that
+  // upload, so it is never read here.
+  const logo = mediaId(record.Logo_Media_ID);
   if (logo != null) acf.logo = logo;
+  const gallery = galleryIds(record.Gallery_Media_IDs);
+  if (gallery.length) acf.gallery = gallery;
+  // Section 3.3: main_member is the owner's own register post (its Website_ID), which the caller merges onto this
+  // record alongside the eligibility fields (mergeBusinessListingEligibility, below) - left out entirely while the
+  // owner has no Website_ID yet (not yet synced), per the spec: "let the nightly reconcile add them" once it exists.
+  const mainMember = mediaId(record.Owner_Website_ID);
+  if (mainMember != null) acf.main_member = mainMember;
+  // guild_members (section 3.3) should hold the WordPress post ids of the listing's OTHER current team members
+  // (professional-register-spec.md section 4 point 3, the Listing_Team module: Listing, Register_Entry,
+  // Consent_Given_On). That module does not exist anywhere in this codebase - confirmed by grepping src/ and
+  // apps/portal/src/ for Listing_Team, zero matches outside design docs - so there is nothing yet to read team
+  // members from. Sent as an always-empty array rather than omitted (the website's own ACF field expects a list),
+  // a deliberate, flagged gap pending that feature being built, not an oversight: see docs/delivery/
+  // website-sync-portal-spec.md section 3.3 and the PR description for this change.
+  acf.guild_members = [];
   if (enhanced) {
     if (record.Enhanced_Until) acf.enhanced_until = ymd(record.Enhanced_Until);
     if (record.Public_Email) acf.public_email = record.Public_Email;
@@ -239,18 +271,24 @@ async function syncToWebsite({ kind, record, postType, config, fetchImpl = fetch
 // EITHER is true. Published and Registration_Status always come from the owner: the listing has no such fields of
 // its own. Shared by T15b's two callers (the A9 route and the push-on-save hook in businessListings.js) so the merge
 // is written once, not duplicated.
+//
+// Owner_Website_ID (section 3.3, task T15) carries the owner's own register post id onto the listing record, under a
+// name that cannot collide with the listing's own Website_ID (its own WordPress post id) - businessListingPayload
+// reads it to build acf.main_member. Not a real two-module CRM field, just this merge's own, synthetic carrier.
 function mergeBusinessListingEligibility(listingRow, ownerRow) {
   return {
     ...listingRow,
     Published: ownerRow.Published,
     Registration_Status: ownerRow.Registration_Status,
     Staff_Unpublish: ownerRow.Staff_Unpublish === true || listingRow.Staff_Unpublish === true,
+    Owner_Website_ID: ownerRow.Website_ID,
   };
 }
 
 module.exports = {
   syncToWebsite,
   isEligible,
+  isEnhancedNow,
   registerEntryPayload,
   businessListingPayload,
   addressText,
