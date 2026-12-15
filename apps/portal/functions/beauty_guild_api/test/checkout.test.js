@@ -195,6 +195,46 @@ test('accreditation without a membership is charged the combined bundle price, a
     assert.equal(w.crmPuts[0].body.data[0].Stripe_Checkout_Session_ID, 'cs_test_1');
   });
 });
+// CRM search can lag a Contact made moments ago: an accreditation application creates its own Contact at save time
+// (crmDrafts.js), so a new applicant paying straight after saving must not be told there is no Guild record.
+test('a new applicant paying right after saving their application is not blocked by CRM search lag', async () => {
+  const w = world();
+  w.external = async url => {
+    url = String(url);
+    if (url.includes('Contacts/search')) return { status: 200, ok: true, json: async () => ({ data: [] }) };
+    if (url.includes('Contacts/' + ME))
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ data: [{ id: ME, Email: 'alice@example.test', First_Name: 'Alice', Last_Name: 'Test' }] }),
+      };
+    return null;
+  };
+  await withApp(w, async ({ post }) => {
+    const r = await post({ service: 'accreditation', recordId: ACC });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.checkoutUrl, 'https://checkout.stripe.com/c/pay/cs_test_1');
+  });
+});
+test('a genuinely unlinked accreditation record (Applicant_Contact email does not match the signed-in user) gets the retry message, not the no-record message', async () => {
+  const w = world();
+  w.external = async url => {
+    url = String(url);
+    if (url.includes('Contacts/search')) return { status: 200, ok: true, json: async () => ({ data: [] }) };
+    if (url.includes('Contacts/' + ME))
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ data: [{ id: ME, Email: 'someone-else@example.test', First_Name: 'Someone' }] }),
+      };
+    return null;
+  };
+  await withApp(w, async ({ post }) => {
+    const r = await post({ service: 'accreditation', recordId: ACC });
+    assert.equal(r.status, 404);
+    assert.equal(r.body.code, 'CONTACT_PENDING');
+  });
+});
 test("starting a payment expires the same person's other open payment for that service, and no one else's (UAT round 2, S14)", async () => {
   const w = world();
   const expired = [];
