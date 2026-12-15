@@ -1,0 +1,114 @@
+/* Register photo / business logo and gallery uploads (website-sync-portal-spec.md section 3.1). Shared by
+   MyRegistration.jsx and MyBusiness.jsx - the same visual language as SchoolProfilePanel.css's media uploads, kept
+   as its own small stylesheet since neither page otherwise imports that one. */
+.website-media-item {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 18px;
+  padding: 15px;
+  background: #fcfafc;
+  border: 1px solid #eee5ec;
+  border-radius: 13px;
+  margin: 14px 0;
+}
+.website-media-preview {
+  min-height: 120px;
+  background: #f2edf1;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.website-media-preview img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  background: #fff;
+}
+.website-media-placeholder {
+  color: #9c8d9c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+}
+.website-media-controls {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+.website-media-upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.website-media-file-picker {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  padding: 9px 12px;
+  background: #fff;
+  color: #6b2769;
+  border: 1px solid #ddc3d8;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  gap: 8px;
+}
+.website-media-file-picker input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  cursor: pointer;
+}
+.website-media-file-picker:focus-within {
+  outline: 3px solid #9e4d9f;
+  outline-offset: 2px;
+}
+.website-media-success {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #326c51;
+  font-size: 11px;
+}
+.website-media-error {
+  color: #9b2626;
+  font-size: 11px;
+}
+.website-media-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.website-media-gallery-item {
+  position: relative;
+}
+.website-media-gallery-item img {
+  width: 100%;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f2edf1;
+}
+.website-media-gallery-item button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 10px;
+  padding: 3px 6px;
+}
+@media (max-width: 640px) {
+  .website-media-item {
+    grid-template-columns: 1fr;
+  }
+}

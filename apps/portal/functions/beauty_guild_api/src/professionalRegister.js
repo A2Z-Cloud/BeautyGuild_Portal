@@ -5,6 +5,11 @@ const { createCrmClient, resolveContact } = require('./records');
 const { createCrmWriter } = require('./crmWrite');
 const { syncToWebsite } = require('./websiteSync');
 const { syncSuccessFields, recordSyncFailure } = require('./websiteSyncState');
+const { getWordPressMediaUrl } = require('./wordpress');
+const toMediaId = value => {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isFinite(n) ? n : null;
+};
 const uri = value => encodeURIComponent(String(value));
 // The CRM fields the website feed needs for a register entry (professional-register-spec.md, section 10, D12): the
 // eligibility fields (Published, Staff_Unpublish, Registration_Status) plus the mapping fields websiteSync.js's
@@ -214,22 +219,38 @@ function registerProfessionalRegisterRoutes(
     }
   }
   // The route's own response never includes the raw CRM record (REGISTER_SYNC_FIELDS) ownEntry also reads for the
-  // website push below - that stays internal to this module.
-  const publicEntry = entry =>
-    entry
-      ? {
-          id: entry.id,
-          published: entry.published,
-          staffUnpublished: entry.staffUnpublished,
-          status: entry.status,
-          endDate: entry.endDate,
-        }
-      : null;
+  // website push below - that stays internal to this module. photoUrl is resolved from the WordPress media id
+  // (task T15/website-sync-portal-spec.md section 3.1) at read time rather than stored on the CRM, since the spec
+  // fixes the CRM field set to the media id alone - best-effort, same as every other WordPress lookup in this app.
+  async function publicEntry(entry) {
+    if (!entry) return null;
+    const photoMediaId = toMediaId(entry.record.Photo_Media_ID);
+    const photoUrl =
+      photoMediaId != null
+        ? await getWordPressMediaUrl(
+            {
+              baseUrl: config.wordpressBaseUrl,
+              username: config.wordpressUsername,
+              appPassword: config.wordpressAppPassword,
+              fetchImpl,
+            },
+            photoMediaId,
+          )
+        : null;
+    return {
+      id: entry.id,
+      published: entry.published,
+      staffUnpublished: entry.staffUnpublished,
+      status: entry.status,
+      endDate: entry.endDate,
+      photoUrl,
+    };
+  }
   router.get(
     '/me',
     safe(async (req, res) => {
       const [eligibilityResult, entry] = await Promise.all([eligibility(req), ownEntry(req)]);
-      res.json({ eligibility: eligibilityResult, entry: publicEntry(entry) });
+      res.json({ eligibility: eligibilityResult, entry: await publicEntry(entry) });
     }),
   );
   router.post(
@@ -243,7 +264,7 @@ function registerProfessionalRegisterRoutes(
       const existing = await ownEntry(req);
       if (existing) {
         await pushEntryToWebsite(req, syncDeps, module, existing);
-        return res.json({ entry: publicEntry(existing), existing: true });
+        return res.json({ entry: await publicEntry(existing), existing: true });
       }
       // Published is not set here: PR #170 section 5.3 says it follows the member's choice and section 6 says the
       // scheduled CRM function sets it. Membership_Number is copied only when its source field is configured.
@@ -266,7 +287,7 @@ function registerProfessionalRegisterRoutes(
       // A concurrent activation may have won: answer with the oldest entry either way.
       res
         .status(entry && entry.id === createdId ? 201 : 200)
-        .json({ entry: publicEntry(entry), existing: !entry || entry.id !== createdId });
+        .json({ entry: await publicEntry(entry), existing: !entry || entry.id !== createdId });
     }),
   );
   app.use('/portal/register', router);

@@ -65,6 +65,10 @@ export VITE_PORTAL_REGISTER="${VITE_PORTAL_REGISTER:-true}"
 export VITE_PORTAL_REGISTER_WRITES="${VITE_PORTAL_REGISTER_WRITES:-true}"
 export VITE_PORTAL_BUSINESS_LISTINGS="${VITE_PORTAL_BUSINESS_LISTINGS:-true}"
 export VITE_PORTAL_BUSINESS_LISTING_WRITES="${VITE_PORTAL_BUSINESS_LISTING_WRITES:-true}"
+# Register photo / business logo and gallery uploads (website-sync-portal-spec.md section 3.1), in step with the
+# function's websiteSyncEnabled switch - the backend route answers a safe 503 on its own if that is off, so this is
+# safe to default on. VITE_PORTAL_WEBSITE_MEDIA=false scripts/deploy-client.sh switches it off.
+export VITE_PORTAL_WEBSITE_MEDIA="${VITE_PORTAL_WEBSITE_MEDIA:-true}"
 export VITE_PORTAL_VENUE_MAP_PIN="${VITE_PORTAL_VENUE_MAP_PIN:-true}"
 export VITE_PORTAL_VENUE_PUBLIC_CONTACT="${VITE_PORTAL_VENUE_PUBLIC_CONTACT:-true}"
 export VITE_PORTAL_SAVED_BY_ID="${VITE_PORTAL_SAVED_BY_ID:-true}"

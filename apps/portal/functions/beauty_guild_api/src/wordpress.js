@@ -63,6 +63,26 @@ async function deleteWordPressMedia({ baseUrl, username, appPassword, fetchImpl 
   return { ok: Boolean(response.ok) };
 }
 
+// Resolves an existing WordPress media id to its current source_url, for a persistent thumbnail when a member
+// reloads the page (the upload route's own response already gives this at upload time; this is the same lookup for
+// every later page load). Best-effort only, the same reasoning as findSchoolPageUrl below: a failure here must not
+// break an otherwise normal page, just hide that one thumbnail.
+async function getWordPressMediaUrl({ baseUrl, username, appPassword, fetchImpl }, mediaId) {
+  if (!username || !appPassword || mediaId == null) return null;
+  let response;
+  try {
+    response = await fetchImpl(baseUrl + '/wp-json/wp/v2/media/' + mediaId, {
+      headers: { Authorization: authHeader(username, appPassword) },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const body = await response.json().catch(() => null);
+  return typeof body?.source_url === 'string' ? body.source_url : null;
+}
+
 // Looks up the school's public page on WordPress (the "training-venue" post type) by name, for a "view public
 // page" link on the profile. Best-effort only: any failure (not configured, network, no match) returns null
 // rather than surfacing an error - the profile is still complete and useful without this link.
@@ -83,4 +103,4 @@ async function findSchoolPageUrl({ baseUrl, username, appPassword, fetchImpl }, 
   return typeof link === 'string' ? link : null;
 }
 
-module.exports = { uploadToWordPressMedia, deleteWordPressMedia, findSchoolPageUrl };
+module.exports = { uploadToWordPressMedia, deleteWordPressMedia, getWordPressMediaUrl, findSchoolPageUrl };
