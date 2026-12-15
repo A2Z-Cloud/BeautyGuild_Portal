@@ -14,6 +14,10 @@
 // counter to 0 for free - parseAttempt returns 0 for anything that is not its own prefix, including null/empty text.
 const MAX_ATTEMPTS = 3;
 const ATTEMPT_PREFIX = /^\[attempt (\d+)\]\s*/;
+// Zoho date-time fields take an offset, not the trailing Z (confirmed live, 15 Dec 2026: Website_Synced_On rejected
+// raw toISOString() with INVALID_DATA, so this combined write always failed and Website_ID never saved either - the
+// second, independent cause of the live duplicate-entries report, 13-15 Dec 2026).
+const crmDateTime = date => date.toISOString().replace(/\.\d{3}Z$/, '+00:00');
 
 // 0 for a record that has never failed before (or whose counter was just cleared by a success or a staff retry).
 function parseAttempt(errorText) {
@@ -35,7 +39,7 @@ function attemptErrorText(message, attempt) {
 function syncSuccessFields(now) {
   return {
     Website_Sync_Status: 'Synced',
-    Website_Synced_On: new Date(now()).toISOString(),
+    Website_Synced_On: crmDateTime(new Date(now())),
     Website_Sync_Error: null,
   };
 }
