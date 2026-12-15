@@ -201,7 +201,7 @@ test('an eligible entry is pushed to WordPress on activate, and Website_ID is wr
   assert.equal(wpCalls[0].body.title, 'Jamie Lee');
   assert.equal(state.crmPuts.length, 1);
   assert.equal(state.crmPuts[0].module, 'Register_Entries');
-  assert.equal(state.crmPuts[0].record.Website_ID, 888);
+  assert.equal(state.crmPuts[0].record.Website_ID, '888');
   // T15c: the same combined write also marks the record Synced, with no second CRM round trip.
   assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Synced');
   assert.equal(state.crmPuts[0].record.Website_Sync_Error, null);

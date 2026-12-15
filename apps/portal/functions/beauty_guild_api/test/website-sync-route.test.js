@@ -175,7 +175,7 @@ test('a valid signed call re-reads a Register_Entries record, pushes it, and wri
   assert.equal(w.crmPuts.length, 1);
   assert.equal(w.crmPuts[0].module, 'Register_Entries');
   assert.equal(w.crmPuts[0].id, REG);
-  assert.equal(w.crmPuts[0].record.Website_ID, 777);
+  assert.equal(w.crmPuts[0].record.Website_ID, '777');
 });
 
 test('Register_Entries not eligible (Registration_Status not Current) is unpublished, not created', async () => {
