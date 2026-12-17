@@ -579,7 +579,11 @@ function registerCheckoutRoutes(
           contact = await contactFromExistingRecord(req, service.contactFromRecord, input).catch(() => null);
         if (!contact) {
           if (service.contactFromRecord)
-            throw new HttpError(404, 'CONTACT_PENDING', "We're still setting up your record. Please try again in a minute.");
+            throw new HttpError(
+              404,
+              'CONTACT_PENDING',
+              "We're still setting up your record. Please try again in a minute.",
+            );
           if (!service.allowNoContact) throw e;
           if (createContact) contact = await ensureContact(req, input);
         }
