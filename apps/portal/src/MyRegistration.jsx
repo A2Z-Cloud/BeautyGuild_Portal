@@ -81,9 +81,11 @@ export default function MyRegistration() {
     if (state.busy) return;
     setState(old => ({ ...old, busy: true, error: '', reason: null }));
     try {
-      await portalApi.activateRegistration();
-      const data = await portalApi.getMyRegistration();
-      setState({ loading: false, data, error: '', busy: false, reason: null });
+      // The activate response already carries the entry just created or found (read by id, not CRM search), so it
+      // shows straight away here - a /me reload right after would use that same search and, for the first few
+      // minutes, see nothing yet, sending the member back to a bare "Activate" button despite having just succeeded.
+      const { entry } = await portalApi.activateRegistration();
+      setState(old => ({ ...old, data: { ...old.data, entry }, busy: false, error: '', reason: null }));
     } catch (error) {
       setState(old => ({ ...old, busy: false, ...activationFailure(error) }));
     }
