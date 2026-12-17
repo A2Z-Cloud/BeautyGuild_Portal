@@ -180,11 +180,28 @@ test('creating a listing under a published, current owner pushes to WordPress an
   assert.equal(wpCalls[0].body.title, 'Studio A');
   assert.equal(state.crmPuts.length, 1);
   assert.equal(state.crmPuts[0].module, 'Business_Listings');
-  assert.equal(state.crmPuts[0].record.Website_ID, 909);
+  assert.equal(state.crmPuts[0].record.Website_ID, '909');
   // T15c: the same combined write also marks the record Synced, with no second CRM round trip.
   assert.equal(state.crmPuts[0].record.Website_Sync_Status, 'Synced');
   assert.equal(state.crmPuts[0].record.Website_Sync_Error, null);
   assert.ok(state.crmPuts[0].record.Website_Synced_On);
+});
+
+// The duplicate-entries bug reported from the live site (13 Dec 2026): editing an already-synced listing must POST
+// to the existing WordPress post id (an update), never an id-less POST (which WordPress treats as a new post).
+test('editing an already-synced listing updates the existing WordPress post rather than creating a new one', async () => {
+  const state = listingWorld({ entries: [publishedOwner()] });
+  const wpCalls = withWordPress(state, { nextId: 909 });
+  const created = await call(state, 'POST', '', fields, WEBSITE_ENV);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(wpCalls.length, 1);
+  assert.equal(state.crm.Business_Listings[0].Website_ID, '909');
+  const [listing] = (await call(state, 'GET', '', undefined, WEBSITE_ENV)).body.listings;
+  const edited = await call(state, 'PUT', '/' + listing.id, { ...fields, name: 'Studio B' }, WEBSITE_ENV);
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(wpCalls.length, 2, 'expected exactly one more WordPress call for the edit, not a second create');
+  assert.match(wpCalls[1].url, /\/business-listing\/909$/, 'the edit must POST to the existing post id, not create');
+  assert.equal(wpCalls[1].body.title, 'Studio B');
 });
 
 test('editing a listing under an owner that is not Published never calls WordPress', async () => {

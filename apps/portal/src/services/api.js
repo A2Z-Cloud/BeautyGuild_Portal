@@ -33,6 +33,15 @@ const mediaOn =
 const mediaHttp = mediaOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
 const mediaReq = (path, opts) =>
   mediaHttp ? mediaHttp('/portal/media' + path, opts) : unavailable('School media uploads');
+// Register photo / business logo and gallery uploads (website-sync-portal-spec.md, section 3.1). Gated on the
+// backend's own websiteSyncEnabled switch, so this flag should only go on alongside it.
+const websiteMediaOn =
+  integrationConfig.baseConfigured &&
+  integrationConfig.catalystAuth &&
+  import.meta.env.VITE_PORTAL_WEBSITE_MEDIA === 'true';
+const websiteMediaHttp = websiteMediaOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
+const websiteMediaReq = (path, opts) =>
+  websiteMediaHttp ? websiteMediaHttp('/portal/website-media' + path, opts) : unavailable('Website image uploads');
 const recordsOn =
   integrationConfig.baseConfigured && integrationConfig.catalystAuth && import.meta.env.VITE_PORTAL_RECORDS === 'true';
 const recordHttp = recordsOn ? createHttpClient({ baseUrl: integrationConfig.apiBaseUrl }) : null;
@@ -87,6 +96,7 @@ export const INTEGRATIONS = Object.freeze({
   // PORTAL_VENUE_PUBLIC_CONTACT_ENABLED is on and SCHOOL_PUBLIC_EMAIL_FIELD and SCHOOL_PUBLIC_MOBILE_FIELD are set.
   schoolVenuePublicContact: schoolWritesOn && import.meta.env.VITE_PORTAL_VENUE_PUBLIC_CONTACT === 'true',
   schoolMedia: mediaOn,
+  websiteMedia: websiteMediaOn,
   crmRecords: recordsOn,
   dashboardStages: recordsOn && import.meta.env.VITE_PORTAL_DASHBOARD_STAGES === 'true',
   professionalRegister: registerOn,
@@ -298,6 +308,21 @@ export const portalApi = Object.freeze({
           body: { type, fileName, mimeType, dataBase64 },
         })
       : unavailable('School media uploads'),
+  // target: 'register_photo' | 'listing_logo' | 'listing_gallery'. The upload route does the WordPress upload and
+  // the CRM write and the website push in one request (website-sync-portal-spec.md section 3.1), so there is no
+  // separate save step for the media itself, unlike the school profile's own two-step upload-then-save pattern.
+  uploadWebsiteMedia: async (target, { listingId, fileName, mimeType, dataBase64 } = {}) =>
+    websiteMediaOn
+      ? await websiteMediaReq('', { method: 'POST', body: { target, listingId, fileName, mimeType, dataBase64 } })
+      : unavailable('Website image uploads'),
+  removeWebsiteMedia: async (target, { listingId, mediaId } = {}) => {
+    if (!websiteMediaOn) return unavailable('Website image uploads');
+    const params = new URLSearchParams();
+    if (listingId) params.set('listingId', listingId);
+    if (mediaId != null) params.set('mediaId', mediaId);
+    const qs = params.toString();
+    return websiteMediaReq('/' + encodeURIComponent(target) + (qs ? '?' + qs : ''), { method: 'DELETE' });
+  },
   discardDraft: async (service, id) => draftReq('/' + service + '/' + encodeURIComponent(id), { method: 'DELETE' }),
   checkoutQuote: async params => (await billingReq('/quote?' + new URLSearchParams(params).toString())).quote,
   checkoutQuotePost: async body => (await billingReq('/quote', { method: 'POST', body })).quote,

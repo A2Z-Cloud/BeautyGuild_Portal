@@ -25,6 +25,12 @@ export function saveErrorMessage(error) {
 export const listingLevelText = listing =>
   listing.level + ' listing' + (listing.enhancedUntil ? ' until ' + formatDate(listing.enhancedUntil) : '');
 
+// The same Enhanced-and-within-term gate the server applies to adding a gallery photo (websiteMedia.js's
+// resolveTarget, websiteSync.js's isEnhancedNow) - checked here too so the upload control itself is hidden rather
+// than only refused after a failed attempt.
+export const isListingEnhanced = (listing, today = new Date().toISOString().slice(0, 10)) =>
+  listing?.level === 'Enhanced' && String(listing?.enhancedUntil || '') >= today;
+
 // The CRM's search can miss a listing created a moment ago, so the list read straight after a save may not hold it.
 // `created` is the save's own answer ({ id, listing }); its listing is added when the list lacks it.
 export const withCreatedListing = (listings, created) => {

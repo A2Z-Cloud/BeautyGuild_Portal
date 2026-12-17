@@ -141,6 +141,9 @@ const pounds = pence => (pence / 100).toFixed(2);
 const SERVICES = {
   accreditation: {
     title: 'Accreditation',
+    // The applicant's Contact is created when they save their application (crmDrafts.js), so a CONTACT_UNLINKED on a
+    // first payment right after that is CRM search lag, not a missing Guild record - checkout.js falls back to this.
+    contactFromRecord: { module: 'Training_Centre_Accred', field: 'Applicant_Contact' },
     async prepare({ req, crm, contact, input }) {
       const id = String(input.recordId || '');
       if (!ID.test(id)) notFound('Accreditation');
@@ -219,6 +222,8 @@ const SERVICES = {
   },
   additional_venue: {
     title: 'Additional venue',
+    // Same CRM-search-lag fallback as accreditation above: this record's recordId is the same Training_Centre_Accred.
+    contactFromRecord: { module: 'Training_Centre_Accred', field: 'Applicant_Contact' },
     async prepare({ req, crm, contact, input }) {
       const id = String(input.recordId || ''),
         centre = String(input.centreId || '');

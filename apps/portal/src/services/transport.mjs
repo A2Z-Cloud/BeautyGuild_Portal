@@ -16,6 +16,10 @@ export const NO_RECORD_MESSAGE =
 // Backend codes we recognise get a fixed, customer-friendly message. Unknown codes never show backend text.
 const KNOWN_CODES = Object.freeze({
   CONTACT_UNLINKED: NO_RECORD_MESSAGE,
+  // Shown only for a record-backed purchase (accreditation, additional venue) right after its Contact was just
+  // created: the CRM search that looks the Contact up by email can lag a few minutes, so this is never "no record",
+  // just "not caught up yet" - NO_RECORD_MESSAGE would be actively misleading here.
+  CONTACT_PENDING: "We're still setting up your record. Please try again in a minute.",
   CHECKOUT_UNAVAILABLE: 'Online payment is not available yet. Please contact the Guild.',
   BILLING_DISABLED: 'Online payment is not available yet. Please contact the Guild.',
   PAYMENT_UNAVAILABLE: 'We could not open the secure payment page. Please try again in a moment.',

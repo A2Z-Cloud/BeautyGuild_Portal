@@ -25,6 +25,7 @@ export function registrationView(data, { writesEnabled = false, reason = null } 
         : entry.published
           ? ''
           : 'Your entry is not on the public register at the moment.',
+      photoUrl: entry.photoUrl || null,
     };
   const code =
     reason ||

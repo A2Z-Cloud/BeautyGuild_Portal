@@ -317,6 +317,29 @@ function registerCheckoutRoutes(
       makingContact.delete(user.id);
     }
   }
+  // CRM search can lag a Contact made moments ago (the same lag records.js and crmDrafts.js already work around), and an
+  // accreditation application creates its own Contact at save time - so if the email search in resolveContact misses it,
+  // the record the customer is now paying for already names that Contact directly. Read it from there instead of failing
+  // (confirmed live, 15 Dec 2026: a new applicant's first payment attempt right after saving their application).
+  async function contactFromExistingRecord(req, { module, field }, input) {
+    const id = String(input.recordId || '');
+    if (!ID.test(id)) return null;
+    const row = (await crm(req, module + '/' + id + '?fields=' + field))[0];
+    const contactId = row && row[field] && row[field].id;
+    if (!contactId) return null;
+    const row2 = (await crm(req, 'Contacts/' + contactId + '?fields=Email,First_Name,Last_Name'))[0];
+    if (!row2) return null;
+    const email = String(req.portalUser.email || '')
+      .trim()
+      .toLowerCase();
+    if (
+      String(row2.Email || '')
+        .trim()
+        .toLowerCase() !== email
+    )
+      return null;
+    return row2;
+  }
 
   // The unused Associate fee credited against an upgrade to Full (spec 3.6). Refuses, rather than charging the full price, anything that is not an
   // active, annual Associate membership of this Contact whose payment can be confirmed in Stripe, and an upgrade to anything but Full with insurance.
@@ -551,8 +574,19 @@ function registerCheckoutRoutes(
       try {
         contact = await resolveContact(req, crm, req.portalUser);
       } catch (e) {
-        if (!(service.allowNoContact && e.code === 'CONTACT_UNLINKED')) throw e;
-        if (createContact) contact = await ensureContact(req, input);
+        if (e.code !== 'CONTACT_UNLINKED') throw e;
+        if (service.contactFromRecord)
+          contact = await contactFromExistingRecord(req, service.contactFromRecord, input).catch(() => null);
+        if (!contact) {
+          if (service.contactFromRecord)
+            throw new HttpError(
+              404,
+              'CONTACT_PENDING',
+              "We're still setting up your record. Please try again in a minute.",
+            );
+          if (!service.allowNoContact) throw e;
+          if (createContact) contact = await ensureContact(req, input);
+        }
       }
     }
     // Staff routes only: the wall and roof materials the staff member chose, resolved against the CRM list (never from the browser's own outcome).

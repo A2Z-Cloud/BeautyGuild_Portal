@@ -6,6 +6,7 @@ const { createCrmWriter } = require('./crmWrite');
 const { ABOUT_MAX, AREAS_MAX, NAME_MIN, NAME_MAX, EMAIL_MAX, validSocial } = require('./businessListingRules');
 const { syncToWebsite, mergeBusinessListingEligibility } = require('./websiteSync');
 const { syncSuccessFields, recordSyncFailure } = require('./websiteSyncState');
+const { getWordPressMediaUrl } = require('./wordpress');
 const uri = value => encodeURIComponent(String(value));
 const ID = /^\d{10,25}$/;
 const EDITABLE = new Set(['name', 'about', 'publicEmail', 'instagram', 'facebook', 'deliveryModes', 'areasCovered']);
@@ -78,6 +79,29 @@ function map(row) {
     staffUnpublished: row.Staff_Unpublish === true,
   };
 }
+const toMediaId = value => {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isFinite(n) ? n : null;
+};
+// map(), above, stays the plain, synchronous CRM-row shape every existing caller (including staffRegister.js) already
+// has. This is the member-facing shape only (task T15/website-sync-portal-spec.md section 3.1): it adds the
+// WordPress thumbnails, resolved from the media ids at read time (best-effort, same reasoning as
+// professionalRegister.js's own publicEntry) rather than stored on the CRM, since the spec fixes the CRM field set
+// to the media ids alone.
+async function publicListing(row, wpDeps) {
+  const logoMediaId = toMediaId(row.Logo_Media_ID);
+  const galleryIds = String(row.Gallery_Media_IDs || '')
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(toMediaId)
+    .filter(id => id != null);
+  const [logoUrl, gallery] = await Promise.all([
+    logoMediaId != null ? getWordPressMediaUrl(wpDeps, logoMediaId) : null,
+    Promise.all(galleryIds.map(async mediaId => ({ mediaId, url: await getWordPressMediaUrl(wpDeps, mediaId) }))),
+  ]);
+  return { ...map(row), logoUrl, gallery };
+}
 // Changes need an activated entry that is current and not unpublished by staff (PR #170 D6, D10, D11). An empty
 // Registration_Status counts as Not current (D6). Reads stay open so the member can still see their listings.
 // A staff member (staffRegister.js) is not stopped by their own unpublish, and may edit a not-current entry with override: true.
@@ -127,8 +151,12 @@ async function pushListingToWebsite(req, { call, writer, config, fetchImpl, now,
     // One combined write: the sync-state fields (T15c) alongside Website_ID where it changed, so a successful push
     // never costs a second CRM round trip. Nothing is written for a benign 'skipped' action.
     const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
+    // Website_ID is a Text field on the CRM (confirmed live, 15 Dec 2026), not Number: writing the raw numeric
+    // WordPress post id here causes a silent INVALID_DATA failure, swallowed by this function's own try/catch,
+    // which means Website_ID never saves, so every later save treats the record as never-synced and creates a
+    // second WordPress post instead of updating the first (the live duplicate-entries report, 13-15 Dec 2026).
     if (result.websiteId != null && String(result.websiteId) !== String(listingRow.Website_ID || ''))
-      fields.Website_ID = result.websiteId;
+      fields.Website_ID = String(result.websiteId);
     if (Object.keys(fields).length) await writer.update(req, module, id, fields);
   } catch (err) {
     log(
@@ -229,11 +257,17 @@ function registerBusinessListingRoutes(
   }
   // The dependency bag pushListingToWebsite (below) needs, built once here rather than at each of its call sites.
   const syncDeps = { call, writer, config, fetchImpl, now, log };
+  const wpDeps = {
+    baseUrl: config.wordpressBaseUrl,
+    username: config.wordpressUsername,
+    appPassword: config.wordpressAppPassword,
+    fetchImpl,
+  };
   router.get(
     '/',
     safe(async (req, res) => {
       const owner = await ownerEntry(req);
-      res.json({ listings: (await listings(req, owner)).map(map) });
+      res.json({ listings: await Promise.all((await listings(req, owner)).map(row => publicListing(row, wpDeps))) });
     }),
   );
   router.post(
@@ -251,7 +285,7 @@ function registerBusinessListingRoutes(
       await pushListingToWebsite(req, syncDeps, module, owner, id);
       // The new listing, read by id (the CRM search can miss a row created a moment ago), so the page can show it at once.
       const created = await listingById(req, id);
-      res.status(201).json({ id, ...(created ? { listing: map(created) } : {}) });
+      res.status(201).json({ id, ...(created ? { listing: await publicListing(created, wpDeps) } : {}) });
     }),
   );
   router.put(

@@ -189,8 +189,12 @@ function registerWebsiteSyncRoute(
       return { found: true, ok: false, action: null, websiteId: null, error: err };
     }
     const fields = result.action !== 'skipped' ? syncSuccessFields(now) : {};
+    // Website_ID is a Text field on the CRM (confirmed live, 15 Dec 2026), not Number: writing the raw numeric
+    // WordPress post id here causes a silent INVALID_DATA failure, which means Website_ID never saves, so every
+    // later save treats the record as never-synced and creates a second WordPress post instead of updating the
+    // first (the live duplicate-entries report, 13-15 Dec 2026).
     if (result.websiteId != null && String(result.websiteId) !== String(record.Website_ID || ''))
-      fields.Website_ID = result.websiteId;
+      fields.Website_ID = String(result.websiteId);
     if (Object.keys(fields).length) await writer.update(req, moduleName, id, fields);
     return { found: true, ok: true, action: result.action, websiteId: result.websiteId };
   }
