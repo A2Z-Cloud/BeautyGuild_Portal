@@ -185,7 +185,7 @@
       Investigation_Status:{options:['Open','Cleared','Confirmed'],workflow:'Sanctions checks only: rolls the result up to the policy sanctions status and creates a staff task if review is needed.'}
     },
     Training_Centre_Accred:{
-      Application_Stage:{options:['Draft','Quote Saved','Submitted','Qualifications Outstanding','Awaiting Payment','Paid','Payment Failed','Needs Processing','Under Review','Needs Information','Approved','Rejected','Cancelled','Payment Processing'],workflow:'Approved: emails the approval and acceptance letter. Paid: emails payment confirmation. Payment Failed: emails the payment failed notice. Payment Processing: updates the payment log.'},
+      Application_Stage:{options:['Draft','Quote Saved','Submitted','Qualifications Outstanding','Awaiting Payment','Paid','Approved','Payment Failed','Needs Processing','Under Review','Needs Information','Rejected','Cancelled','Payment Processing'],workflow:'Approved: emails the approval and acceptance letter. Paid: emails payment confirmation. Payment Failed: emails the payment failed notice. Payment Processing: updates the payment log.'},
       Accreditation_Status:{options:['Verified','Unverified'],workflow:'Verified: publishes the accreditation to the website.'}
     },
     TC_Course_Offering:{
@@ -231,7 +231,7 @@
   }
   const UAT_STAGE_OPTIONS={
     Insurance_Policy:{Application_Status:['Draft','In Progress','Quote Saved','Referred']},
-    Training_Centre_Accred:{Application_Stage:['Needs Processing','Under Review','Needs Information','Qualifications Outstanding']}
+    Training_Centre_Accred:{Application_Stage:['Needs Processing','Under Review','Needs Information','Qualifications Outstanding','Approved']}
   };
   function operationalFieldEditors(entity,record){
     const candidates=Object.keys(WF_FIELDS[entity]||{});
