@@ -291,13 +291,15 @@
       const ad=x&&x.automation_details&&typeof x.automation_details==='object'?x.automation_details:null;
       const rule=ad&&ad.rule&&ad.rule.name||'',adType=ad&&ad.type?String(ad.type):'';
       const auto=!!(rule||adType)||/workflow|blueprint|automation|schedule|macro|assignment|approval/i.test(String(x&&x.source||''));
-      const isEmail=/e-?mail/i.test(relModule+' '+ext)||/mail/i.test(action);
+      // An email sent by a workflow or function is logged with action 'sent' and record.module 'Emails'; record.name is the subject.
+      const recModule=String(x&&x.record&&x.record.module&&(x.record.module.api_name||x.record.module.name)||''),recName=String(x&&x.record&&x.record.name||'');
+      const isEmail=/^emails?$/i.test(recModule)||/e-?mail/i.test(relModule+' '+ext)||/mail/i.test(action);
       const isActivity=/note|task|call|event|meeting|activit/i.test(relModule);
       const cap=t=>String(t||'').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
       const ran=/function|executed|workflow/i.test(action);
       let title;
       if(ran)title='Automation ran'+(rule?': '+rule:'');
-      else if(isEmail)title='Email'+(rel&&rel.name?': '+rel.name:/sent/i.test(action)?' sent':' '+verb);
+      else if(isEmail)title='Email'+(/sent/i.test(action)?' sent':' '+verb)+(recName&&/^emails?$/i.test(recModule)?': '+recName:rel&&rel.name?': '+rel.name:'');
       else if(rel)title=(relModule?pretty(relModule).replace(/([^s])s$/,'$1')+' ':'Related record ')+(action==='added'?'added':verb)+(rel.name?': '+rel.name:'');
       else if(action==='updated'&&changes.length)title=changes.length===1?changes[0].label+' updated':changes.length+' fields updated';
       else title='Record '+verb;
