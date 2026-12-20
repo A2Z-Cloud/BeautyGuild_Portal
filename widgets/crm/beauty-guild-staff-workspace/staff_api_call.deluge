@@ -325,7 +325,7 @@ if(path_names != "")
 // Then the query string, each value checked against its type.
 if(query_specs != "")
 {
-	query = "";
+	pairs = List();
 	for each  spec in query_specs.toList(",")
 	{
 		parts = spec.toList(":");
@@ -388,16 +388,14 @@ if(query_specs != "")
 		}
 		// Encoded the same way every time (a space is %20), because the signature covers the exact text that is sent.
 		ev = zoho.encryption.urlEncode(v).replaceAll("\\+","%20");
-		if(query == "")
-		{
-			query = "?" + q + "=" + ev;
-		}
-		else
-		{
-			query = query + "&" + q + "=" + ev;
-		}
+		pairs.add(q + "=" + ev);
 	}
-	route = route + query;
+	// Signed in sorted order: invokeurl can send the query in a different order, and the portal sorts it the same way before checking.
+	if(pairs.size() > 0)
+	{
+		pairs = pairs.sort(true);
+		route = route + "?" + pairs.toString("&");
+	}
 }
 base_url = zoho.crm.getOrgVariable("staff_api_base_url");
 secret = zoho.crm.getOrgVariable("staff_api_secret");
